@@ -4,20 +4,21 @@
 #   2. drops the model's invisible helper geometry and the leaves of its doors (the teller island's glass slides and swing gates,
 #      the side doors): the game opens those doorways or hangs its own doors in them;
 #   3. dresses the parts that lost their materials in the model's conversion (glass, metal, stone, benches...) with flat ones;
-#   4. simplifies the heavy parts (tools/qem.c), shrinks the textures (512 px, opaque ones to JPEG), merges by material;
+#   4. keeps the building's own geometry and normals (parts over BIG m across); only the furniture and fittings (smaller parts over
+#      200 triangles) are vertex-clustered at CS m; shrinks the textures (512 px, opaque ones to JPEG), merges by material, groups by
+#      16 m tiles in pieces under 65k vertices;
 #   5. writes the hall's walkable heights (the floor, the grand stairs and the entrance landing) and its collision (walls, pillars,
 #      counters, benches) as js data from a 0.25 m grid.
-#   gcc -O2 -o /tmp/qem tools/qem.c -lm
 #   python3 -I tools/bank_kit.py <model .glb> assets-src/bank-kit.glb public/js/core/maps/bank-scene.js
-#   python3 tools/obf_glb.py assets-src/bank-kit.glb public/models/bank/hall.blx
+#   python3 tools/glb_split.py assets-src/bank-kit.glb /tmp/hall 2   (each half under the Worker's 25 MiB asset limit)
+#   python3 tools/obf_glb.py /tmp/hall0.glb public/models/bank/hall0.blx; python3 tools/obf_glb.py /tmp/hall1.glb public/models/bank/hall1.blx
 import sys, json, struct, math, os, io, tempfile, subprocess
 import numpy as np
 from PIL import Image
 SRC, DST, SCENEJS = sys.argv[1:4]
 S, OX, OY, OZ = 0.85, 26.0, -6.0, 47.0
-QEM = '/tmp/qem'
 DBG = [int(v) for v in os.environ['DBG'].split(',')] if os.environ.get('DBG') else None
-CLUSTER_BIG, CLUSTER_SMALL = float(os.environ.get('CB', 0.09)), float(os.environ.get('CS', 0.045))
+CLUSTER_SMALL, BIGPART = float(os.environ.get('CS', 0.045)), float(os.environ.get('BIG', 4.0))
 DROP = ('Invisible_M', 'TheHall_488_MAT', 'doubleDoor1', 'doubleDoor2', 'doubleDoorB', 'BronzeDoor', 'SlideDoor', 'WoodenDoor_8_')
 d = open(SRC, 'rb').read(); L = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + L]); B = d[20 + L + 8:]
 CT = {5126: np.float32, 5125: np.uint32, 5123: np.uint16, 5121: np.uint8}; NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
@@ -48,6 +49,7 @@ def walk(i, W):
             mi = p.get('material', 0); key = mi
             if j['materials'][mi].get('name') == 'Merged_materials': key = next((v[0] for k, v in FLAT.items() if name.endswith(k)), 'grey')
             P = acc(p['attributes']['POSITION']).astype(np.float64); P = (np.c_[P, np.ones(len(P))] @ W.T)[:, :3]
+            NR = acc(p['attributes']['NORMAL']).astype(np.float64) @ W[:3, :3].T if 'NORMAL' in p['attributes'] else np.zeros((len(P), 3)); NR /= np.maximum(np.linalg.norm(NR, axis=1, keepdims=True), 1e-12)   # the model's own normals
             UV = acc(p['attributes']['TEXCOORD_0']).astype(np.float64) if 'TEXCOORD_0' in p['attributes'] else np.zeros((len(P), 2))
             I = (acc(p['indices']).reshape(-1) if 'indices' in p else np.arange(len(P))).reshape(-1, 3).astype(np.int64)
             if np.linalg.det(W[:3, :3]) < 0: I = I[:, ::-1]
@@ -55,35 +57,31 @@ def walk(i, W):
             I = I[G[I][:, :, 1].min(1) > -0.3]
             Tq = G[I]; cut = (Tq[:, :, 0].min(1) > 4.4) & (Tq[:, :, 0].max(1) < 35.6) & (Tq[:, :, 2].min(1) > 1.3) & (Tq[:, :, 2].max(1) < 2.5) & (Tq[:, :, 1].max(1) < 3.45)
             I = I[~cut]   # the low front wall under the landing (its windows, 1.7 m at this scale, would be the only way in): gone, the porch opens onto the street   # nothing belongs below the floor: a stray vertex (y -1.5) pulls a fan of the landing's underside down through the porch
-            parts.setdefault(key, []).append((G, UV, I))
+            parts.setdefault(key, []).append((G, UV, I, NR))
     for c in n.get('children', []): walk(c, W)
 for r in j['scenes'][0]['nodes']: walk(r, np.eye(4))
-print(len(parts), 'materials,', sum(len(I) for v in parts.values() for _, _, I in v), 'triangles kept')
+print(len(parts), 'materials,', sum(len(I) for v in parts.values() for _, _, I, _n in v), 'triangles kept')
 
 # ---- simplify ----
-def qem(V, T, target, lk):
-    dd = tempfile.mkdtemp(); a, b = os.path.join(dd, 'in.bin'), os.path.join(dd, 'out.bin')
-    with open(a, 'wb') as f: f.write(struct.pack('<ii', len(V), len(T))); f.write(V.astype(np.float64).tobytes()); f.write(T.astype(np.int32).tobytes()); f.write(lk.astype(np.uint8).tobytes())
-    subprocess.run([QEM, a, b, str(target), 'keep', 'lock'], check=True, stdout=subprocess.DEVNULL)
-    r = open(b, 'rb').read(); nv, nt = struct.unpack('<ii', r[:8]); o = 8 + nv * 24; T2 = np.frombuffer(r, np.int32, nt * 3, o).reshape(nt, 3); src = np.frombuffer(r, np.int32, nv, o + nt * 12)
-    return T2.astype(np.int64), src
-def weld(P, UV, I):   # same position and texture coordinate -> one vertex
-    key = np.round(np.c_[P * 2000, UV * 4000]).astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); return P[first], UV[first], inv.reshape(-1)[I]
-merged = {}; rejected = [0]
+def weld(P, UV, I, NR):   # same position, texture coordinate and normal -> one vertex
+    key = np.round(np.c_[P * 2000, UV * 4000, NR * 100]).astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); return P[first], UV[first], inv.reshape(-1)[I], NR[first]
+merged = {}
 for key, lst in parts.items():
     out = []
-    for G, UV, I in lst:
-        G, UV, I = weld(G, UV, I); n = len(I)
-        if n > 200:   # vertex clustering: points within a few cm (and the same texture spot) merge; flat walls keep their few far-apart corners
-            ext = (G.max(0) - G.min(0)).max(); cs = CLUSTER_BIG if ext > 8 else CLUSTER_SMALL   # the hall's mouldings vs the furniture
-            csv = np.where(G[:, 1] > 4.5, cs * 3.0, cs)[:, None]; ck = np.c_[np.floor(G / csv), np.floor(UV * 6), G[:, 1] > 4.5].astype(np.int64); _, first, inv = np.unique(ck, axis=0, return_index=True, return_inverse=True)   # high up, coarser
+    for G, UV, I, NR in lst:
+        G, UV, I, NR = weld(G, UV, I, NR); n = len(I)
+        ext = (G.max(0) - G.min(0)).max()
+        if n > 200 and ext < BIGPART:   # furniture and fittings only: vertex clustering (points within a few cm, same texture spot, merge); the building itself keeps its own geometry
+            ck = np.c_[np.floor(G / CLUSTER_SMALL), np.floor(UV * 6)].astype(np.int64); _, first, inv = np.unique(ck, axis=0, return_index=True, return_inverse=True)
             I2 = inv.reshape(-1)[I]; ok = (I2[:, 0] != I2[:, 1]) & (I2[:, 1] != I2[:, 2]) & (I2[:, 0] != I2[:, 2]); I2 = I2[ok]
-            Gm = np.zeros((len(first), 3)); np.add.at(Gm, inv.reshape(-1), G); Gm /= np.bincount(inv.reshape(-1))[:, None]   # each cluster at the mean of its points
-            G, UV, I = Gm, UV[first], I2
-        out.append((G, UV, I))
-    off = np.cumsum([0] + [len(g) for g, _, _ in out])[:-1]
-    merged[key] = (np.concatenate([g for g, _, _ in out]), np.concatenate([u for _, u, _ in out]), np.concatenate([i + o for (_, _, i), o in zip(out, off)]))
-print('rejected simplifications:', rejected[0]); print('after simplifying:', sum(len(v[2]) for v in merged.values()), 'triangles'); print(sorted([(len(v[2]), str(k)) for k, v in merged.items()])[-12:])
+            cnt = np.bincount(inv.reshape(-1))[:, None]
+            Gm = np.zeros((len(first), 3)); np.add.at(Gm, inv.reshape(-1), G); Gm /= cnt
+            Nm = np.zeros((len(first), 3)); np.add.at(Nm, inv.reshape(-1), NR); Nm /= np.maximum(np.linalg.norm(Nm, axis=1, keepdims=True), 1e-12)
+            G, UV, I, NR = Gm, UV[first], I2, Nm
+        out.append((G, UV, I, NR))
+    off = np.cumsum([0] + [len(g) for g, _, _, _ in out])[:-1]
+    merged[key] = (np.concatenate([g for g, _, _, _ in out]), np.concatenate([u for _, u, _, _ in out]), np.concatenate([i + o for (_, _, i, _), o in zip(out, off)]), np.concatenate([nr for _, _, _, nr in out]))
+print('after simplifying:', sum(len(v[2]) for v in merged.values()), 'triangles'); print(sorted([(len(v[2]), str(k)) for k, v in merged.items()])[-12:])
 
 # ---- the hall's walkable heights and collision, from a 0.25 m grid over it ----
 GX0, GX1, GZ0, GZ1, C = -1.0, 47.0, -1.0, 80.0, 0.25
@@ -96,7 +94,7 @@ def walkable(h, x, z):
     if STAIRS[0] < x < STAIRS[1] and STAIRS[2] < z < STAIRS[3] and 0.1 < h < 3.6: return h
     if z < 6.2 and 3.2 < h < 3.6: return h      # the landing
     return None
-for key, (G, UV, I) in merged.items():
+for key, (G, UV, I, _n) in merged.items():
     T = G[I]; n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); ln = np.linalg.norm(n, axis=1); ny = np.where(ln > 1e-12, n[:, 1] / np.maximum(ln, 1e-12), 0)
     for t, nyv in zip(T, ny):
         x0, x1, z0, z1 = t[:, 0].min(), t[:, 0].max(), t[:, 2].min(), t[:, 2].max(); ylo, yhi = t[:, 1].min(), t[:, 1].max()
@@ -242,7 +240,7 @@ def add_img(ii, ntri):
     imgs.append({'bufferView': put(np.frombuffer(buf.getvalue(), np.uint8)), 'mimeType': mime}); texs.append({'source': len(imgs) - 1, 'sampler': 0})
     imgmap[ii] = (len(texs) - 1, alpha); return imgmap[ii]
 flat_by_name = {v[0]: v for v in FLAT.values()}; flat_by_name['grey'] = ('grey', [0.62, 0.62, 0.62], 'flat')
-for key, (G, UV, I) in sorted(merged.items(), key=lambda t: str(t[0])):
+for key, (G, UV, I, NR) in sorted(merged.items(), key=lambda t: str(t[0])):
     if not len(I): continue
     if isinstance(key, str):
         nm, col, kd = flat_by_name[key]
@@ -256,26 +254,36 @@ for key, (G, UV, I) in sorted(merged.items(), key=lambda t: str(t[0])):
             if alpha: o['alphaMode'] = 'MASK'; o['alphaCutoff'] = 0.5; o['doubleSided'] = True
         if m.get('alphaMode') == 'BLEND': o['alphaMode'] = 'BLEND'
     mats.append(o)
-    # normals: flat per face, welded where faces of the same direction meet (the hall is mostly boxes and mouldings)
-    Q = G[I]; N = np.cross(Q[:, 1] - Q[:, 0], Q[:, 2] - Q[:, 0]); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
-    Pv = Q.reshape(-1, 3); Uv = UV[I].reshape(-1, 2); Nv = np.repeat(N, 3, axis=0)
-    VN = np.zeros_like(G); np.add.at(VN, I.reshape(-1), np.repeat(N, 3, axis=0)); VN /= np.maximum(np.linalg.norm(VN, axis=1, keepdims=True), 1e-12)
-    sm = VN[I].reshape(-1, 3); use = (sm * Nv).sum(1) > 0.85; Nv = np.where(use[:, None], sm, Nv)   # smooth across shallow angles (columns, vaults)
-    keyv = np.round(np.c_[Pv * 1000, Uv * 2000, Nv * 50]).astype(np.int64); _, first, inv = np.unique(keyv, axis=0, return_index=True, return_inverse=True)
-    Pv, Uv, Nv, Iv = Pv[first], Uv[first], Nv[first], inv.reshape(-1, 3)
-    # quantized (KHR_mesh_quantization): positions as int16 across the mesh's box (the node scales them back), normals as int8
-    lo, hi = Pv.min(0), Pv.max(0); sc = np.maximum(hi - lo, 1e-4) / 2; ct = (hi + lo) / 2
-    Pq = np.zeros((len(Pv), 4), np.int16); Pq[:, :3] = np.round((Pv - ct) / sc * 32767).clip(-32767, 32767)
-    Nq = np.zeros((len(Nv), 4), np.int8); Nq[:, :3] = np.round(Nv * 127).clip(-127, 127)
-    def qacc(arr, ct_, n_, norm):
-        while len(out) % 4: out.append(0)
-        views.append({'buffer': 0, 'byteOffset': len(out), 'byteLength': arr.nbytes, 'byteStride': arr.shape[1] * arr.itemsize, 'target': 34962}); out.extend(arr.tobytes())
-        a_ = {'bufferView': len(views) - 1, 'componentType': ct_, 'count': len(arr), 'type': 'VEC3', 'normalized': norm}
-        if n_ == 'pos': a_['min'] = (Pq[:, :3].min(0)).astype(int).tolist(); a_['max'] = (Pq[:, :3].max(0)).astype(int).tolist()
-        accs.append(a_); return len(accs) - 1
-    prim = {'attributes': {'POSITION': qacc(Pq, 5122, 'pos', False), 'NORMAL': qacc(Nq, 5120, 'nrm', True), 'TEXCOORD_0': add_acc(Uv.astype(np.float32), 5126, 'VEC2')},
-            'indices': add_acc(Iv.astype(np.uint16).reshape(-1), 5123, 'SCALAR', 34963) if len(Pv) < 65536 else add_acc(Iv.astype(np.uint32).reshape(-1), 5125, 'SCALAR', 34963), 'material': len(mats) - 1}
-    meshes.append({'name': o['name'], 'primitives': [prim]}); nodes.append({'name': o['name'], 'mesh': len(meshes) - 1, 'translation': ct.tolist(), 'scale': (sc / 32767).tolist()})
+    # the model's own normals; triangles grouped into 16 m tiles (so the renderer can skip what's off-screen), each piece under 65k vertices (16-bit indices)
+    cen = G[I].mean(1); tile = np.floor(cen[:, 0] / 16).astype(int) * 1000 + np.floor(cen[:, 2] / 16).astype(int); order = np.argsort(tile, kind='stable'); I = I[order]; tile = tile[order]
+    pieces = []
+    for t in np.unique(tile):
+        It = I[tile == t]; s0 = 0
+        while s0 < len(It):
+            s1 = min(len(It), s0 + 20000)   # 20k triangles is at most 60k vertices
+            pieces.append(It[s0:s1]); s0 = s1
+    def uvacc(Uv):   # texture coordinates as 16-bit fractions when the piece's span fits in one tile (shifted by whole tiles: the textures repeat)
+        Uv = Uv - np.floor(Uv.min(0))
+        if Uv.max() <= 1.0:
+            Q16 = np.zeros((len(Uv), 2), np.uint16); Q16[:] = np.round(Uv * 65535).clip(0, 65535)
+            a_ = add_acc(Q16, 5123, 'VEC2'); accs[a_]['normalized'] = True; return a_
+        return add_acc(Uv.astype(np.float32), 5126, 'VEC2')
+    for Ip in pieces:
+        used, Iv = np.unique(Ip.reshape(-1), return_inverse=True); Iv = Iv.reshape(-1, 3)
+        Pv, Uv, Nv = G[used], UV[used], NR[used]
+        # quantized (KHR_mesh_quantization): positions as int16 across the piece's box (the node scales them back), normals as int8
+        lo, hi = Pv.min(0), Pv.max(0); sc = np.maximum(hi - lo, 1e-4) / 2; ct = (hi + lo) / 2
+        Pq = np.zeros((len(Pv), 4), np.int16); Pq[:, :3] = np.round((Pv - ct) / sc * 32767).clip(-32767, 32767)
+        Nq = np.zeros((len(Nv), 4), np.int8); Nq[:, :3] = np.round(Nv * 127).clip(-127, 127)
+        def qacc(arr, ct_, n_, norm):
+            while len(out) % 4: out.append(0)
+            views.append({'buffer': 0, 'byteOffset': len(out), 'byteLength': arr.nbytes, 'byteStride': arr.shape[1] * arr.itemsize, 'target': 34962}); out.extend(arr.tobytes())
+            a_ = {'bufferView': len(views) - 1, 'componentType': ct_, 'count': len(arr), 'type': 'VEC3', 'normalized': norm}
+            if n_ == 'pos': a_['min'] = (arr[:, :3].min(0)).astype(int).tolist(); a_['max'] = (arr[:, :3].max(0)).astype(int).tolist()
+            accs.append(a_); return len(accs) - 1
+        prim = {'attributes': {'POSITION': qacc(Pq, 5122, 'pos', False), 'NORMAL': qacc(Nq, 5120, 'nrm', True), 'TEXCOORD_0': uvacc(Uv)},
+                'indices': add_acc(Iv.astype(np.uint16).reshape(-1), 5123, 'SCALAR', 34963), 'material': len(mats) - 1}
+        meshes.append({'name': o['name'], 'primitives': [prim]}); nodes.append({'name': o['name'], 'mesh': len(meshes) - 1, 'translation': ct.tolist(), 'scale': (sc / 32767).tolist()})
 while len(out) % 4: out.append(0)
 g = {'asset': {'version': '2.0', 'generator': 'breachline tools/bank_kit.py', 'extras': {'credits': [j['asset'].get('extras', {})]}}, 'scene': 0, 'scenes': [{'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': meshes,
      'materials': mats, 'textures': texs, 'images': imgs, 'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 10497, 'wrapT': 10497}], 'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(out)}],

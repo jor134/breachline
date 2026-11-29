@@ -1,12 +1,14 @@
 // Bank scenery: the banking hall itself is the model ("The Bank Hall" by Veterock, CC BY 4.0, prepared by tools/bank_kit.py: its
 // own textures, the parts that lost theirs re-dressed); this builds the rest: the street along the front with its pavements and a
 // crossing, the porch floor under the entrance landing and the stone piers along it, the side and back alleys, the neighbouring
-// blocks, the wings' sandstone outsides and roofs, the city beyond; inside the wings, the vault's round door. Two looks: day, night.
+// blocks, the wings' sandstone outsides and roofs, the city beyond. The vault is its own model ("Heist - MC Union Bank" by
+// SoftGrooveDesign, CC BY 4.0); the city round it is "Street City 7 for games" (dasy444). Two looks: day, night.
 import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid, envMap, pbrMats } from '../mats.js';
 import { ObfLoader } from '../store/obf.js';
+import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 import { skylineMat, tower } from './skyline.js';
-import { H, LAND, PORCH, PIERS, BACK, EAST, WEST, BLOCKS, HALL, VAULT } from '../core/maps/bank.js';
+import { H, LAND, PORCH, PIERS, BACK, EAST, WEST, HALL } from '../core/maps/bank.js';
 
 let tod = 'day', glowMats = [], signs = [];
 // lamps: [x, y, z, intensity, range]: the hall's chandeliers down the middle, the porch, the wings, the basement
@@ -30,20 +32,44 @@ function sign(text, bg, fg, w = 1024, h = 128) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.MeshBasicMaterial({ map: t }); signs.push(m); return m;
 }
 
+// The city round the bank ("Street City 7 for games", dasy444, Sketchfab Standard: shipped obfuscated, tools/prop_kit.py): the
+// kit's block of shops, tenements and towers round a bending street, set down beyond the street, the alleys and the back, its
+// copies merged by material (a handful of draws in all). [x, z, turn]: the block is 73 m across (x) by 117 m (z) before turning.
+const CITY = [[23, -72.5, Math.PI / 2], [-48.5, 37, 0], [92.5, 37, Math.PI], [23, 136.5, -Math.PI / 2]];   // across the street, west, east, behind
+function cityBlocks(scene) {
+  scene.updateMatrixWorld(true); const by = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  scene.traverse(o => { if (!o.isMesh) return;
+    for (const [x, z, a] of CITY) {
+      m4.compose(new THREE.Vector3(x, 0, z), q.setFromAxisAngle(up, a), new THREE.Vector3(1, 1, 1)).multiply(o.matrixWorld);
+      const src = o.geometry, g = new THREE.BufferGeometry();
+      for (const k of ['position', 'normal', 'uv']) { const at = src.attributes[k]; if (!at) continue; const n = at.itemSize, f = new Float32Array(at.count * n);
+        for (let i = 0; i < at.count; i++) for (let c = 0; c < n; c++) f[i * n + c] = at.getComponent(i, c);
+        g.setAttribute(k, new THREE.BufferAttribute(f, n)); }
+      g.setIndex(Array.from(src.index.array)); g.applyMatrix4(m4);
+      if (!by.has(o.material)) by.set(o.material, []); by.get(o.material).push(g); } });
+  const grp = new THREE.Group();
+  for (const [mat, list] of by) { const geo = mergeGeometries(list); if (!geo) continue; mat.envMap = envMap; mat.userData.env = mat.envMapIntensity = 0.25; if (!pbrMats.includes(mat)) pbrMats.push(mat);
+    const me = new THREE.Mesh(geo, mat); me.receiveShadow = false; me.castShadow = false; me.matrixAutoUpdate = false; grp.add(me); }
+  return grp;
+}
+
 export default {
   get env() { return tod === 'night' ? NIGHT : DAY; },
   envs: { day: DAY, night: NIGHT },
   setTod(t) { tod = t === 'night' ? 'night' : 'day'; },
   load() {
-    return new Promise(res => new ObfLoader().load('models/bank/hall.glb', g => {
-      glowMats = [];
-      g.scene.traverse(o => { if (!o.isMesh) return; const m = o.material;
+    const get = url => new Promise(res => new ObfLoader().load(url, g => res(g.scene), undefined, () => res(null)));
+    return Promise.all(['models/bank/hall0.glb', 'models/bank/hall1.glb', 'models/bank/vault.glb', 'models/bank/city.glb'].map(get)).then(([h0, h1, vault, city]) => {
+      glowMats = []; const root = new THREE.Group();
+      const dress = o => { if (!o.isMesh) return; const m = o.material;
         m.envMap = envMap; m.userData.env = m.envMapIntensity = 0.35; if (!pbrMats.includes(m)) pbrMats.push(m);
         if (m.transparent) { m.depthWrite = false; m.side = THREE.DoubleSide; }
-        if (m.emissive && m.emissive.getHex()) glowMats.push(m);
-        o.receiveShadow = true; o.castShadow = false; o.matrixAutoUpdate = false; o.updateMatrix(); });
-      res(g.scene);
-    }, undefined, () => res(null)));
+        if ((m.emissive && m.emissive.getHex()) || m.emissiveMap) glowMats.push(m);
+        o.receiveShadow = true; o.castShadow = false; o.matrixAutoUpdate = false; o.updateMatrix(); };
+      for (const g of [h0, h1, vault]) if (g) { g.traverse(dress); root.add(g); }
+      if (city) root.add(cityBlocks(city));
+      return root;
+    });
   },
   noshade: { roadline: 1, star: 1 }, noCast: ['asphalt', 'pavement', 'roadline', 'porchFloor', 'alley', 'roofB'],
   tread: 'marble',
@@ -75,6 +101,7 @@ export default {
     for (let x = -20; x < 68; x += 6) flat('roadline', x, x + 3, -12.15, -11.85, 0.004);
     for (let x = 16; x < 25; x += 1.2) flat('roadline', x, x + 0.6, -10.5, -5.4, 0.005);
     flat('alley', -24, 70, HALL.z0, 108, -0.005, 0.12);
+    flat('asphalt', -400, -24, -5, 460, -0.01, 0.06); flat('asphalt', 70, 460, -5, 460, -0.01, 0.06); flat('asphalt', -24, 70, 108, 460, -0.01, 0.06);   // under the city blocks round it
     // ---- the porch under the entrance landing: its floor (the model has none there) and the stone piers along the street ----
     flat('porchFloor', PORCH.x0, PORCH.x1, PORCH.z0, PORCH.z1, 0.003, 0.5); flat('porchFloor', 16.2, 23.8, PORCH.z1, 11.6, 0.003, 0.5);
     for (const [a, c] of PIERS) b('pierStone').box(a, c, 0, LAND, PORCH.z0 - 0.3, PORCH.z0 + 0.6, 'xXzZ', 0.5);
@@ -83,18 +110,11 @@ export default {
     { const m = new THREE.Mesh(new THREE.PlaneGeometry(14, 0.9), sign("MERCHANTS' EXCHANGE BANK", '#c9b48a', '#2a1d10')); m.position.set(20, LAND - 0.22, PORCH.z0 - 0.36); m.rotation.y = Math.PI; root.add(m); }
     // ---- the wings: sandstone outsides (the engine's walls), flat roofs ----
     for (const W of [BACK, EAST, WEST]) { b('roofB').box(W.x0 - 0.15, W.x1 + 0.15, H, H + 0.25, W.z0 - 0.15, W.z1 + 0.15, 'xXYzZ', 0.2); b('sandstone').box(W.x0 - 0.2, W.x1 + 0.2, H + 0.25, H + 0.7, W.z0 - 0.2, W.z0 - 0.05, 'xXYzZ', 0.5); }
-    // ---- the vault's round door, swung open against the antechamber wall, its frame round the doorway ----
-    { const y = -H + 1.25, g = new THREE.Group(), ms = sheen({ color: 0xb7bcc2 }, 'metal'), mb = sheen({ color: 0x8a6232 }, 'metal');
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.14, 10, 32), ms); ring.rotation.y = Math.PI / 2; ring.position.set(VAULT.x0 - 0.12, y, 91); g.add(ring);
-      const door = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.45, 32), ms); door.rotation.x = Math.PI / 2; door.position.set(VAULT.x0 - 1.0, y, 92.9); g.add(door);
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.12, 16), mb); hub.rotation.x = Math.PI / 2; hub.position.set(VAULT.x0 - 1.0, y, 92.62); g.add(hub);
-      for (let k = 0; k < 3; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.9, 0.06), mb); sp.position.set(VAULT.x0 - 1.0, y, 92.6); sp.rotation.z = k * Math.PI / 3; g.add(sp); }
-      g.traverse(o => { o.castShadow = true; }); root.add(g); }
-    // ---- the neighbouring blocks and the city beyond ----
+    // ---- the towers further off, at the corners the city blocks leave open ----
     const night = tod === 'night', bm = night ? skylineMat() : null;
-    for (const [x0, x1, z0, z1] of BLOCKS) { if (night) { const t = tower(x1 - x0, 24, z1 - z0, bm); t.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2); root.add(t); } else b('bldgDay').box(x0, x1, 0, 24, z0, z1, 'xXYzZ', 0.08); }
+    // the neighbouring blocks (BLOCKS, solid in the engine) are the city kit's edges now: see CITY
     { const m = night ? bm : sheen({ map: tex('#8f8c86', 1500, grid(6, 12, 'rgba(40,46,58,0.5)')) }, 'satin');
-      for (const [x, z, w, h, d] of [[-60, -60, 30, 60, 30], [10, -70, 40, 48, 26], [70, -64, 34, 70, 30], [120, 30, 30, 54, 40], [-80, 40, 36, 44, 40], [20, 150, 50, 50, 30], [-50, 140, 30, 66, 30], [100, 140, 40, 40, 30]]) {
+      for (const [x, z, w, h, d] of [[-62, -62, 30, 60, 30], [-62, 136, 30, 66, 30], [108, 136, 40, 40, 30], [108, -62, 34, 70, 30]]) {
         const t = night ? tower(w, h, d, m) : new THREE.Mesh(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), m); t.position.set(x, 0, z); root.add(t); } }
     for (const [x, z, r, h] of [[-260, -300, 150, 34], [280, -280, 160, 40], [60, 340, 170, 30]]) { const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7, 1), hillM); m.position.set(x, h / 2 - 3, z); hills.add(m); }
   },
