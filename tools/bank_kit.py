@@ -6,7 +6,8 @@
 #   3. dresses the parts that lost their materials in the model's conversion (glass, metal, stone, benches...) with flat ones;
 #   4. keeps the building's own geometry and normals (parts over BIG m across); only the furniture and fittings (smaller parts over
 #      200 triangles) are vertex-clustered at CS m; shrinks the textures (512 px, opaque ones to JPEG), merges by material, groups by
-#      16 m tiles in pieces under 65k vertices;
+#      TILE m tiles in pieces under 65k vertices; above head height (HIGH, 5.5 m) the building's points merge on a CH grid
+#      (CH2 higher than HIGH2), by position only, so texture seams stay closed;
 #   5. writes the hall's walkable heights (the floor, the grand stairs and the entrance landing) and its collision (walls, pillars,
 #      counters, benches) as js data from a 0.25 m grid.
 #   python3 -I tools/bank_kit.py <model .glb> assets-src/bank-kit.glb public/js/core/maps/bank-scene.js
@@ -19,6 +20,8 @@ SRC, DST, SCENEJS = sys.argv[1:4]
 S, OX, OY, OZ = 0.85, 26.0, -6.0, 47.0
 DBG = [int(v) for v in os.environ['DBG'].split(',')] if os.environ.get('DBG') else None
 CLUSTER_SMALL, BIGPART = float(os.environ.get('CS', 0.045)), float(os.environ.get('BIG', 4.0))
+TILE = float(os.environ.get('TILE', 40))   # the hall is one big open room, seen nearly whole from anywhere in it: big tiles, fewer draws
+HIGH, CH, HIGH2, CH2 = 5.5, float(os.environ.get('CH', 0.15)), 10.0, float(os.environ.get('CH2', 0.3))   # above head height (the landing is 3.4 m up), and higher still
 DROP = ('Invisible_M', 'TheHall_488_MAT', 'doubleDoor1', 'doubleDoor2', 'doubleDoorB', 'BronzeDoor', 'SlideDoor', 'WoodenDoor_8_')
 d = open(SRC, 'rb').read(); L = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + L]); B = d[20 + L + 8:]
 CT = {5126: np.float32, 5125: np.uint32, 5123: np.uint16, 5121: np.uint8}; NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
@@ -78,6 +81,16 @@ for key, lst in parts.items():
             Gm = np.zeros((len(first), 3)); np.add.at(Gm, inv.reshape(-1), G); Gm /= cnt
             Nm = np.zeros((len(first), 3)); np.add.at(Nm, inv.reshape(-1), NR); Nm /= np.maximum(np.linalg.norm(Nm, axis=1, keepdims=True), 1e-12)
             G, UV, I, NR = Gm, UV[first], I2, Nm
+        elif ext >= BIGPART and (G[:, 1] > HIGH).any():   # the building above head height (vaults, mouldings, upper walls): points merge by
+            # position only (so the copies of a point along a texture seam move together and no crack opens), each keeps its texture
+            # coordinate and normal; below HIGH the geometry is untouched
+            cs = np.where(G[:, 1] > HIGH2, CH2, CH)[:, None]
+            pk = np.c_[np.floor(G / cs), (G[:, 1] > HIGH2)].astype(np.int64); pk[G[:, 1] <= HIGH] = np.c_[np.arange((G[:, 1] <= HIGH).sum()) + 10**12, np.zeros(((G[:, 1] <= HIGH).sum(), 3), np.int64)]
+            _, pinv = np.unique(pk, axis=0, return_inverse=True); pinv = pinv.reshape(-1)
+            Pm = np.zeros((pinv.max() + 1, 3)); np.add.at(Pm, pinv, G); Pm /= np.bincount(pinv)[:, None]
+            Ic = pinv[I]; ok = (Ic[:, 0] != Ic[:, 1]) & (Ic[:, 1] != Ic[:, 2]) & (Ic[:, 0] != Ic[:, 2])
+            G = Pm[pinv]; I = I[ok]
+            used, I = np.unique(I.reshape(-1), return_inverse=True); I = I.reshape(-1, 3); G, UV, NR = G[used], UV[used], NR[used]
         out.append((G, UV, I, NR))
     off = np.cumsum([0] + [len(g) for g, _, _, _ in out])[:-1]
     merged[key] = (np.concatenate([g for g, _, _, _ in out]), np.concatenate([u for _, u, _, _ in out]), np.concatenate([i + o for (_, _, i, _), o in zip(out, off)]), np.concatenate([nr for _, _, _, nr in out]))
@@ -254,8 +267,8 @@ for key, (G, UV, I, NR) in sorted(merged.items(), key=lambda t: str(t[0])):
             if alpha: o['alphaMode'] = 'MASK'; o['alphaCutoff'] = 0.5; o['doubleSided'] = True
         if m.get('alphaMode') == 'BLEND': o['alphaMode'] = 'BLEND'
     mats.append(o)
-    # the model's own normals; triangles grouped into 16 m tiles (so the renderer can skip what's off-screen), each piece under 65k vertices (16-bit indices)
-    cen = G[I].mean(1); tile = np.floor(cen[:, 0] / 16).astype(int) * 1000 + np.floor(cen[:, 2] / 16).astype(int); order = np.argsort(tile, kind='stable'); I = I[order]; tile = tile[order]
+    # the model's own normals; triangles grouped into TILE m tiles (so the renderer can skip what's off-screen), each piece under 65k vertices (16-bit indices)
+    cen = G[I].mean(1); tile = np.floor(cen[:, 0] / TILE).astype(int) * 1000 + np.floor(cen[:, 2] / TILE).astype(int); order = np.argsort(tile, kind='stable'); I = I[order]; tile = tile[order]
     pieces = []
     for t in np.unique(tile):
         It = I[tile == t]; s0 = 0
