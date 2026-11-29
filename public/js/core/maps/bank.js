@@ -16,7 +16,7 @@ export const LAND = 3.4;                                   // the entrance landi
 export const LF = LAND / H;                                // its floor index for spots
 export const YARD = { x0: -24, z0: -31, x1: 70, z1: 112 };
 export const HALL = { x0: 0.2, x1: 40.2, z0: -0.6, z1: 77.9 };   // the model's footprint (the hall's walls are its collision)
-export const BACK = { x0: 4, x1: 36, z0: -13, z1: 1 };     // the back wing, ground floor: behind the landing (its rooms take in the old porch under it)
+export const BACK = { x0: 4, x1: 36, z0: -13, z1: 1.5 };     // the back wing, ground floor: behind the landing (its rooms take in the old porch under it)
 export const BASE = { x0: 8, x1: 32, z0: -17, z1: 1 };     // the basement under it (it runs on under the back alley)
 export const EAST = { x0: 40.2, x1: 54, z0: 48, z1: 72 };
 export const WEST = { x0: -10, x1: 0.2, z0: 58, z1: 74 };
@@ -30,14 +30,14 @@ export const VAULT = { x0: 22, x1: 27.6, z0: -17, z1: -7 };   // the vault model
 
 // [floor, name, x0, z0, x1, z1, floor finish]
 export const ROOMS = [
-  [0, 'Stairwell', 4, -13, 13, 1, 'tile'], [0, 'Back lobby', 13, -6, 27, 1, 'tile'], [0, 'Cash office', 27, -6, 36, 1, 'carpet'], [0, 'Loading bay', 13, -13, 36, -6, 'epoxy'],
+  [0, 'Stairwell', 4, -13, 13, 1.5, 'tile'], [0, 'Back lobby', 13, -6, 27, 1.5, 'tile'], [0, 'Cash office', 27, -6, 36, 1.5, 'carpet'], [0, 'Loading bay', 13, -13, 36, -6, 'epoxy'],
   [-1, 'Basement hall', 8, -17, 13, 1, 'epoxy'], [-1, 'Deposit boxes', 13, -7, 32, 1, 'tile'], [-1, 'Vault antechamber', 13, -17, 22, -7, 'epoxy'], [-1, 'Vault', 22, -17, 27.6, -7, 'epoxy'], [-1, 'Bullion store', 27.6, -17, 32, -7, 'epoxy'],
   [0, 'Staff corridor', 40.2, 48, 43, 72, 'tile'], [0, 'Security office', 43, 48, 54, 56, 'tile'], [0, "Manager's office", 43, 56, 54, 64, 'carpet'], [0, 'Boardroom', 43, 64, 54, 72, 'carpet'],
   [0, 'Records', -10, 58, -4, 66, 'carpet'], [0, 'Server room', -10, 66, -4, 74, 'epoxy'], [0, 'Staff room', -4, 58, 0.2, 74, 'tile'],
 ];
 // [floor, x0, z0, x1, z1, kind, 'ext' | 'hidden']
 export const OPENINGS = [
-  [0, 6, 1, 7.2, 1, 'door'], [0, 18.8, 1, 20, 1, 'door'], [0, 20, 1, 21.2, 1, 'door'], [0, 32, 1, 33.2, 1, 'door'],   // from under the landing into the back wing (solid wall between)
+  [0, 5.6, 1.5, 6.8, 1.5, 'door'], [0, 33, 1.5, 34.2, 1.5, 'door'],   // from under the landing into the back wing, at the two ends of the model's own wall under it (x 8..32)
   [0, 13, -4.2, 13, -3, 'door'], [0, 27, -3.2, 27, -2, 'door'], [0, 16, -6, 20, -6, 'gap'], [0, 21, -13, 24, -13, 'door', 'ext'], [0, 4, -12.2, 4, -11, 'door', 'ext'],
   [-1, 13, -2.2, 13, -1, 'door'], [-1, 13, -13.2, 13, -12, 'door'], [-1, 17, -7, 18.2, -7, 'door'], [-1, 22, -17, 22, -7, 'gap'], [-1, 29.2, -7, 30.4, -7, 'door'],   // the vault's own wall and round door stand just inside its line
   [0, 40.2, 57.4, 40.2, 59.3, 'door', 'ext'], [0, 40.6, 48, 42.6, 48, 'door', 'ext'],   // the hall's east door into the staff corridor; its door to the street

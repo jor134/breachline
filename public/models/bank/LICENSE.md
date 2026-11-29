@@ -1,10 +1,10 @@
 # Bank
 
-**hall0.blx, hall1.blx**: built by tools/bank_kit.py (split by tools/glb_split.py) from
+**hall0.blx, hall1.blx, hall2.blx**: built by tools/bank_kit.py (split by tools/glb_split.py) from
 - "The Bank Hall" by Veterock (Sketchfab): https://sketchfab.com/3d-models/the-bank-hall-7ff86c154ac843c48c4b0ec0149d4321 (CC BY 4.0)
 
-Changes: scaled to 85%; the building keeps its own geometry, only the furniture and fittings are simplified; textures reduced; door
-leaves and a low front wall under the entrance landing removed; materials lost in the original's conversion redone.
+Changes: scaled to 85%; shown whole as it comes (only its invisible helper shapes left out); textures reduced; stacked floor layers
+lifted a few millimetres apart; materials lost in the original's conversion redone.
 
 **vault.blx**: built by tools/prop_kit.py from
 - "Heist - MC Union Bank" by SoftGrooveDesign (Sketchfab): https://sketchfab.com/3d-models/heist-mc-union-bank-10a21127e14d43adaf37f150fb3cafca (CC BY 4.0)

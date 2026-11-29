@@ -23,6 +23,10 @@ CLUSTER_SMALL, BIGPART = float(os.environ.get('CS', 0.045)), float(os.environ.ge
 TILE = float(os.environ.get('TILE', 40))   # the hall is one big open room, seen nearly whole from anywhere in it: big tiles, fewer draws
 HIGH, CH, HIGH2, CH2 = float(os.environ.get('HIGH', 999)), float(os.environ.get('CH', 0.15)), 10.0, float(os.environ.get('CH2', 0.3))   # off by default: simplifying the building above head height (q122) opened cracks where its separate parts meet
 DROP = ('Invisible_M', 'TheHall_488_MAT', 'doubleDoor1', 'doubleDoor2', 'doubleDoorB', 'BronzeDoor', 'SlideDoor', 'WoodenDoor_8_')
+# RAW=1: the model as it comes (for the look; run once more without it for the collision): only its invisible helpers left out, no
+# cuts, nothing simplified
+RAW = os.environ.get('RAW') == '1'   # (FRONTWALL=1 keeps the low wall under the landing in the collision run too)
+if RAW: DROP, BIGPART = ('Invisible_M',), 0.0
 d = open(SRC, 'rb').read(); L = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + L]); B = d[20 + L + 8:]
 CT = {5126: np.float32, 5125: np.uint32, 5123: np.uint16, 5121: np.uint8}; NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
 def acc(i):
@@ -57,9 +61,9 @@ def walk(i, W):
             I = (acc(p['indices']).reshape(-1) if 'indices' in p else np.arange(len(P))).reshape(-1, 3).astype(np.int64)
             if np.linalg.det(W[:3, :3]) < 0: I = I[:, ::-1]
             G = np.c_[S * (P[:, 0] + OX), S * (P[:, 1] + OY), S * (P[:, 2] + OZ)]
-            I = I[G[I][:, :, 1].min(1) > -0.3]
+            if not RAW: I = I[G[I][:, :, 1].min(1) > -0.3]
             Tq = G[I]; cut = (Tq[:, :, 0].min(1) > 4.4) & (Tq[:, :, 0].max(1) < 35.6) & (Tq[:, :, 2].min(1) > 1.3) & (Tq[:, :, 2].max(1) < 2.5) & (Tq[:, :, 1].max(1) < 3.45)
-            I = I[~cut]   # the low front wall under the landing (its windows, 1.7 m at this scale, would be the only way in): gone, the porch opens onto the street   # nothing belongs below the floor: a stray vertex (y -1.5) pulls a fan of the landing's underside down through the porch
+            if not RAW and os.environ.get('FRONTWALL') != '1': I = I[~cut]   # the low front wall under the landing (its windows, 1.7 m at this scale, would be the only way in): gone, the porch opens onto the street   # nothing belongs below the floor: a stray vertex (y -1.5) pulls a fan of the landing's underside down through the porch
             parts.setdefault(key, []).append((G, UV, I, NR))
     for c in n.get('children', []): walk(c, W)
 for r in j['scenes'][0]['nodes']: walk(r, np.eye(4))

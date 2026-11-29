@@ -4,9 +4,11 @@
 set -e
 HALL=$1 VAULT=$2 CITY=$3
 # the banking hall (85%, game frame), its walkable heights and collision; split in two under the Worker's asset limit
-python3 -I tools/bank_kit.py "$HALL" assets-src/bank-kit.glb public/js/core/maps/bank-scene.js
-python3 tools/glb_split.py assets-src/bank-kit.glb /tmp/bank-hall 2
-python3 tools/obf_glb.py /tmp/bank-hall0.glb public/models/bank/hall0.blx; python3 tools/obf_glb.py /tmp/bank-hall1.glb public/models/bank/hall1.blx
+# (the collision from the trimmed model; what you see is the model as it comes, RAW=1, in three files)
+FRONTWALL=1 python3 -I tools/bank_kit.py "$HALL" /tmp/bank-trim.glb public/js/core/maps/bank-scene.js
+RAW=1 python3 -I tools/bank_kit.py "$HALL" assets-src/bank-kit.glb /tmp/bank-raw.js
+python3 tools/glb_split.py assets-src/bank-kit.glb /tmp/bank-hall 3
+for k in 0 1 2; do python3 tools/obf_glb.py /tmp/bank-hall$k.glb public/models/bank/hall$k.blx; done
 # the vault: 40%, turned so its round door faces the antechamber (x 22), in the basement behind the landing (centre z -12)
 python3 -I tools/prop_kit.py "$VAULT" assets-src/bank-vault.glb '{"s":0.4,"ry":-90,"o":[0.3,0.1,4.5],"t":[22.15,-3.59,-12],"cs":0.02}'
 python3 -I tools/vault_grid.py assets-src/bank-vault.glb public/js/core/maps/bank-vault.js

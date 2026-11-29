@@ -69,7 +69,7 @@ export default {
   setTod(t) { tod = t === 'night' ? 'night' : 'day'; },
   load() {
     const get = url => new Promise(res => new ObfLoader().load(url, g => res(g.scene), undefined, () => res(null)));
-    return Promise.all(['models/bank/hall0.glb', 'models/bank/hall1.glb', 'models/bank/vault.glb', 'models/bank/city.glb'].map(get)).then(([h0, h1, vault, city]) => {
+    return Promise.all(['models/bank/hall0.glb', 'models/bank/hall1.glb', 'models/bank/hall2.glb', 'models/bank/vault.glb', 'models/bank/city.glb'].map(get)).then(([h0, h1, h2, vault, city]) => {
       glowMats = []; const root = new THREE.Group();
       const dress = o => { if (!o.isMesh) return; const m = o.material;
         m.envMap = envMap; m.userData.env = m.envMapIntensity = 0.35; if (!pbrMats.includes(m)) pbrMats.push(m);
@@ -79,7 +79,7 @@ export default {
         // PERFORMANCE graphics: the same textures and colours under plain diffuse lighting (no glossy highlights or reflections),
         // far cheaper per pixel on the headset; QUALITY puts the full material back (store/gfxmode.js swaps them)
         if (m.isMeshStandardMaterial) { const c = cheapOf(m); o.userData.full = m; o.userData.cheap = c; if (gfxMode() !== 'quality') o.material = c; if (c.emissiveMap || c.emissive.getHex()) glowMats.push(c); } };
-      for (const g of [h0, h1, vault]) if (g) { g.traverse(dress); root.add(g); }
+      for (const g of [h0, h1, h2, vault]) if (g) { g.traverse(dress); root.add(g); }
       if (city) root.add(cityBlocks(city));
       return root;
     });
@@ -115,7 +115,8 @@ export default {
     flat('asphalt', -400, 460, 82.3, 460, -0.01, 0.06); flat('pavement', -24, 16.5, 73.5, 82.3, 0.002, 0.25); flat('pavement', 23.5, 70, 73.5, 82.3, 0.002, 0.25); flat('pavement', 16.5, 23.5, 77.8, 82.3, 0.002, 0.25);
     for (let x = -20; x < 68; x += 6) flat('roadline', x, x + 3, 89.15, 89.45, 0.004);
     for (let x = 16; x < 25; x += 1.2) flat('roadline', x, x + 0.6, 82.7, 87.8, 0.005);
-    flat('alley', -24, 70, -31, 73.5, -0.005, 0.12);
+    // the alley round the bank (not over the back wing, whose rooms have their own floors and the stair well down to the basement)
+    flat('alley', -24, 70, -31, BACK.z0, -0.005, 0.12); flat('alley', -24, 70, BACK.z1, 73.5, -0.005, 0.12); flat('alley', -24, BACK.x0, BACK.z0, BACK.z1, -0.005, 0.12); flat('alley', BACK.x1, 70, BACK.z0, BACK.z1, -0.005, 0.12);
     flat('asphalt', -400, -24, -400, 82.3, -0.01, 0.06); flat('asphalt', 70, 460, -400, 82.3, -0.01, 0.06); flat('asphalt', -24, 70, -400, -31, -0.01, 0.06);   // under the city blocks round it
     // under the landing: the hall's floor there (the model has none) and on between the two flights into the hall
     flat('porchFloor', PORCH.x0, PORCH.x1, 1.1, PORCH.z1, 0.003, 0.5); flat('porchFloor', 16.2, 23.8, PORCH.z1, 12.0, 0.003, 0.5);
