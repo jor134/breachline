@@ -54,6 +54,13 @@ renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(inn
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.08;   // rolls off hot spots (flashlight, glass glare) without washing out colour
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;   // static sun shadows, drawn once
 try { renderer.xr.setFoveation(1); } catch { }
+// PC VR: three.js draws through the WebXR Layers API wherever a browser exposes it. The Quest browser does it properly; desktop
+// Chrome and Edge expose it too, but over OpenXR (Virtual Desktop) they then never hand the page a single headset frame
+// ("This page isn't responding", 0 frames in the trace below). Outside the Quest browser, hide it so three.js uses the classic
+// XRWebGLLayer, which desktop Chrome renders fine (the official WebXR samples use it).
+if (!/OculusBrowser/.test(navigator.userAgent) && typeof XRRenderState !== 'undefined' && 'layers' in XRRenderState.prototype) {
+  try { Object.defineProperty(XRRenderState.prototype, 'layers', { get() { return undefined; }, configurable: true }); } catch (e) { }
+}
 // Start-up trace for PC VR (desktop Chrome/Edge through Virtual Desktop or SteamVR): each step of going into VR, any frame or task
 // that holds the page over a quarter of a second, and a count of headset frames every 5 s, all in the browser console as [BL vr].
 const VRT = { t0: performance.now(), frames: 0, first: false, beat: 0 }; const vrlog = (...a) => console.info('[BL vr]', '+' + Math.round(performance.now() - VRT.t0) + 'ms', ...a);
@@ -1338,7 +1345,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q119';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q120';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
