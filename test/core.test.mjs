@@ -759,10 +759,11 @@ await t('bank: every post, hostage and the vault reachable from the street; the 
   const L = buildLevel('bank'), M = L.map, [sx, sz] = M.spawn[0];
   const reach = ([f, x, z]) => { const p = findPath(L, sx, sz, 0, x, z, f * M.H, true); const e = p && p[p.length - 1]; return !!p && Math.hypot(e[0] - x, e[1] - z) < 1.2; };
   for (const sp of [...M.spots.s, ...M.spots.c, ...M.civMust, M.hvt.at, M.hvt.flee, ...M.hvt.guards]) assert.ok(reach(sp), 'reachable ' + sp);
-  assert.ok(Math.abs(L.groundY(20, 3, 0) - 0) < 0.01 && Math.abs(L.groundY(20, 2.5, 3.4) - 3.4) < 0.05, 'the porch floor, and the landing over it');
+  assert.ok(Math.abs(L.groundY(20, 3, 0) - 0) < 0.01 && Math.abs(L.groundY(20, 2.5, 3.4) - 3.4) < 0.05, 'the floor under the landing, and the landing over it');
+  assert.ok(reach([0, 20, 70]) && findPath(L, sx, sz, 0, 20, 60, 0, true), 'in from the street by the revolving door');
   const s = new Sim('bank'); s.addPlayer(1, 'A'); s.start(5, false, 'clear', 'bank'); const p = s.players.get(1); p.hp = 1e6;
-  const vb = s.bombs[0]; assert.ok(vb.x > 22 && vb.z > 86 && vb.y < -2, 'one bomb in the vault'); assert.equal(vb.fuse, 360);
-  s.pose(1, { h: [20, 1.65, -18, 0, 0, 0, 1] }); for (let i = 0; i < 60; i++) s.tick(1 / 15); assert.ok(!vb.lit && vb.fuse === 360, 'not ticking while the squad is in the street');
+  const vb = s.bombs[0]; assert.ok(vb.x > 22 && vb.z < -7 && vb.z > -17 && vb.y < -2, 'one bomb in the vault'); assert.equal(vb.fuse, 360);
+  s.pose(1, { h: [20, 1.65, 95, 0, 0, 0, 1] }); for (let i = 0; i < 60; i++) s.tick(1 / 15); assert.ok(!vb.lit && vb.fuse === 360, 'not ticking while the squad is in the street');
   s.pose(1, { h: [20, 1.65, 4, 0, 0, 0, 1] }); for (let i = 0; i < 30; i++) s.tick(1 / 15); assert.ok(vb.lit && vb.fuse < 360, 'ticking once inside');
   const f0 = vb.fuse, wrong = [0, 1, 2, 3].find(w => w !== vb.order[0]); s.pose(1, { h: [vb.x, vb.y + 0.9, vb.z, 0, 0, 0, 1] }); p.y = vb.y - 0.9; s.cut(1, 0, wrong); assert.ok(f0 - vb.fuse > 40, 'a wrong wire takes 45 s off the vault clock');
   vb.fuse = 0.5; for (let i = 0; i < 20 && s.phase === 'active'; i++) s.tick(1 / 15); assert.equal(s.report && s.report.result, 'DETONATION');

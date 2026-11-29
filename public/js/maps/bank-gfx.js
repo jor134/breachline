@@ -9,12 +9,12 @@ import { ObfLoader } from '../store/obf.js';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 import { gfxMode } from '../store/gfxmode.js';
 import { skylineMat, tower } from './skyline.js';
-import { H, LAND, PORCH, PIERS, BACK, EAST, WEST, HALL } from '../core/maps/bank.js';
+import { H, PORCH, BACK, EAST, WEST } from '../core/maps/bank.js';
 
 let tod = 'day', glowMats = [], signs = [];
 // lamps: [x, y, z, intensity, range]: the hall's chandeliers down the middle, the porch, the wings, the basement
-const LAMPS = [[20, 9, 20, 16, 30], [20, 9, 45, 16, 30], [20, 9, 68, 14, 28], [20, 2.9, 3, 6, 12], [48, 3.0, 60, 6, 12], [-5, 3.0, 66, 6, 12], [20, 3.0, 84, 6, 12],
-  [20, -0.7, 82, 5, 12], [27, -0.7, 91, 5, 10]];
+const LAMPS = [[20, 9, 20, 16, 30], [20, 9, 45, 16, 30], [20, 9, 68, 14, 28], [20, 2.9, 3, 6, 12], [48, 3.0, 60, 6, 12], [-5, 3.0, 66, 6, 12], [20, 3.0, -5, 6, 12],
+  [20, -0.7, -3, 5, 12], [25, -0.7, -12, 5, 10]];
 const DAY = {
   sky: [[0, '#4a7fc4'], [0.3, '#8db6e2'], [0.45, '#c4d6ea'], [0.5, '#cdd8e4'], [1, '#cdd8e4']], skyR: 420, moon: [160, 140, -40],
   fog: [0xcdd8e4], fogD: [0.0035, 0.007], sunAt: [20, 40], sunFrom: [50, 90, -40], shadow: 70, sunCol: 0xfff1d8, sunK: 1.5, hemi: 1.4, hemiSky: 0xdde8f6, hemiGround: 0x8a8274,
@@ -36,7 +36,7 @@ function sign(text, bg, fg, w = 1024, h = 128) {
 // The city round the bank ("Street City 7 for games", dasy444, Sketchfab Standard: shipped obfuscated, tools/prop_kit.py): the
 // kit's block of shops, tenements and towers round a bending street, set down beyond the street, the alleys and the back, its
 // copies merged by material (a handful of draws in all). [x, z, turn]: the block is 73 m across (x) by 117 m (z) before turning.
-const CITY = [[23, -72.5, Math.PI / 2], [-48.5, 37, 0], [92.5, 37, Math.PI], [23, 136.5, -Math.PI / 2]];   // across the street, west, east, behind
+const CITY = [[23, 149.8, Math.PI / 2], [-48.5, 37, 0], [92.5, 37, Math.PI], [23, -69.5, -Math.PI / 2]];   // across the street (north), west, east, behind
 function cityBlocks(scene) {
   scene.updateMatrixWorld(true); const by = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   scene.traverse(o => { if (!o.isMesh) return;
@@ -111,19 +111,19 @@ export default {
     signs = [];
     const flat = (m, x0, x1, z0, z1, y = 0, s = 0.2) => b(m).quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], s);
     // ---- the street along the front, its pavements and a crossing; alleys round the sides and the back ----
-    flat('asphalt', -400, 460, -400, -5, -0.01, 0.06); flat('pavement', -24, 70, -5, HALL.z0, 0.002, 0.25);
-    for (let x = -20; x < 68; x += 6) flat('roadline', x, x + 3, -12.15, -11.85, 0.004);
-    for (let x = 16; x < 25; x += 1.2) flat('roadline', x, x + 0.6, -10.5, -5.4, 0.005);
-    flat('alley', -24, 70, HALL.z0, 108, -0.005, 0.12);
-    flat('asphalt', -400, -24, -5, 460, -0.01, 0.06); flat('asphalt', 70, 460, -5, 460, -0.01, 0.06); flat('asphalt', -24, 70, 108, 460, -0.01, 0.06);   // under the city blocks round it
-    // ---- the porch under the entrance landing: its floor (the model has none there) and the stone piers along the street ----
-    flat('porchFloor', PORCH.x0, PORCH.x1, PORCH.z0, PORCH.z1, 0.003, 0.5); flat('porchFloor', 16.2, 23.8, PORCH.z1, 12.0, 0.003, 0.5);
-    for (const [a, c] of PIERS) b('pierStone').box(a, c, 0, LAND, PORCH.z0 - 0.3, PORCH.z0 + 0.6, 'xXzZ', 0.5);
-    b('pierStone').box(PORCH.x0, PORCH.x1, LAND - 0.45, LAND, PORCH.z0 - 0.35, PORCH.z0 + 0.62, 'yzZxX', 0.5);   // the beam over the piers
-    // the bank's name over the porch
-    { const m = new THREE.Mesh(new THREE.PlaneGeometry(14, 0.9), sign("MERCHANTS' EXCHANGE BANK", '#c9b48a', '#2a1d10')); m.position.set(20, LAND - 0.22, PORCH.z0 - 0.36); m.rotation.y = Math.PI; root.add(m); }
+    // the street runs along the north end, past the revolving door (the vestibule stands out to z 77.7; the facade beside it is at 73.4)
+    flat('asphalt', -400, 460, 82.3, 460, -0.01, 0.06); flat('pavement', -24, 16.5, 73.5, 82.3, 0.002, 0.25); flat('pavement', 23.5, 70, 73.5, 82.3, 0.002, 0.25); flat('pavement', 16.5, 23.5, 77.8, 82.3, 0.002, 0.25);
+    for (let x = -20; x < 68; x += 6) flat('roadline', x, x + 3, 89.15, 89.45, 0.004);
+    for (let x = 16; x < 25; x += 1.2) flat('roadline', x, x + 0.6, 82.7, 87.8, 0.005);
+    flat('alley', -24, 70, -31, 73.5, -0.005, 0.12);
+    flat('asphalt', -400, -24, -400, 82.3, -0.01, 0.06); flat('asphalt', 70, 460, -400, 82.3, -0.01, 0.06); flat('asphalt', -24, 70, -400, -31, -0.01, 0.06);   // under the city blocks round it
+    // under the landing: the hall's floor there (the model has none) and on between the two flights into the hall
+    flat('porchFloor', PORCH.x0, PORCH.x1, 1.1, PORCH.z1, 0.003, 0.5); flat('porchFloor', 16.2, 23.8, PORCH.z1, 12.0, 0.003, 0.5);
+    // the bank's name over the revolving door
+    { const m = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.55), sign("MERCHANTS' EXCHANGE BANK", '#c9b48a', '#2a1d10')); m.position.set(20, 6.6, 75.64); root.add(m); }
     // ---- the wings: sandstone outsides (the engine's walls), flat roofs ----
-    for (const W of [BACK, EAST, WEST]) { b('roofB').box(W.x0 - 0.15, W.x1 + 0.15, H, H + 0.25, W.z0 - 0.15, W.z1 + 0.15, 'xXYzZ', 0.2); b('sandstone').box(W.x0 - 0.2, W.x1 + 0.2, H + 0.25, H + 0.7, W.z0 - 0.2, W.z0 - 0.05, 'xXYzZ', 0.5); }
+    for (const W of [BACK, EAST, WEST]) { const z1 = W === BACK ? PORCH.z0 : W.z1;   // the back wing's roof stops where the landing's own slab runs over it
+      b('roofB').box(W.x0 - 0.15, W.x1 + 0.15, H, H + 0.25, W.z0 - 0.15, z1 + 0.15, 'xXYzZ', 0.2); b('sandstone').box(W.x0 - 0.2, W.x1 + 0.2, H + 0.25, H + 0.7, W.z0 - 0.2, W.z0 - 0.05, 'xXYzZ', 0.5); }
     // ---- the towers further off, at the corners the city blocks leave open ----
     const night = tod === 'night', bm = night ? skylineMat() : null;
     // the neighbouring blocks (BLOCKS, solid in the engine) are the city kit's edges now: see CITY

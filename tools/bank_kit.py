@@ -204,7 +204,7 @@ for k in range(NZ):
             boxes[(k, i, round(h, 1))] = round(Y0S + top * SL, 1)
 # the hall's edge: a cell without a floor beside one with a floor is wall (the model's walls are open in places: arches onto
 # nothing, the gaps its doors leave), except in the doorways the game uses and the porch under the landing (the game lays its floor)
-EXC = [(39.4, 40.8, 57.2, 59.5), (-0.4, 0.9, 62.9, 65.3), (17.4, 22.9, 77.0, 78.6), (1.0, 2.7, 54.3, 55.8), (VEST[0], VEST[1], -2.0, VEST[3])]
+EXC = [(39.4, 40.8, 57.2, 59.5), (-0.4, 0.9, 62.9, 65.3), (17.4, 22.9, 75.0, 80.5), (1.0, 2.7, 54.3, 55.8), (VEST[0], VEST[1], -2.0, VEST[3])]
 has = np.array([[bool(HF[k][i]) for i in range(NX)] for k in range(NZ)])
 for k in range(NZ):
     for i in range(NX):

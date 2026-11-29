@@ -7,7 +7,7 @@ import sys, json, struct
 import numpy as np
 
 SRC, DST = sys.argv[1:3]
-H = 3.6; FL = -H; X0, X1, Z0, Z1, C = 18.6, 27.8, 86.6, 95.4, 0.2
+H = 3.6; FL = -H; X0, X1, Z0, Z1, C = 18.6, 27.8, -16.4, -7.6, 0.2
 NX, NZ = int(round((X1 - X0) / C)), int(round((Z1 - Z0) / C))
 d = open(SRC, 'rb').read(); L = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + L]); B = d[20 + L + 8:]
 CT = {5126: np.float32, 5123: np.uint16, 5122: np.int16, 5120: np.int8, 5125: np.uint32}; NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3}
