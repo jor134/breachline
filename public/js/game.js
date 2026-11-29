@@ -36,7 +36,14 @@ const V = () => new THREE.Vector3(), v1 = V(), v2 = V(), v3 = V(), v4 = V(), q1 
 			shadow = ( texture2DCompare( shadowMap, shadowCoord.xy, shadowCoord.z ) * 2.0 +
 				texture2DCompare( shadowMap, shadowCoord.xy + o, shadowCoord.z ) + texture2DCompare( shadowMap, shadowCoord.xy - o, shadowCoord.z ) +
 				texture2DCompare( shadowMap, shadowCoord.xy + p, shadowCoord.z ) + texture2DCompare( shadowMap, shadowCoord.xy - p, shadowCoord.z ) ) * ( 1.0 / 6.0 );` + s.slice(e + '( 1.0 / 17.0 );'.length); }
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+// The GPU context is made VR-ready from the start (xrCompatible): left to three.js, it is converted as VR begins, and on a PC with
+// two graphics chips (the processor's and the card the headset streams from) that conversion moves it to the other chip, which
+// loses the context mid-start and leaves desktop Chrome showing "This page isn't responding" in the headset (PC VR, Virtual Desktop).
+const renderer = (() => {
+  const canvas = document.createElement('canvas'), A = { alpha: false, depth: true, stencil: false, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance', xrCompatible: true };
+  let context = null; try { context = canvas.getContext('webgl2', A); } catch (e) { }
+  return context ? new THREE.WebGLRenderer({ canvas, context, antialias: true }) : new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+})();
 // problems worth reporting (a model that failed to load, a shader the headset rejected, a lost GPU context) show on the HUD and the wrist display
 const ERRS = []; const noteErr = m => { m = String(m).replace(/\s+/g, ' ').slice(0, 90); if (!ERRS.includes(m)) { ERRS.push(m); if (ERRS.length > 4) ERRS.shift(); const el = document.getElementById('errs'); if (el) { el.textContent = ERRS.join('\n'); el.style.display = 'block'; } } };
 for (const k of ['error', 'warn']) { const f = console[k].bind(console); console[k] = (...a) => { f(...a); const t = a.map(x => x && x.message ? x.message : String(x)).join(' '); if (k === 'error' || /not loaded|failed/i.test(t)) noteErr(t); }; }
@@ -1320,7 +1327,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q117';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q118';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
