@@ -75,7 +75,7 @@ export default {
   tread: 'marble',
   outer: () => 'sandstone',
   inner: w => w.f < 0 ? 'vaultwall' : 'plaster',
-  door: d => d.exterior || d.f < 0 ? 'steel' : 'door',   // the basement's doors are steel (the vault's behind its round door)
+  door: d => d.glass ? 'glassdoor' : d.exterior || d.f < 0 ? 'steel' : 'door',   // the front's glass doors   // the basement's doors are steel (the vault's behind its round door)
   mats(M) {
     if (M.sandstone) return;
     const S = (t, gl) => sheen({ map: t }, gl);
@@ -84,6 +84,7 @@ export default {
       alley: S(tex('#8e8a82', 4000, grid(1, 1, 'rgba(50,48,44,0.3)')), 'matte'), porchFloor: S(tex('#dcd8cf', 1200, grid(1, 1, 'rgba(90,86,78,0.35)')), 'satin'),
       sandstone: S(tex('#c49a6c', 1600, grid(1, 3, 'rgba(110,78,48,0.35)', true)), 'satin'), pierStone: S(tex('#d8cdb8', 900, grid(1, 4, 'rgba(120,110,90,0.3)')), 'satin'),
       roofB: S(tex('#5d5f62', 2000), 'matte'), bldgDay: S(tex('#a79c8c', 1200, grid(4, 8, 'rgba(40,46,58,0.55)')), 'satin'), bldgDark: S(tex('#6f747a', 1200, grid(4, 8, 'rgba(20,24,30,0.6)')), 'satin'),
+      glassdoor: sheen({ color: 0x2f3e52, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }, 'glass'),
       epoxy: S(tex('#8c9196', 1500, grid(1, 1, 'rgba(0,0,0,0.06)')), 'satin'), vaultwall: S(tex('#9aa0a4', 800, grid(2, 2, 'rgba(40,44,48,0.3)')), 'metal'),
       vaultsteel: sheen({ color: 0xb7bcc2 }, 'metal'), bronze: sheen({ color: 0x8a6232 }, 'metal'),
     });
@@ -103,7 +104,7 @@ export default {
     flat('alley', -24, 70, HALL.z0, 108, -0.005, 0.12);
     flat('asphalt', -400, -24, -5, 460, -0.01, 0.06); flat('asphalt', 70, 460, -5, 460, -0.01, 0.06); flat('asphalt', -24, 70, 108, 460, -0.01, 0.06);   // under the city blocks round it
     // ---- the porch under the entrance landing: its floor (the model has none there) and the stone piers along the street ----
-    flat('porchFloor', PORCH.x0, PORCH.x1, PORCH.z0, PORCH.z1, 0.003, 0.5); flat('porchFloor', 16.2, 23.8, PORCH.z1, 11.6, 0.003, 0.5);
+    flat('porchFloor', PORCH.x0, PORCH.x1, PORCH.z0, PORCH.z1, 0.003, 0.5); flat('porchFloor', 16.2, 23.8, PORCH.z1, 12.0, 0.003, 0.5);
     for (const [a, c] of PIERS) b('pierStone').box(a, c, 0, LAND, PORCH.z0 - 0.3, PORCH.z0 + 0.6, 'xXzZ', 0.5);
     b('pierStone').box(PORCH.x0, PORCH.x1, LAND - 0.45, LAND, PORCH.z0 - 0.35, PORCH.z0 + 0.62, 'yzZxX', 0.5);   // the beam over the piers
     // the bank's name over the porch

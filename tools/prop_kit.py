@@ -50,7 +50,8 @@ def walk(i, W):
             if not len(I): continue
             if NR is None:   # no normals: per-face, averaged
                 F = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); NR = np.zeros_like(P); np.add.at(NR, I.reshape(-1), np.repeat(F, 3, 0))
-            G = (S * (P - O)) @ R.T + T; NR = NR @ R.T; NR /= np.maximum(np.linalg.norm(NR, axis=1, keepdims=True), 1e-12)
+            G = (S * (P - O)) @ R.T + T; NR = NR @ R.T
+            if A.get('ground') and G[:, 1].min() > T[1] + 0.05: G[:, 1] -= G[:, 1].min() - T[1]   # a part left hanging above the ground (the kit's towers): set down on it; NR /= np.maximum(np.linalg.norm(NR, axis=1, keepdims=True), 1e-12)
             parts.setdefault(p.get('material', 0), []).append((G, UV, I, NR))
     for ch in n.get('children', []): walk(ch, W)
 for r in j['scenes'][j.get('scene', 0)]['nodes']: walk(r, np.eye(4))

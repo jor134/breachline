@@ -134,9 +134,19 @@ export const PARKED = park([[-6, -14, 0], [-6, -6, Math.PI], [46, -14, 0], [46, 
 // Solids that are not room walls: the hall (its walls, pillars, counters and benches, from the model), the porch piers, the
 // railing round the basement stair's well, the neighbouring blocks that frame the street, the parked cars.
 export const BLOCKS = [[-24, -12, -1, 50], [-24, -12, 80, 108], [56, 70, -1, 44], [56, 70, 76, 108], [-24, 70, 100, 108]];
-function extra({ boxes }) {
+// The bank's front: a glazed shopfront at street level under the entrance landing, in the facade's plane (z 1.2), with three glass
+// doors (double in the middle, onto the hall between the grand stairs; one each side); above it, the entrance arch glazed shut.
+export const FRONT = { z: 1.2, x0: 4.4, x1: 35.6, top: 3.38, doors: [[18.8, 20], [20, 21.2], [10.4, 11.6], [28.4, 29.6]], arch: [18.4, 22.6, LAND, 8.3] };
+function extra({ boxes, addDoor }) {
   const box = (kind, x0, x1, y0, y1, z0, z1, o = {}) => boxes.push(Object.assign({ f: 0, kind, x0, x1, y0, y1, z0, z1 }, o));
   for (const [x0, x1, y0, y1, z0, z1] of BOXES) box('scene', x0, x1, y0, y1, z0, z1);
+  { const z = FRONT.z, t = 0.03, ds = [...FRONT.doors].sort((a, b) => a[0] - b[0]); let a = FRONT.x0;
+    const pane = (x0, x1, y0, y1) => { if (x1 - x0 > 0.05) box('glass', x0, x1, y0, y1, z - t, z + t, { horiz: true }); };
+    for (const [d0, d1] of ds) { pane(a, d0, 0, FRONT.top); a = d1; } pane(a, FRONT.x1, 0, FRONT.top);
+    for (const [d0, d1] of ds) { pane(d0, d1, DOOR_H, FRONT.top);
+      addDoor({ f: 0, x0: d0, z0: z, x1: d1, z1: z, horiz: true, h: DOOR_H, hidden: false, cx: (d0 + d1) / 2, cz: z, y: 0, exterior: true, glass: true,
+        box: { kind: 'door', x0: d0, x1: d1, z0: z - 0.04, z1: z + 0.04, y0: 0, y1: DOOR_H } }); }
+    const [ax0, ax1, ay0, ay1] = FRONT.arch; box('glass', ax0, ax1, ay0, ay1, z + 0.08, z + 0.14, { horiz: true }); }   // the arch's glazing sits just inside the facade, which frames it
   for (const [x0, x1, y0, y1, z0, z1] of VBOXES) box('scene', x0, x1, y0, y1, z0, z1, { f: -1 });
   for (const [a, c] of PIERS) box('pier', a, c, 0, LAND, PORCH.z0 - 0.3, PORCH.z0 + 0.6);
   box('fence', STAIR.x1, STAIR.x1 + 0.08, 0, 1.05, STAIR.z0 + (STAIR.z1 - STAIR.z0) * 0.15, STAIR.z1);   // the well's rail on the ground floor

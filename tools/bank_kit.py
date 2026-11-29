@@ -148,7 +148,7 @@ for k in range(NZ):
         row.append(u)
     HF.append(row)
 VEST = (4.25, 35.7, -0.6, 6.3)   # the porch under the entrance landing: the model has no floor there, the game lays one (y 0)
-WELL = (16.2, 23.8, 6.0, 11.6)   # and on between the two flights into the hall
+WELL = (16.2, 23.8, 6.0, 12.0)   # and on between the two flights into the hall
 inr = lambda x, z, r: r[0] <= x <= r[1] and r[2] <= z <= r[3]
 for k in range(NZ):
     for i in range(NX):
