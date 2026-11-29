@@ -139,6 +139,7 @@ export default {
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvt: HVT, veg: null, counts: { s: 14, c: 7, b: 3 }, time: 900, patrolMax: 26,
   stairs: [{ ...STAIR, yb: 0, n: 1 }], foot: FOOT, race: true, bombMust: FAR_BOMB,
   lobby: { x: 31.5, y: 1.5, z: 35.5, tx: 26, tz: 33 },
+  story: ["Race day. A crew posing as hospitality staff seized the pit building", "and its guests. The race director won't stop the race: stopping it", "would panic 80,000 people. Get in, quietly, between the cars."],
   brief: ['Armed crew hold the pit building mid-race: 7 hostages, 3 bombs', 'in the garages, the VIP club and one across the track. The race is still on:', "use the marshals' gate and time your crossing.", 'The boss is in the race office with two guards.'],
   surfaces, floorRay, solidFloor, terrainY: () => 0, floorAt, extra,
   indoor: (f, x, z) => inFoot(x, z), onStairs: inStair, inside: (x, z, y) => inFoot(x, z) && y < 2 * H, objective: (x, z) => inFoot(x, z) || (z < -4 && z > -15),

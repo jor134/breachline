@@ -705,4 +705,12 @@ export class Bomb {
   }
   wirePos(i, out) { return this.wires[i].getWorldPosition(out); }
   set(cutMask, defused) { this.wires.forEach((w, i) => { w.visible = cutMask[i] !== '1'; }); this.defused = !!defused; this.led.material.color.set(defused ? 0x00ff40 : 0xff0000); }
+  // a timed bomb's own clock (the bank vault's): s = seconds left, -2 = not started yet, -1 = not a timed bomb
+  timer(s) {
+    if (s === -1 || s === undefined) return; this.left = s;
+    if (!this.clock) { const c = document.createElement('canvas'); c.width = 128; c.height = 48; this.clockC = c; const t = new THREE.CanvasTexture(c);
+      this.clock = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.052), new THREE.MeshBasicMaterial({ map: t })); this.clock.rotation.x = -HP; this.clock.position.set(-0.09, 0.102, -0.07); this.g.add(this.clock); this.shown = null; }
+    const txt = this.defused ? 'SAFE' : s < 0 ? '--:--' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); if (txt === this.shown) return; this.shown = txt;
+    const k = this.clockC.getContext('2d'); k.fillStyle = '#100'; k.fillRect(0, 0, 128, 48); k.fillStyle = this.defused ? '#3f6' : '#ff2a2a'; k.font = 'bold 36px monospace'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillText(txt, 64, 26); this.clock.material.map.needsUpdate = true;
+  }
 }

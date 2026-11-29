@@ -190,6 +190,7 @@ export default {
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvts: HVTS, veg: null, counts: { s: 16, c: 8, b: 3 }, time: 1080, patrolMax: 14,
   stairs: STAIRS.map(s => ({ ...s, yb: 0, n: 1 })), foot: FOOT, bombMust: BOMB_MUST, civMust: CIV_MUST, yAt,
   lobby: { x: 29, y: 1.5, z: -21.5, tx: 29, tz: -17 },
+  story: ["The Halcyon is mid-set and packed. Behind the dance floor a crew holds", "staff and guests, let in by the promoter. One wrong move out front", "and it's a stampede. Clear the back without stopping the music."],
   brief: ['A crew holds the back of the Halcyon club during a live set: 8 hostages, 3 bombs, the promoter who let them in.', 'The hall is packed and still dancing: nobody out there knows. Do not start a panic you cannot stop.',
     'Front doors from the lot, or round the side alley to the loading dock and the fire exit for a quiet way in.', 'The promoter is in his office upstairs. One bomb is in the DJ booth.'],
   surfaces, floorRay, solidFloor, terrainY: () => 0, floorAt, extra,

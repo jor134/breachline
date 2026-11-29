@@ -174,6 +174,7 @@ export default {
   stairs: [{ ...STAIR, yb: 0, n: 1 }], foot: FOOT, bombMust: BOMB_MUST, civMust: CIV_MUST, susMust: SUS_MUST,
   lobby: { x: -19.5, y: 1.6, z: 63, tx: -15, tz: 66 },
   hint: 'Lights out: MAIN BREAKER in the security office behind the escalators.',
+  story: ["A regional terminal, locked down at check-in. An armed crew holds", "passengers and staff and wants a fuelled jet. The jet is in the hangar,", "and their leader means to be on it. Do not let it leave."],
   brief: ['Armed crew hold the terminal and a grounded jet: 8 hostages, 3 bombs.', 'One bomb is in the jet\'s cargo hold, out in the maintenance hangar behind the terminal.', 'The target is in the VIP lounge upstairs. He will run for the jet', 'the moment he hears you: cut him off or follow him across the apron.'],
   surfaces, floorRay, solidFloor, terrainY: () => 0, floorAt, extra,
   indoor: (f, x, z) => inFoot(x, z), onStairs: (x, z) => inStair(x, z) || inAir(x, z),

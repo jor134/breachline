@@ -192,6 +192,7 @@ export default {
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: [] }, pads: PADS, hvt: HVT, veg: null, counts: { s: 14, c: 8, b: 3, padCivs: 2 }, time: 900, patrolMax: 32,
   stairs: [{ ...TSTAIR, yb: DECK, n: 2 }],
   lobby: { x: 48.6, y: 1.5, z: 78.6, tx: 43, tz: 80 },
+  story: ["A smuggling crew was caught moving weapons through the port. Cornered,", "they took the night shift hostage and rigged containers to blow.", "Harbour police are pinned at the gate. The ship sails at dawn."],
   brief: ['Armed crew hold the port: 8 hostages, 3 bombs in padlocked', 'containers. Cut the lock, open up, defuse. 15:00. The boss is on', "the ship's bridge with two guards: take him alive."],
   surfaces, floorRay, solidFloor, terrainY, floorAt, extra,
   onStairs: inTStair, inside, objective: (x, z) => z < 60, roofY,

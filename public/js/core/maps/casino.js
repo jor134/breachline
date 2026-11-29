@@ -245,6 +245,7 @@ export default {
   stairs: [], holes: [[1, [SHAFT.x0, SHAFT.z0, SHAFT.x1, SHAFT.z1]], [2, [SHAFT.x0, SHAFT.z0, SHAFT.x1, SHAFT.z1]]],
   foot: FOOT, bombMust: BOMB_MUST, civMust: CIV_MUST, ropes: ROPES, lift: LIFT, yAt,
   lobby: { x: 36, y: HELI.y + 1.4, z: 8.3, tx: 36, tz: 8.3 },
+  story: ["The Asterion's sky suites are dark. A crew walked in as high rollers,", "took the floor and two guests worth a fortune in ransom. The lifts are", "cut and the stairs are watched. The only way in is from the roof."],
   brief: ['A crew holds the Asterion\'s sky suites and casino: 10 hostages, 2 bombs, 2 high-value targets.', 'Fast-rope to the tower roof, rappel three floors down the glass and break in through the suite windows.',
     'The leader is in the presidential suite. The money man is in the high-limit room: he runs for the vault.', 'Down to the casino by the service lift, or back out on the rope to the casino roof and in by ROOF ACCESS. Out through the front entrance.'],
   surfaces, floorRay, solidFloor, terrainY: () => 0, floorAt, extra,

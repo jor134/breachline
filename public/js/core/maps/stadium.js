@@ -181,6 +181,7 @@ export default {
   stairs: [], holes: [[FS, [SHAFT.x0, SHAFT.top, SHAFT.x1, SHAFT.z1]]],
   foot: BLOCK, bombMust: BOMB_MUST, civMust: CIV_MUST, ropes: ROPES, yAt,
   lobby: { x: 31, y: HELI.y + 1.4, z: 19.8, tx: 31, tz: 19.8 },
+  story: ["Cup night at the Harbour Arena. A crew holds the VIP level above", "45,000 fans who don't know. Their leader is threatening a bomb in the", "stands. Come in over the roof: nothing may reach the crowd."],
   brief: ['A crew holds the VIP level of the Harbour Arena during a live match: 8 hostages, 2 bombs, the leader.', 'Fast-rope to the roof catwalk, rappel down through the roof past the suites\' glass: break in at a suite window or carry on to the club terrace.',
     'The leader is in the owners\' suite. The crowd does not know: keep it that way.', 'A stair joins the suites and the club. Out through the club concourse gate.'],
   surfaces, floorRay, solidFloor, terrainY: () => 0, floorAt, extra,

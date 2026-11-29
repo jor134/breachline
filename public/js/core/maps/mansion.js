@@ -141,6 +141,7 @@ export default {
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, veg: VEG, counts: { s: 9, c: 5, b: 2 }, time: 720,
   stairs: [{ ...STAIR, yb: -H, n: 2 }], foot: FOOT,
   lobby: { x: 15.6, y: 1.5, z: 25.6, tx: 12, tz: 27.4 },
+  story: ["03:10. A silent alarm from a hillside estate: an armed crew took the", "family and staff hostage for ransom and has stopped answering the", "negotiator. They say the house is wired. Patrol can't get past the gate."],
   brief: ['Suspects hold 5 residents on three floors. Two bombs. 12:00.', 'Rear: walk-out basement by the pool; concealed service door', 'behind the hedges. Shout first. Cuff everyone, downed included.'],
   surfaces, floorRay, solidFloor, terrainY, floorAt,
   indoor: (f, x, z) => inFoot(x, z), onStairs: inStair, inside: (x, z, y) => inFoot(x, z) && y < 2 * H, objective: (x, z) => inFoot(x, z),

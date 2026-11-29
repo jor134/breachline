@@ -664,7 +664,7 @@ await t('a bot coming to revive a downed player lobs a smoke onto him first, the
   assert.ok(!p.down, 'revived'); assert.ok(s.smokes.some(q => Math.hypot(q.x - p.hx, q.z - p.hz) < 3), 'smoke over him');
 });
 await t('suspects walk beats: most of them on every mission map, none toward where the squad starts; the HVT and his guards hold', async () => {
-  for (const id of ['mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery']) { const s = new Sim(id); s.addPlayer(1, 'A'); s.start(3, false, 'clear', id);
+  for (const id of ['mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank']) { const s = new Sim(id); s.addPlayer(1, 'A'); s.start(3, false, 'clear', id);
     const sus = s.npcs.filter(n => n.kind === 's'), beats = sus.filter(n => n.patrol); assert.ok(beats.length >= sus.length * 0.4, id + ': ' + beats.length + ' of ' + sus.length + ' walk a beat');
     assert.ok(!sus.some(n => (n.hvt || n.guard) && n.patrol), id + ': the HVT and guards hold');
     for (const n of beats) for (const [x, z] of n.patrol.slice(1)) for (const [sx, sz] of s.M.spawn) assert.ok(Math.hypot(x - sx, z - sz) >= Math.min(25, Math.hypot(n.post[0] - sx, n.post[1] - sz)) - 0.01, id + ': a beat toward the start'); }
@@ -718,7 +718,7 @@ await t('stadium: bots fast-rope to the catwalk, rappel down past the suites and
   for (const p of s.bots()) assert.ok(Math.abs(p.bot.y - C.YC) < 0.3, p.name + ' down the stair in the club: ' + [p.bot.x, p.bot.y, p.bot.z].map(v => v.toFixed(1)));
 });
 await t('a pose left over from the training room does not arm the walk-out at the spawn', () => {
-  for (const map of ['mansion', 'terminal', 'grandprix', 'airport', 'club', 'winery']) {
+  for (const map of ['mansion', 'terminal', 'grandprix', 'airport', 'club', 'winery', 'bank']) {
     const s = new Sim(3); s.addPlayer('a', 'A'); s.start(5, false, 'clear', 'training'); s.pose('a', { h: [3, 1.65, 3, 0, 0, 0, 1] }); for (let i = 0; i < 10; i++) s.tick(0.05);
     s.start(6, false, 'clear', map); for (let i = 0; i < 3; i++) s.tick(0.05);
     const [x, z] = s.M.spawn[0]; for (let i = 0; i < 160; i++) { s.pose('a', { h: [x, 1.65, z, 0, 0, 0, 1] }); s.tick(0.05); }
@@ -740,7 +740,7 @@ await t('the squad bots wait for the human at the start instead of going off on 
   } } finally { Sim.BOTS = was; }
 });
 await t('no furniture in front of a door on any map', () => {
-  for (const id of ['training', 'mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery']) { const L = buildLevel(id), M = L.map;
+  for (const id of ['training', 'mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank']) { const L = buildLevel(id), M = L.map;
     for (const [f, x0, z0, x1, z1, kind] of (M.openings || []).filter(o => o[5] === 'door')) { const hz = Math.abs(z1 - z0) < 0.01, z = hz ? { x0: Math.min(x0, x1) + 0.06, x1: Math.max(x0, x1) - 0.06, z0: z0 - 0.85, z1: z0 + 0.85 } : { x0: x0 - 0.85, x1: x0 + 0.85, z0: Math.min(z0, z1) + 0.06, z1: Math.max(z0, z1) - 0.06 };
       const o = M.furniture.find(q => q[0] === f && q[6] !== 'dancer' && q[1] < z.x1 && q[3] > z.x0 && q[2] < z.z1 && q[4] > z.z0); assert.ok(!o, id + ': ' + (o && o[6]) + ' in front of the door at ' + [f, x0, z0]); } }
 });
@@ -751,9 +751,25 @@ await t('the score lines add up to the score shown, caps included', () => {
   const r = s.score(), sum = r.lines.reduce((a, l) => a + (l[1] || 0), 0); assert.notEqual(r.result, 'MISSION COMPLETE'); assert.equal(r.total, Math.max(0, sum)); assert.ok(r.total <= 49);
 });
 await t('no suspect or hostage starts inside furniture', () => {
-  for (const id of ['training', 'mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery']) { const M = buildLevel(id).map, sp = M.spots || {};
+  for (const id of ['training', 'mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank']) { const M = buildLevel(id).map, sp = M.spots || {};
     for (const p of [...(sp.s || []), ...(sp.c || []), ...(M.civMust || [])]) { if (!Array.isArray(p)) continue; const [f, x, z] = p;
       const o = M.furniture.find(q => q[0] === f && q[6] !== 'dancer' && x > q[1] - 0.25 && x < q[3] + 0.25 && z > q[2] - 0.25 && z < q[4] + 0.25); assert.ok(!o, id + ': spot ' + p + ' in ' + (o && o[6])); } }
+});
+await t('bank: every post, hostage and the vault reachable from the street; the vault bomb runs its own clock from the moment the squad is in; the manager runs for the vault', async () => {
+  const L = buildLevel('bank'), M = L.map, [sx, sz] = M.spawn[0];
+  const reach = ([f, x, z]) => { const p = findPath(L, sx, sz, 0, x, z, f * M.H, true); const e = p && p[p.length - 1]; return !!p && Math.hypot(e[0] - x, e[1] - z) < 1.2; };
+  for (const sp of [...M.spots.s, ...M.spots.c, ...M.civMust, M.hvt.at, M.hvt.flee, ...M.hvt.guards]) assert.ok(reach(sp), 'reachable ' + sp);
+  assert.ok(Math.abs(L.groundY(20, 3, 0) - 0) < 0.01 && Math.abs(L.groundY(20, 2.5, 3.4) - 3.4) < 0.05, 'the porch floor, and the landing over it');
+  const s = new Sim('bank'); s.addPlayer(1, 'A'); s.start(5, false, 'clear', 'bank'); const p = s.players.get(1); p.hp = 1e6;
+  const vb = s.bombs[0]; assert.ok(vb.x > 22 && vb.z > 86 && vb.y < -2, 'one bomb in the vault'); assert.equal(vb.fuse, 360);
+  s.pose(1, { h: [20, 1.65, -18, 0, 0, 0, 1] }); for (let i = 0; i < 60; i++) s.tick(1 / 15); assert.ok(!vb.lit && vb.fuse === 360, 'not ticking while the squad is in the street');
+  s.pose(1, { h: [20, 1.65, 4, 0, 0, 0, 1] }); for (let i = 0; i < 30; i++) s.tick(1 / 15); assert.ok(vb.lit && vb.fuse < 360, 'ticking once inside');
+  const f0 = vb.fuse, wrong = [0, 1, 2, 3].find(w => w !== vb.order[0]); s.pose(1, { h: [vb.x, vb.y + 0.9, vb.z, 0, 0, 0, 1] }); p.y = vb.y - 0.9; s.cut(1, 0, wrong); assert.ok(f0 - vb.fuse > 40, 'a wrong wire takes 45 s off the vault clock');
+  vb.fuse = 0.5; for (let i = 0; i < 20 && s.phase === 'active'; i++) s.tick(1 / 15); assert.equal(s.report && s.report.result, 'DETONATION');
+  const s2 = new Sim('bank'); s2.addPlayer(1, 'A'); s2.start(8, false, 'clear', 'bank'); const p2 = s2.players.get(1); p2.has = true; p2.hp = 1e6;
+  const h = s2.npcs.find(n => n.hvt); s2.pose(1, { h: [h.x - 6, h.y + 1.65, h.z, 0, 1, 0, 0] }); p2.y = h.y; h.st = 'a'; h.lk = [p2.hx, p2.hz, p2.y]; h.tA = 0;
+  const d0 = Math.hypot(h.x - M.hvt.flee[1], h.z - M.hvt.flee[2]); for (let i = 0; i < 150; i++) s2.tick(1 / 15);
+  assert.ok(Math.hypot(h.x - M.hvt.flee[1], h.z - M.hvt.flee[2]) < d0 - 5 || h.st === 'u' || h.st === 's', 'the manager makes for the vault');
 });
 await t('4 v 4: eight players, four a side, each on their own start spot; a ninth is turned away', async () => {
   const { RoomHost } = await import('../public/js/core/host.js'); const out = [];

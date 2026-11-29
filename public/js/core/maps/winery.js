@@ -230,6 +230,7 @@ export default {
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvts: HVTS, veg: null, counts: { s: 18, c: 8, b: 3 }, time: 1200, patrolMax: 16,
   stairs: STAIRS.map(s => ({ ...s, yb: 0, n: 1 })), foot: FOOT, bombMust: BOMB_MUST, civMust: CIV_MUST, yAt,
   lobby: { x: 42, y: 1.5, z: -39, tx: 42, tz: -30 },
+  story: ["Sunset party at Bodega Novena. The estate manager let a crew in; they", "hold the cellars and the staff, and the terrace above is still", "dancing. Clear the building before anyone upstairs finds out."],
   brief: ['A crew holds Bodega Novena during its sunset party: 8 hostages, 3 bombs, the estate manager who let them in.', 'The roof terrace is packed and still dancing: nobody up there knows. Do not start a panic you cannot stop.',
     'Up the drive to the front: the entrance, or the open stairs either side of it to the terrace. Round the sides: the crush pad, the loading dock, the back doors.', 'The estate manager is in his office upstairs in the east wing. One bomb is at the foot of the DJ\'s decks.'],
   surfaces, floorRay, solidFloor, terrainY: () => 0, floorAt, extra,

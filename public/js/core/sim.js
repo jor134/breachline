@@ -102,6 +102,8 @@ export class Sim {
       const fy = this.yAt(f, x, z), [bx, bz, yaw] = this.edgeSpot(x, z, fy + h, fy);
       return { x: bx, z: bz, y: fy + h, yaw, wires, order, n: 0, cut: [false, false, false, false], defused: false };
     });
+    // a timed bomb (M.fuse, the bank's vault): the first one (bombMust) runs its own clock, started the moment the squad goes in
+    if (M.fuse && this.bombs[0]) { this.bombs[0].fuse = M.fuse; this.bombs[0].lit = false; }
     if (M.training) this.setupTraining();
     this.runT = 0; for (const p of this.players.values()) { p.entered = false; p.has = false; p.hp = 100; p.down = false; p.y = 0; p.lastShot = -9; p.lastShout = -9; p.w = 0; p.med = false; p.fl = 2; p.sm = 1; p.spawn = null; p.hold = 0; p.locks = 2; p.traps = 2; }
     // PvP: as soon as one player has picked the terrorist side. Terrorist players start inside, at suspect posts far from the squad's way in.
@@ -364,7 +366,7 @@ export class Sim {
   cut(id, bi, wi) {
     const p = this.players.get(id), b = this.bombs[bi]; if (!p || p.down || p.team === 'tango' || !b || b.defused || b.failed || this.phase !== 'active' || !(wi >= 0 && wi < 4) || b.cut[wi] || !this.near(p, b.x, b.y - 0.8, b.z, 2)) return;
     b.cut[wi] = true; const ok = wi === b.order[b.n];
-    if (ok) { b.n++; if (b.n >= b.order.length) b.defused = true; } else if (this.M.training) b.failed = true; else { this.timer = Math.max(5, this.timer - 45); this.log.wrongWire++; }
+    if (ok) { b.n++; if (b.n >= b.order.length) b.defused = true; } else if (this.M.training) b.failed = true; else { if (b.fuse !== undefined) b.fuse = Math.max(5, b.fuse - 45); else this.timer = Math.max(5, this.timer - 45); this.log.wrongWire++; }   // a wrong wire takes 45 s off its own clock (or the mission's)
     this.ev({ e: 'cut', b: bi, w: wi, ok, defused: b.defused });
   }
 
@@ -619,6 +621,9 @@ export class Sim {
     for (const n of this.npcs) if (n.kind === 's') this.tickSuspect(n, dt);
     this.tickLift(dt); this.tickBots(dt);
     const sus = this.npcs.filter(n => n.kind === 's'), civ = this.npcs.filter(n => n.kind === 'c'), ps = [...this.players.values()];
+    const tb = this.bombs.find(b => b.fuse !== undefined && !b.defused);   // the timed bomb: lit once a SWAT player is inside
+    if (tb) { if (!tb.lit && this.runT > 2 && ps.some(p => p.team !== 'tango' && p.has && this.level.objective(p.hx, p.hz))) { tb.lit = true; this.ev({ e: 'fuse', s: Math.ceil(tb.fuse) }); }
+      if (tb.lit && (tb.fuse -= dt) <= 0) { tb.fuse = 0; if (this.pvp) return this.endPvp('tango', 'VAULT BOMB DETONATED'); this.phase = 'ended'; this.report = this.score('DETONATION'); this.ev({ e: 'end', result: 'DETONATION' }); return; } }
     if (this.pvp) {
       const sw = ps.filter(p => p.team !== 'tango'), tg = ps.filter(p => p.team === 'tango'), objectives = civ.every(n => n.st === 'u' || n.st === 'd') && this.bombs.every(b => b.defused);
       if (sw.length && sw.every(p => p.down)) return this.endPvp('tango', 'SQUAD DOWN');
@@ -683,7 +688,7 @@ export class Sim {
     const P = [...this.players.values()].map(p => [p.id, p.name, p.slot, Math.round(p.hp), p.down ? 1 : 0, p.h, p.l, p.r, p.g, p.w | (p.med ? 64 : 0) | (p.fl << 7) | (p.sm << 9) | (p.team === 'tango' ? 2048 : 0) | (p.hold ? 4096 : 0) | ((p.locks || 0) & 3) << 13 | ((p.traps || 0) & 3) << 15 | (p.bot ? 1 << 17 | p.bot.st << 18 : 0), p.bot ? Math.round(this.t * 1000) : p.ts]);
     const N = this.npcs.map(n => [n.id, r2(n.x), r2(n.y), r2(n.z), r2(n.yaw), n.stun > 0 && (n.st === 'a' || n.st === 'g' || n.st === 'c') ? 'z' : n.st === 'c' && n.crouch ? 'h' : n.st, (n.kind === 's' && n.armed ? 1 : 0) | (n.crouch && n.st !== 'c' ? 2 : 0) | (n.rl > 0 ? 4 : 0) | (n.medic && n.medT > 0 ? 8 : 0)]);   // flags: armed, crouched, reloading, working on someone
     const E = this.events; this.events = [];
-    const s = { t: 's', X: this.extractT > 0 ? Math.ceil(5 - this.extractT) : 0, ph: this.phase, tm: Math.ceil(this.timer), P, N, D: this.doorOpen.map(o => o ? 1 : 0).join(''), L: this.doorLocked.map(o => o ? 1 : 0).join(''), pw: this.night ? 0 : 1, T: this.doorTrap.join(''), G: this.gren.map(g => [g.k === 'flash' ? 0 : 1, r2(g.x), r2(g.y), r2(g.z)]), SM: this.smokes.map(s => [r2(s.x), r2(s.y), r2(s.z), Math.round(s.t * 10) / 10]), B: this.bombs.map(b => [b.cut.map(c => c ? 1 : 0).join(''), b.defused ? 1 : 0, b.n]), E };
+    const s = { t: 's', X: this.extractT > 0 ? Math.ceil(5 - this.extractT) : 0, ph: this.phase, tm: Math.ceil(this.timer), P, N, D: this.doorOpen.map(o => o ? 1 : 0).join(''), L: this.doorLocked.map(o => o ? 1 : 0).join(''), pw: this.night ? 0 : 1, T: this.doorTrap.join(''), G: this.gren.map(g => [g.k === 'flash' ? 0 : 1, r2(g.x), r2(g.y), r2(g.z)]), SM: this.smokes.map(s => [r2(s.x), r2(s.y), r2(s.z), Math.round(s.t * 10) / 10]), B: this.bombs.map(b => [b.cut.map(c => c ? 1 : 0).join(''), b.defused ? 1 : 0, b.n, b.fuse === undefined ? -1 : b.lit ? Math.ceil(b.fuse) : -2]), E };
     if (this.report) s.R = this.report;
     if (this.M.race) s.RT = Math.round(this.raceT * 100) / 100;
     if (this.M.training) s.TP = this.todPick;
