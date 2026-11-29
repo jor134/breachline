@@ -54,6 +54,13 @@ renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(inn
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.08;   // rolls off hot spots (flashlight, glass glare) without washing out colour
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;   // static sun shadows, drawn once
 try { renderer.xr.setFoveation(1); } catch { }
+// Start-up trace for PC VR (desktop Chrome/Edge through Virtual Desktop or SteamVR): each step of going into VR, any frame or task
+// that holds the page over a quarter of a second, and a count of headset frames every 5 s, all in the browser console as [BL vr].
+const VRT = { t0: performance.now(), frames: 0, first: false, beat: 0 }; const vrlog = (...a) => console.info('[BL vr]', '+' + Math.round(performance.now() - VRT.t0) + 'ms', ...a);
+renderer.xr.addEventListener('sessionstart', () => { VRT.frames = 0; VRT.first = false; VRT.beat = performance.now(); const s = renderer.xr.getSession(); vrlog('session started: blend', s.environmentBlendMode, 'rates', s.supportedFrameRates ? [...s.supportedFrameRates].join(',') : '-', 'layer', s.renderState.baseLayer ? s.renderState.baseLayer.framebufferWidth + 'x' + s.renderState.baseLayer.framebufferHeight : 'none');
+  s.addEventListener('visibilitychange', () => vrlog('visibility', s.visibilityState)); s.addEventListener('end', () => vrlog('session ended after', VRT.frames, 'frames'));
+  s.addEventListener('inputsourceschange', e => vrlog('controllers', [...s.inputSources].map(i => i.handedness + ':' + (i.profiles || []).join('/') + (i.hand ? ':hand' : '')).join(' '))); });
+try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (e.duration > 250) vrlog('page busy', Math.round(e.duration) + 'ms', (e.attribution || []).map(a => a.containerSrc || a.name).join(' ')); }).observe({ type: 'longtask', buffered: false }); } catch (e) { }
 const perf = makePerf(renderer); perf.fov = gfxMode() === 'quality' ? 0.35 : 1;
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.04, 640), rig = new THREE.Group();
@@ -1198,6 +1205,7 @@ function occlude(dt) {
 }
 function frame(t) {
   const c0 = performance.now();
+  if (renderer.xr.isPresenting) { VRT.calls = (VRT.calls || 0) + 1; if (c0 - VRT.beat > 5000) { VRT.beat = c0; vrlog(VRT.calls, 'headset frames asked for,', VRT.frames, 'drawn, ready', ready, 'mode', S.mode); } }
   perf.tick((t - last) / 1000, renderer.xr.isPresenting);
   { const want = !!S.mode && (!!M.training || !storeUI.started()) && S.music !== false; if (want !== S.musicOn) { S.musicOn = want; setMusic(want); } }   // quest-store: theme music on the main menu and in the training room (MUSIC toggle on the start menu)
   const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)); last = t; S.now += dt;
@@ -1268,7 +1276,10 @@ function frame(t) {
   if (!S.watch) { footsteps(dt); exitPrompt(dt); }
   hostageCries(dt);
   if (S.mode && !S.watch && (poseT -= dt) < 0) { poseT = 1 / 20; net.send({ t: 'pose', ts: Math.round(performance.now()), h: arr7(fo(head.pos), head.quat), l: hands[0].active ? (lh => arr7(fo(lh.pos), lh.quat))(handOnGun(hands[0])) : null, r: hands[1].active ? (rh => arr7(fo(rh.pos), rh.quat))(handOnGun(hands[1])) : null, g: [code(hands[0]), code(hands[1])], f: S.light && torch.intensity > 0 ? 1 : 0 }); }
-  const c1 = performance.now(); renderer.render(scene, camera); perf.cpuNote(c1 - c0, performance.now() - c1, renderer.info.render.calls);
+  const c1 = performance.now(); renderer.render(scene, camera); const c2 = performance.now(); perf.cpuNote(c1 - c0, c2 - c1, renderer.info.render.calls);
+  if (renderer.xr.isPresenting) { VRT.frames++; if (!VRT.first) { VRT.first = true; vrlog('first headset frame drawn, map', (M && M.id) || '?', renderer.info.render.calls, 'draws'); }
+    if (c2 - c0 > 250) vrlog('slow frame', Math.round(c1 - c0) + 'ms update', Math.round(c2 - c1) + 'ms draw', renderer.info.render.calls, 'draws', renderer.info.programs ? renderer.info.programs.length + ' shaders' : '');
+  }
 }
 renderer.setAnimationLoop(frame);
 
@@ -1291,8 +1302,8 @@ $('vr').onclick = async () => {
   if (!solo && voice.on && !voice.mic && !voice.asked && await voice.permission() !== 'granted') { voice.asked = true; status('Allow the microphone for squad voice chat...'); const ok = await voice.startMic(); status(ok ? 'Microphone ready. Press ENTER VR again.' : voice.err + ' Press ENTER VR again to play without talking.'); return; }
   if (!solo && voice.on) voice.startMic().then(() => voice.unlock());
   try {
-    const sp = navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] }); connect(solo);
-    const session = await sp; perf.beforeSession(); await renderer.xr.setSession(session); perf.onSession(session); begin('vr');
+    vrlog('ENTER VR pressed'); const sp = navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] }); connect(solo);
+    const session = await sp; vrlog('session granted'); perf.beforeSession(); await renderer.xr.setSession(session); vrlog('three.js has the session'); perf.onSession(session); begin('vr'); vrlog('game in VR mode');
     session.addEventListener('end', () => { S.mode = null; $('ui').style.display = 'flex'; });
   } catch (e) { status('Could not start VR: ' + (e && e.message || e)); }
 };
@@ -1327,7 +1338,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q118';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q119';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
