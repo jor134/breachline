@@ -21,7 +21,7 @@ S, OX, OY, OZ = 0.85, 26.0, -6.0, 47.0
 DBG = [int(v) for v in os.environ['DBG'].split(',')] if os.environ.get('DBG') else None
 CLUSTER_SMALL, BIGPART = float(os.environ.get('CS', 0.045)), float(os.environ.get('BIG', 4.0))
 TILE = float(os.environ.get('TILE', 40))   # the hall is one big open room, seen nearly whole from anywhere in it: big tiles, fewer draws
-HIGH, CH, HIGH2, CH2 = 5.5, float(os.environ.get('CH', 0.15)), 10.0, float(os.environ.get('CH2', 0.3))   # above head height (the landing is 3.4 m up), and higher still
+HIGH, CH, HIGH2, CH2 = float(os.environ.get('HIGH', 999)), float(os.environ.get('CH', 0.15)), 10.0, float(os.environ.get('CH2', 0.3))   # off by default: simplifying the building above head height (q122) opened cracks where its separate parts meet
 DROP = ('Invisible_M', 'TheHall_488_MAT', 'doubleDoor1', 'doubleDoor2', 'doubleDoorB', 'BronzeDoor', 'SlideDoor', 'WoodenDoor_8_')
 d = open(SRC, 'rb').read(); L = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + L]); B = d[20 + L + 8:]
 CT = {5126: np.float32, 5125: np.uint32, 5123: np.uint16, 5121: np.uint8}; NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
@@ -68,6 +68,30 @@ print(len(parts), 'materials,', sum(len(I) for v in parts.values() for _, _, I, 
 # ---- simplify ----
 def weld(P, UV, I, NR):   # same position, texture coordinate and normal -> one vertex
     key = np.round(np.c_[P * 2000, UV * 4000, NR * 100]).astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); return P[first], UV[first], inv.reshape(-1)[I], NR[first]
+# The model lays its floor patterns and table insets as flat layers a fraction of a millimetre over each other: the headset's
+# depth buffer cannot tell them apart and they flicker. Every level face sits on a height; heights closer than 3 mm (other than
+# copies within 0.15 mm, the same layer) are spread to 3 mm apart, in order, and their points lifted with them.
+def faces_up(G, I, NR):
+    T = G[I]; N = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); L = np.linalg.norm(N, axis=1)
+    return (N[:, 1] / np.maximum(L, 1e-12) > 0.98) & (T[:, :, 1].max(1) - T[:, :, 1].min(1) < 0.0005) & (L > 1e-10)
+hs = []
+for key, lst in parts.items():
+    for G, UV, I, NR in lst:
+        if len(I): m = faces_up(G, I, NR); hs.append(G[I[m]][:, :, 1].mean(1))
+hs = np.unique(np.round(np.concatenate(hs), 4)); new_h = {}; prev_o = prev_n = -1e9
+for h in hs:
+    n = prev_n if h - prev_o < 0.00015 else max(h, prev_n + 0.003)
+    if n - h > 0.012: n = h   # a dense run of heights (not stacked layers): leave it, and start counting again from here
+    if h - prev_o >= 0.00015: prev_o = h
+    new_h[h] = n; prev_n = n
+moved = 0
+for key, lst in parts.items():
+    for G, UV, I, NR in lst:
+        if not len(I): continue
+        m = faces_up(G, I, NR); fy = np.round(G[I[m]][:, :, 1].mean(1), 4); d = np.array([new_h[v] - v for v in fy])
+        if not len(d) or not (d > 1e-5).any(): continue
+        lift = np.zeros(len(G)); np.maximum.at(lift, I[m].reshape(-1), np.repeat(d, 3)); G[:, 1] += lift; moved += int((d > 1e-5).sum())
+print(moved, 'level faces lifted off the layer under them; largest lift', round(max(new_h[h] - h for h in hs) * 1000, 1), 'mm')
 merged = {}
 for key, lst in parts.items():
     out = []

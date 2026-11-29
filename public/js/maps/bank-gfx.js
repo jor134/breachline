@@ -7,6 +7,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid, envMap, pbrMats } from '../mats.js';
 import { ObfLoader } from '../store/obf.js';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
+import { gfxMode } from '../store/gfxmode.js';
 import { skylineMat, tower } from './skyline.js';
 import { H, LAND, PORCH, PIERS, BACK, EAST, WEST, HALL } from '../core/maps/bank.js';
 
@@ -49,8 +50,17 @@ function cityBlocks(scene) {
       if (!by.has(o.material)) by.set(o.material, []); by.get(o.material).push(g); } });
   const grp = new THREE.Group();
   for (const [mat, list] of by) { const geo = mergeGeometries(list); if (!geo) continue; mat.envMap = envMap; mat.userData.env = mat.envMapIntensity = 0.25; if (!pbrMats.includes(mat)) pbrMats.push(mat);
-    const me = new THREE.Mesh(geo, mat); me.receiveShadow = false; me.castShadow = false; me.matrixAutoUpdate = false; grp.add(me); }
+    const me = new THREE.Mesh(geo, mat); if (mat.isMeshStandardMaterial) { me.userData.full = mat; me.userData.cheap = cheapOf(mat); if (gfxMode() !== 'quality') me.material = me.userData.cheap; }
+    me.receiveShadow = false; me.castShadow = false; me.matrixAutoUpdate = false; grp.add(me); }
   return grp;
+}
+
+const cheapMats = new Map();
+function cheapOf(m) {
+  if (cheapMats.has(m)) return cheapMats.get(m);
+  const c = new THREE.MeshLambertMaterial({ map: m.map, color: m.color, emissive: m.emissive, emissiveMap: m.emissiveMap, emissiveIntensity: m.emissiveIntensity,
+    transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, side: m.side, depthWrite: m.depthWrite, vertexColors: m.vertexColors });
+  c.name = m.name; cheapMats.set(m, c); return c;
 }
 
 export default {
@@ -65,7 +75,10 @@ export default {
         m.envMap = envMap; m.userData.env = m.envMapIntensity = 0.35; if (!pbrMats.includes(m)) pbrMats.push(m);
         if (m.transparent) { m.depthWrite = false; m.side = THREE.DoubleSide; }
         if ((m.emissive && m.emissive.getHex()) || m.emissiveMap) glowMats.push(m);
-        o.receiveShadow = true; o.castShadow = false; o.matrixAutoUpdate = false; o.updateMatrix(); };
+        o.receiveShadow = true; o.castShadow = false; o.matrixAutoUpdate = false; o.updateMatrix();
+        // PERFORMANCE graphics: the same textures and colours under plain diffuse lighting (no glossy highlights or reflections),
+        // far cheaper per pixel on the headset; QUALITY puts the full material back (store/gfxmode.js swaps them)
+        if (m.isMeshStandardMaterial) { const c = cheapOf(m); o.userData.full = m; o.userData.cheap = c; if (gfxMode() !== 'quality') o.material = c; if (c.emissiveMap || c.emissive.getHex()) glowMats.push(c); } };
       for (const g of [h0, h1, vault]) if (g) { g.traverse(dress); root.add(g); }
       if (city) root.add(cityBlocks(city));
       return root;
