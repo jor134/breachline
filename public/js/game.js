@@ -343,6 +343,39 @@ function fuseTick(dt) {
   const every = s <= 10 ? 0.25 : s <= 60 ? 0.5 : 1;
   if ((fuseTag.beepT -= dt) <= 0) { fuseTag.beepT = every; const b = S.fuseBomb; if (b) sfx.alarm(b.g.position.clone().setY(b.g.position.y + 0.3), s <= 60); }
 }
+// Bullet marks: a hole where a shot stops on a wall, floor or anything fixed; a starred hole in every pane it went through on the
+// way (bullets pass glass). Worked out here from each shot's two ends against the level, so remote players' and suspects' shots
+// mark the same spots. Pools of quads, oldest reused first; cleared with each new mission. Doors take none (they swing).
+const marks = (() => {
+  const tex = (n, draw) => { const c = document.createElement('canvas'); c.width = c.height = n; draw(c.getContext('2d'), n); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const hole = tex(64, (k, n) => { const r = n / 2; let g = k.createRadialGradient(r, r, 0, r, r, r);
+    g.addColorStop(0, 'rgba(8,6,5,1)'); g.addColorStop(0.22, 'rgba(12,10,8,1)'); g.addColorStop(0.34, 'rgba(40,34,28,0.9)'); g.addColorStop(0.55, 'rgba(70,62,52,0.45)'); g.addColorStop(1, 'rgba(70,62,52,0)');
+    k.fillStyle = g; k.fillRect(0, 0, n, n); });
+  const star = tex(128, (k, n) => { const r = n / 2; k.strokeStyle = 'rgba(235,245,255,0.85)'; k.lineCap = 'round';
+    for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2 + (i % 3) * 0.21, l = r * (0.55 + ((i * 37) % 10) / 22); k.lineWidth = 1.4 + (i % 2); k.beginPath(); k.moveTo(r, r);
+      const mx = r + Math.cos(a + 0.12) * l * 0.5, my = r + Math.sin(a + 0.12) * l * 0.5; k.lineTo(mx, my); k.lineTo(r + Math.cos(a) * l, r + Math.sin(a) * l); k.stroke(); }
+    k.lineWidth = 1.2; for (const q of [0.22, 0.38]) { k.beginPath(); for (let i = 0; i <= 12; i++) { const a = i / 12 * Math.PI * 2, rr = r * q * (0.9 + (i % 3) * 0.08); i ? k.lineTo(r + Math.cos(a) * rr, r + Math.sin(a) * rr) : k.moveTo(r + rr, r); } k.stroke(); }
+    const g = k.createRadialGradient(r, r, 0, r, r, r * 0.13); g.addColorStop(0, 'rgba(10,10,12,1)'); g.addColorStop(1, 'rgba(10,10,12,0)'); k.fillStyle = g; k.beginPath(); k.arc(r, r, r * 0.13, 0, 7); k.fill(); });
+  const pool = (n, size, map, side) => { const m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side, fog: true });
+    const g = new THREE.PlaneGeometry(size, size), L = []; for (let i = 0; i < n; i++) { const q = new THREE.Mesh(g, m); q.visible = false; q.matrixAutoUpdate = false; q.renderOrder = 2; scene.add(q); L.push(q); } return { L, i: 0 }; };
+  const W = pool(160, 0.07, hole, THREE.FrontSide), G = pool(60, 0.2, star, THREE.DoubleSide), up = new THREE.Vector3(), at = new THREE.Vector3(), hit = { box: null, glass: [] };
+  const put = (P, p, n, spin) => { const q = P.L[P.i]; P.i = (P.i + 1) % P.L.length; q.position.set(p[0] + n[0] * 0.004, p[1] + n[1] * 0.004, p[2] + n[2] * 0.004);
+    q.lookAt(at.set(q.position.x + n[0], q.position.y + n[1], q.position.z + n[2])); q.rotateZ(spin); q.updateMatrix(); q.visible = true; };
+  // the face of a box nearest the point: its outward normal
+  const faceN = (b, x, y, z) => { const c = [[x - b.x0, -1, 0, 0], [b.x1 - x, 1, 0, 0], [y - b.y0, 0, -1, 0], [b.y1 - y, 0, 1, 0], [z - b.z0, 0, 0, -1], [b.z1 - z, 0, 0, 1]]; let m = c[0]; for (const e of c) if (Math.abs(e[0]) < Math.abs(m[0])) m = e; return [m[1], m[2], m[3]]; };
+  return {
+    shot(o, h, stops) {   // o, h: Vector3; stops: did it stop on something fixed (not a person)?
+      const dx = h.x - o.x, dy = h.y - o.y, dz = h.z - o.z, d = Math.hypot(dx, dy, dz); if (d < 0.05) return;
+      const t = rayStatic(level, S.doorOpen, o.x, o.y, o.z, dx / d, dy / d, dz / d, d + 0.08, 'bullet', hit);
+      for (const [tg, b] of hit.glass) { if (tg > d) break; const p = [o.x + dx / d * tg, o.y + dy / d * tg, o.z + dz / d * tg], thinX = b.x1 - b.x0 < b.z1 - b.z0;
+        if (thinX) p[0] = (b.x0 + b.x1) / 2; else p[2] = (b.z0 + b.z1) / 2; put(G, p, thinX ? [dx > 0 ? -1 : 1, 0, 0] : [0, 0, dz > 0 ? -1 : 1], tg * 7.3); }
+      if (!stops || !hit.box || hit.box === 'door' || t > d + 0.07) return;
+      const p = [o.x + dx / d * t, o.y + dy / d * t, o.z + dz / d * t], n = hit.box === 'floor' ? [0, dy > 0 ? -1 : 1, 0] : faceN(hit.box, p[0], p[1], p[2]);
+      put(W, p, n, t * 5.1);
+    },
+    clear() { for (const P of [W, G]) { for (const q of P.L) q.visible = false; P.i = 0; } },
+  };
+})();
 const irLamp = new THREE.PointLight(0x58ff68, 0, 34, 1.1); camera.add(irLamp);   // the goggles' own illuminator: nearby surfaces read brighter, which gives depth
 const weather = makeWeather(scene, () => level), WXS = ['random', 'clear', 'rain', 'fog', 'storm'];
 const pickTeam = () => { const t = S.me.team === 'tango' ? 'swat' : 'tango'; S.me.team = t; myBody.setTeam(t); sfx.click(); net.send({ t: 'team', team: t }); showLobbyPanel(); };
@@ -650,7 +683,7 @@ function applyInit(init) {
   S.pvp = !!init.pvp; S.spawnAt = init.ph === 'active' && init.sp && init.sp[S.me.id] || null;
   if (init.rt != null) S.raceT = init.rt;
   if (init.map && (init.map !== M.id || (init.tod && init.tod !== world.tod))) { loadMap(init.map, init.tod); localStorage.setItem('bl_map', init.map); if (S.mode && S.watch) placeWatch(); else if (S.mode && S.phase !== 'active') placeAtSpawn(); }
-  for (const a of S.actors.values()) scene.remove(a.g, a.blob); S.actors.clear(); for (const b of S.bombs) scene.remove(b.g); S.bombs = []; S.hvtId = 0;
+  marks.clear(); for (const a of S.actors.values()) scene.remove(a.g, a.blob); S.actors.clear(); for (const b of S.bombs) scene.remove(b.g); S.bombs = []; S.hvtId = 0;
   S.hvtIds = []; for (const [id, kind, v, hvt] of init.npcs) { const a = new Human(kind, v, id); scene.add(a.g, a.blob); S.actors.set(id, a); if (hvt) { S.hvtId = id; S.hvtIds.push(id); } }
   S.civs = init.npcs.filter(n => n[1] === 'c').length; if (S.night !== !!init.night || S.wx !== init.weather) { S.night = !!init.night; S.wx = init.weather || 'clear'; applyLook(); }
   for (const [x, y, z, wires, order, yaw] of init.bombs) { const b = new Bomb(x, y, z, wires, order, yaw); b.order = order; b.n = 0; scene.add(b.g); S.bombs.push(b); }
@@ -723,8 +756,8 @@ function onEvent(e) {
     case 'th': { const t = targets[e.t]; if (t) { const p = t.g.position; if (e.ns) sayAt(p.x, p.y + t.d.h + 0.4, p.z, 'NO-SHOOT!', '#6fa8ff'); if (e.p === S.me.id) sfx.beep(p, e.ns ? 300 : 1400); } break; }
     case 'house': sfx.ok(); sayAt(head.pos.x, head.pos.y + 0.5, head.pos.z - 1.5, 'HOUSE CLEAR ' + e.time + 's' + (e.ns ? '  (' + e.ns + ' no-shoot)' : '') + (e.time <= e.best ? '  BEST' : ''), '#80ff9a'); break;
     case 'bombreset': { const o = S.bombs[e.b]; if (o) { const b = new Bomb(o.g.position.x, o.g.position.y, o.g.position.z, e.wires, e.order, o.g.rotation.y); b.order = e.order; b.n = 0; scene.remove(o.g); scene.add(b.g); S.bombs[e.b] = b; sayAt(b.g.position.x, b.g.position.y + 0.5, b.g.position.z, 'BOMB RESET', '#ffb060'); } break; }
-    case 'ps': { v1.set(e.o[0], e.o[1], e.o[2]); v2.set(e.h[0], e.h[1], e.h[2]); if (e.p !== S.me.id) { sfx.shot(v1, e.w); tracer(v1, v2); } puff(e.h, e.k === 'w' ? 0xcfcfcf : 0xa01010); if (e.k === 'w' || v2.distanceTo(head.pos) > 1.2) sfx.impact(v2); break; }   // walls, things and other people (a hit on you plays the hurt sound instead)
-    case 'ns': if (a) { a.muzzle(v1); v2.set(e.to[0], e.to[1], e.to[2]); tracer(v1, v2); sfx.shot(v1, 'rifle'); a.flashT = 0.05; } break;
+    case 'ps': { v1.set(e.o[0], e.o[1], e.o[2]); v2.set(e.h[0], e.h[1], e.h[2]); if (e.p !== S.me.id) { sfx.shot(v1, e.w); tracer(v1, v2); } puff(e.h, e.k === 'w' ? 0xcfcfcf : 0xa01010); marks.shot(v1, v2, e.k === 'w'); if (e.k === 'w' || v2.distanceTo(head.pos) > 1.2) sfx.impact(v2); break; }   // walls, things and other people (a hit on you plays the hurt sound instead)
+    case 'ns': if (a) { a.muzzle(v1); v2.set(e.to[0], e.to[1], e.to[2]); tracer(v1, v2); { const me = v2.distanceTo(head.pos) < 1.1; marks.shot(v1, me ? v2.clone() : v2.clone().sub(v1).multiplyScalar(1.6).add(v1), !me); } sfx.shot(v1, 'rifle'); a.flashT = 0.05; } break;
     case 'hurt': if (e.p === S.me.id) { hudT = 0; hurtT = 1; sfx.hurt(); for (const h of hands) buzz(h, 1, 150); S.lastPart = e.part; S.figT = 4; } break;
     case 'heal': if (e.p === S.me.id) { sfx.ok(); S.lastPart = ''; S.figT = 2.5; } break;
     case 'down': if (e.p === S.me.id) sfx.hurt(); break;
@@ -1114,7 +1147,7 @@ function smokeDraw() {
 }
 // ---------- under-door camera: a second small view rendered to a hand-held screen ----------
 const dcam = { cam: new THREE.PerspectiveCamera(105, 4 / 3, 0.03, 40), rt: new THREE.WebGLRenderTarget(256, 192), door: -1, hand: null, n: 0 };
-dcam.cam.layers.enable(5);   // (layer 5: people hidden from the headset view; nobody is any more, see q129)
+dcam.cam.layers.enable(5);   // (layer 5: people hidden from the headset view; nobody is any more, see q130)
 dcam.screen = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.15), new THREE.MeshBasicMaterial({ map: dcam.rt.texture, fog: false, toneMapped: false, depthTest: false })); dcam.screen.renderOrder = 992; dcam.screen.visible = false; scene.add(dcam.screen);
 function doorCam(dt) {
   if (S.deskCam) { if ((S.deskCam.t -= dt) <= 0 || S.doorOpen[S.deskCam.id] || S.tool !== 'cam') S.deskCam = null; else { dcam.door = S.deskCam.id; dcam.hand = null; } }
@@ -1202,7 +1235,7 @@ function exitPrompt(dt) {
 let last = performance.now(), poseT = 0, lobbyT = 0;
 const arr7 = (p, q) => [+p.x.toFixed(3), +p.y.toFixed(3), +p.z.toFixed(3), +q.x.toFixed(4), +q.y.toFixed(4), +q.z.toFixed(4), +q.w.toFixed(4)];
 const code = h => h.item === 'rifle' ? 1 : h.item === 'pistol' ? 2 : h.item === 'mag' ? 3 : 0;
-// (Until q129 people behind walls stopped being drawn to save frame time: it made suspects and hostages pop in and out, so
+// (Until q130 people behind walls stopped being drawn to save frame time: it made suspects and hostages pop in and out, so
 // everyone is always drawn now.)
 function frame(t) {
   const c0 = performance.now();
@@ -1339,10 +1372,10 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q129';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q130';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
 setTimeout(checkBuild, 3000);
-window.__bl = { perf, storeUI, voice, drawBody, sfx, onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
+window.__bl = { perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
 if (Q.get('auto')) { connect(true); begin(Q.get('auto') === 'touch' ? 'desktop' : Q.get('auto')); if (Q.get('auto') === 'touch') initTouch(); }

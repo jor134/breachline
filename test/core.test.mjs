@@ -772,6 +772,11 @@ await t('bank: every post, hostage and the vault reachable from the street; the 
   const x0 = h.x, z0 = h.z; for (let i = 0; i < 150; i++) s2.tick(1 / 15);
   assert.ok((h.fled && Math.hypot(h.x - x0, h.z - z0) > 4) || h.st === 'u' || h.st === 's', 'the manager makes for the vault (a long way round now: he is off and running)');
 });
+await t('bullet marks: a shot reports the glass it went through and the solid it stopped on', () => {
+  const L = buildLevel('bank'), hit = { box: null, glass: [] }; const t = rayStatic(L, L.doors.map(() => false), 20, 6, 17, -1, 0, 0, 40, 'bullet', hit);
+  assert.ok(hit.glass.length >= 1 && hit.glass[0][0] < t, 'through the side window'); assert.ok(hit.box && hit.box.kind, 'stopped on the wall beyond');
+  const h2 = { box: null, glass: [] }; rayStatic(L, null, 20, 1.6, 95, 0, -1, 0, 5, 'bullet', h2); assert.equal(h2.box, 'floor', 'the street');
+});
 await t('4 v 4: eight players, four a side, each on their own start spot; a ninth is turned away', async () => {
   const { RoomHost } = await import('../public/js/core/host.js'); const out = [];
   const h = new RoomHost((id, m) => out.push([id, m])); for (let i = 1; i <= 8; i++) assert.ok(h.join(i, 'P' + i), 'joined ' + i);

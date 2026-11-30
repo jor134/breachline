@@ -257,8 +257,10 @@ function rayBox(b, ox, oy, oz, dx, dy, dz, max) {
 // Walks the spatial index cell by cell along the ray (2D DDA) and stops once the next cell starts beyond the nearest hit.
 // solidGlass: true = glass stops it (sight that glass blocks), 'bullet' = a bullet (passes glass, fences and screens: wood fences, shrubs), else sight
 export { rayBox };
-export function rayStatic(level, doorOpen, ox, oy, oz, dx, dy, dz, max, solidGlass = false) {
-  let best = max; const bullet = solidGlass === 'bullet'; const G = level.grid, stamp = ++G.stamp, cs = G.cs, boxes = level.boxes;
+// hit (optional, for effects): filled with what the ray met: box (the solid it stopped on, or 'floor', 'door', null), glass
+// (every glass box it went through before stopping: [t, box])
+export function rayStatic(level, doorOpen, ox, oy, oz, dx, dy, dz, max, solidGlass = false, hit = null) {
+  let best = max, bb = null; const gl = hit ? [] : null; const bullet = solidGlass === 'bullet'; const G = level.grid, stamp = ++G.stamp, cs = G.cs, boxes = level.boxes;
   let ci = Math.floor((ox - G.x0) / cs), cj = Math.floor((oz - G.z0) / cs);
   const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, ax = Math.abs(dx), az = Math.abs(dz);
   const tdx = ax > 1e-12 ? cs / ax : Infinity, tdz = az > 1e-12 ? cs / az : Infinity;
@@ -267,12 +269,15 @@ export function rayStatic(level, doorOpen, ox, oy, oz, dx, dy, dz, max, solidGla
   for (let guard = 0, t = 0; guard < G.nx + G.nz + 4 && t <= best; guard++) {
     if (ci >= 0 && cj >= 0 && ci < G.nx && cj < G.nz) for (const bi of G.cells[cj * G.nx + ci]) {
       if (G.mark[bi] === stamp) continue; G.mark[bi] = stamp; const b = boxes[bi];
-      if ((b.kind === 'glass' && solidGlass !== true) || b.kind === 'fence' || (b.kind === 'screen' && bullet)) continue; const h = rayBox(b, ox, oy, oz, dx, dy, dz, best); if (h >= 0 && h < best) best = h;
+      if (b.kind === 'glass' && solidGlass !== true) { if (gl) { const h = rayBox(b, ox, oy, oz, dx, dy, dz, max); if (h >= 0) gl.push([h, b]); } continue; }
+      if (b.kind === 'fence' || (b.kind === 'screen' && bullet)) continue; const h = rayBox(b, ox, oy, oz, dx, dy, dz, best); if (h >= 0 && h < best) { best = h; bb = b; }
     } else if ((ci < 0 && sx < 0) || (cj < 0 && sz < 0) || (ci >= G.nx && sx > 0) || (cj >= G.nz && sz > 0)) break;
     if (tmx < tmz) { t = tmx; tmx += tdx; ci += sx; } else { t = tmz; tmz += tdz; cj += sz; }
   }
-  if (doorOpen) for (const d of level.doors) if (!doorOpen[d.id]) { const h = rayBox(d.box, ox, oy, oz, dx, dy, dz, best); if (h >= 0 && h < best) best = h; }
-  return level.map.floorRay(ox, oy, oz, dx, dy, dz, best);
+  if (doorOpen) for (const d of level.doors) if (!doorOpen[d.id]) { const h = rayBox(d.box, ox, oy, oz, dx, dy, dz, best); if (h >= 0 && h < best) { best = h; bb = 'door'; } }
+  const f = level.map.floorRay(ox, oy, oz, dx, dy, dz, best); if (f < best) bb = 'floor';
+  if (hit) { hit.box = f < max ? bb : null; hit.glass = gl.filter(g => g[0] < f).sort((a, b) => a[0] - b[0]); }
+  return f;
 }
 // Is this point inside something solid (wall, glass, furniture, closed door, floor slab, ground)? Used for thrown objects.
 export function solidAt(level, doorOpen, x, y, z) {
