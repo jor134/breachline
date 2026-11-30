@@ -41,9 +41,9 @@ const CORE = [
     'Press 2 for the pistol, 1 for the rifle.'),
     done: c => c.holding('pistol') },
   { id: 'light', title: 'FLASHLIGHT', text: T3(
-    'With your EMPTY hand, TAP A or X to switch the weapon light off and on.',
-    'Tap LIGHT to switch your weapon light off and on.',
-    'Press T to switch your weapon light off and on.'),
+    'With your EMPTY hand, TAP A or X to switch the weapon light on and off. It starts off.',
+    'Tap LIGHT to switch your weapon light on and off. It starts off.',
+    'Press T to switch your weapon light on and off. It starts off.'),
     done: c => c.S.light !== c.base.light },
   { id: 'door', title: 'DOORS', mark: 'house', text: T3(
     'Go to the marker at the kill house door. Reach for the lever with your EMPTY hand: it glows when you can work it. Squeeze GRIP or TRIGGER to open it. Doors open both ways; push them wide or crack them open.',
