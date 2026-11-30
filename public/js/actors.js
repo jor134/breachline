@@ -185,8 +185,11 @@ export class Human {
     this.skin = sk; const r = sk.role, gun = this.gun;
     // the built-in figure stays until the model has actually been drawn once, so a model the headset cannot draw never leaves an empty space
     const old = []; g.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) { let p = o, inGun = false; while (p) { if (p === gun) inGun = true; p = p.parent; } if (!inGun) old.push(o); } });
-    let firstSkin = null; sk.wrap.traverse(o => { if (o.isSkinnedMesh && !firstSkin) firstSkin = o; });
-    if (firstSkin) firstSkin.onAfterRender = () => { firstSkin.onAfterRender = () => { }; for (const o of old) o.visible = false; };
+    // any piece counts, the lighter distance versions included: a hostage first seen from far off only ever draws those,
+    // and waiting on the full model there left the built-in figure standing beside it
+    const skins = []; sk.wrap.traverse(o => { if (o.isSkinnedMesh) skins.push(o); });
+    const drawn = () => { for (const m of skins) m.onAfterRender = () => { }; for (const o of old) o.visible = false; };
+    for (const m of skins) m.onAfterRender = drawn;
     this.W = new Map(); this.D = { b: new THREE.Quaternion(), u: new THREE.Quaternion(), sh: [new THREE.Quaternion(), new THREE.Quaternion()], el: [new THREE.Quaternion(), new THREE.Quaternion()], hp: [new THREE.Quaternion(), new THREE.Quaternion()], kn: [new THREE.Quaternion(), new THREE.Quaternion()] };
     this.Wq = sk.bones.map(() => new THREE.Quaternion()); this.Iq = new THREE.Quaternion();
     this.poseSkin(true);
