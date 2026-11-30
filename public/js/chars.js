@@ -42,10 +42,28 @@ export const SUSPECT_MODELS = ['thug', 'gunman'];
 const Q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 export const CHARS_ON = !Q.get('lite') || !!Q.get('chars');   // ?lite=1 (tests) keeps the built-in figures unless &chars=1
 
+// ---- levels of detail: tools/lod_glb.py writes, beside each person's glb, two shorter triangle lists per primitive over the
+// model's own vertices (a quarter and a twelfth of its triangles). They ride on each geometry (userData.lod) through the merging
+// and rigging below; every copy of a person then carries all three, and Skin.setLod picks one by distance.
+const lodFile = url => (typeof fetch === 'undefined' ? Promise.resolve(null) : fetch(url.replace(/\.glb$/, '.lod')).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null));
+function attachLods(g, buf) {
+  if (!buf) return; const n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+  let off = 4 + n; const at = new Map();
+  for (const [mi, pi, n1, n2, w] of head.prims) { const L = []; for (const k of [n1, n2]) { L.push(w === 2 ? new Uint16Array(buf, off, k) : new Uint32Array(buf, off, k)); off += Math.ceil(k * w / 4) * 4; } at.set(mi + ':' + pi, L); }
+  g.scene.traverse(o => { if (!o.isMesh) return; const a = g.parser.associations.get(o); if (!a || a.meshes === undefined) return; const L = at.get(a.meshes + ':' + a.primitives); if (L) o.geometry.userData.lod = L; });
+}
+// the two shorter versions of a geometry: its own vertex buffers, a shorter triangle list (made once, shared by every copy)
+function lodGeos(geo) {
+  if (geo.userData.lodGeos) return geo.userData.lodGeos;
+  const L = geo.userData.lod || [geo.index.array, geo.index.array];
+  return (geo.userData.lodGeos = L.map(idx => { const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(new THREE.BufferAttribute(idx, 1)); return g; }));
+}
+
 const cache = {}, ready = {};
 export function loadChar(id) {
-  return cache[id] || (cache[id] = new Promise((res, rej) => new GLTFLoader().load('models/chars/' + CHARS[id].file, g => {
-    const sc = g.scene; sc.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(sc), k = CHARS[id].h / (bb.max.y - bb.min.y);
+  const lp = lodFile('models/chars/' + CHARS[id].file);
+  return cache[id] || (cache[id] = new Promise((res, rej) => new GLTFLoader().load('models/chars/' + CHARS[id].file, async g => {
+    attachLods(g, await lp); const sc = g.scene; sc.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(sc), k = CHARS[id].h / (bb.max.y - bb.min.y);
     // Both sides of every face: the models have thin single-sided pieces (helmet straps, collar, pouch flaps, the inside of the gloves
     // and sleeves) and some faces wound the wrong way, which showed as see-through holes. Blended parts (eyes) become cut-outs so
     // they never sort wrongly against the rest.
@@ -63,15 +81,16 @@ export const CIV_FILES = ['male_civ_v1', 'female_civ_v1', 'male_civ_v2', 'female
 const civP = {};
 export function loadCivilian(k) {
   const f = CIV_FILES[((k % CIV_FILES.length) + CIV_FILES.length) % CIV_FILES.length];
-  return civP[f] || (civP[f] = new Promise((res, rej) => new GLTFLoader().load('models/civ/' + f + '.glb', g => {
-    g.scene.updateMatrixWorld(true); const parts = []; g.scene.traverse(o => { if (o.isMesh) parts.push(o); });
+  const lp = civP[f] ? null : lodFile('models/civ/' + f + '.glb');
+  return civP[f] || (civP[f] = new Promise((res, rej) => new GLTFLoader().load('models/civ/' + f + '.glb', async g => {
+    attachLods(g, await lp); g.scene.updateMatrixWorld(true); const parts = []; g.scene.traverse(o => { if (o.isMesh) parts.push(o); });
     try { res(rigCivilian(parts, CIV_FILES.indexOf(f), f)); } catch (e) { console.warn('civilian rig failed', f, e); rej(e); }
   }, undefined, rej)));
 }
 export const loadCivilians = () => Promise.all(CIV_FILES.map((f, k) => loadCivilian(k).catch(() => null))).then(l => l.filter(Boolean));
 function rigCivilian(parts, i, name) {
   // bake each part into metres, y-up, facing +z, then stand the person on the origin
-  const geos = parts.map(m => { const g = m.geometry.clone(); g.applyMatrix4(m.matrixWorld); return g; }), bb = new THREE.Box3();
+  const geos = parts.map(m => { const g = m.geometry.clone(); g.applyMatrix4(m.matrixWorld); if (m.geometry.userData.lod) g.userData.lod = m.geometry.userData.lod; return g; }), bb = new THREE.Box3();
   for (const g of geos) { g.computeBoundingBox(); bb.union(g.boundingBox); }
   if (bb.max.y - bb.min.y > 10) { for (const g of geos) { g.scale(0.01, 0.01, 0.01); g.computeBoundingBox(); } bb.min.multiplyScalar(0.01); bb.max.multiplyScalar(0.01); }   // centimetres
   for (const g of geos) { g.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); g.computeBoundingBox(); }
@@ -152,6 +171,10 @@ function packRig(sc) {
   for (const list of groups.values()) {
     if (list.length < 2) continue;
     const geo = mergeGeometries(list.map(o => o.geometry)); if (!geo) continue;
+    if (list.some(o => o.geometry.userData.lod)) { geo.userData.lod = [0, 1].map(lv => { const parts = list.map(o => o.geometry.userData.lod ? o.geometry.userData.lod[lv] : o.geometry.index.array);
+      const tot = parts.reduce((a, q) => a + q.length, 0), out = new Uint32Array(tot); let at = 0, base = 0;
+      list.forEach((o, i) => { const q = parts[i]; for (let k = 0; k < q.length; k++) out[at + k] = q[k] + base; at += q.length; base += o.geometry.attributes.position.count; });
+      return base < 65536 ? Uint16Array.from(out) : out; }); }
     const a = list[0], m = new THREE.SkinnedMesh(geo, a.material); m.name = a.name; m.matrix.copy(a.matrix); m.matrix.decompose(m.position, m.quaternion, m.scale);
     m.castShadow = a.castShadow; m.receiveShadow = a.receiveShadow; a.parent.add(m); m.bind(a.skeleton, a.bindMatrix);
     for (const o of list) o.parent.remove(o);
@@ -166,7 +189,11 @@ function cloneSkinned(src) {
   src.traverse(o => { if (o.isSkinnedMesh) list.push(o); });
   for (const o of list) { const c = sMap.get(o), k = rigKey(o.skeleton) + '|' + o.skeleton.boneInverses.length;
     let sk = skels.get(k); if (!sk || sk.src.boneInverses.some((m, i) => !m.equals(o.skeleton.boneInverses[i]))) { sk = { s: new THREE.Skeleton(o.skeleton.bones.map(b => sMap.get(b)), o.skeleton.boneInverses), src: o.skeleton }; skels.set(k, sk); }
-    c.bind(sk.s, o.bindMatrix); c.frustumCulled = false; }
+    c.bind(sk.s, o.bindMatrix); c.frustumCulled = false;
+    if (c.geometry.index && c.geometry.index.count > 900) { const set = [c];   // the two shorter versions beside it, hidden until Skin.setLod picks them
+      for (const g of lodGeos(c.geometry)) { const L = new THREE.SkinnedMesh(g, c.material); L.name = c.name + '_lod'; L.position.copy(c.position); L.quaternion.copy(c.quaternion); L.scale.copy(c.scale);
+        L.castShadow = c.castShadow; L.receiveShadow = c.receiveShadow; L.renderOrder = c.renderOrder; L.visible = false; L.userData.lodOf = c; c.parent.add(L); L.bind(sk.s, o.bindMatrix); set.push(L); }
+      c.userData.lodSet = set; } }
   return out;
 }
 
@@ -174,6 +201,12 @@ const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.
 // A posed copy of a character inside `holder`. Works in the holder's frame ("g"): gq / gp are each bone's rotation / position there.
 const STR_WRAPPED = new WeakSet();
 export class Skin {
+  // 0 the model itself, 1 about 30% of its triangles, 2 about 16%: picked by distance (game.js)
+  setLod(lv) {
+    if (lv === this.lv) return; this.lv = lv;
+    if (!this.lodSets) { this.lodSets = []; this.wrap.traverse(o => { if (o.userData.lodSet) this.lodSets.push(o.userData.lodSet); }); }
+    for (const set of this.lodSets) { const on = set[0].visible || set.some(m => m.visible); set.forEach((m, i) => { m.visible = on && i === lv; }); }
+  }
   constructor(tpl, holder) {
     this.tpl = tpl; const def = CHARS[tpl.def || tpl.id], wrap = this.wrap = new THREE.Group(); wrap.scale.setScalar(tpl.k); wrap.position.y = tpl.y0;
     const sc = cloneSkinned(tpl.scene); wrap.add(sc); holder.add(wrap); holder.updateMatrixWorld(true);

@@ -18,3 +18,7 @@ python3 -I tools/prop_kit.py "$CITY" assets-src/bank-city.glb '{"s":2.2,"o":[1.1
 python3 tools/obf_glb.py assets-src/bank-city.glb public/models/bank/city.blx
 # the hall's openings onto the outside, glazed (after the hall: it reads the baked model)
 python3 -I tools/bank_glass.py assets-src/bank-kit.glb public/js/core/maps/bank-glass.js
+
+# people LODs (.lod beside each glb)
+gcc -O2 -o /tmp/qem tools/qem.c -lm
+python3 -I tools/lod_glb.py public/models/chars/*.glb public/models/civ/*.glb
