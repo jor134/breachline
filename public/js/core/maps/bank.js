@@ -108,7 +108,7 @@ function surfaces(x, z) {
   if (inStair2(x, z)) return stairT(z) > 0.85 ? [[H, 2]] : [[stairUp(z), 1]];
   if (inStair(x, z)) return stairT(z) > 0.85 ? [[0, 1], [H, 2]] : [[stairUp(z) - H, 0], [H, 2]];
   if (inBase(x, z)) return inWing(x, z) ? [[-H + vaultAt(x, z), 0], [0, 1], [H, 2]] : [[-H + vaultAt(x, z), 0], [0, 1]];
-  if (inWing(x, z)) return [[0, 1], [H, 2]];
+  if (inWing(x, z) || (x > BACK.x0 && x < BACK.x1 && z > BACK.z1 && z < BACK.z1 + 0.1)) return [[0, 1], [H, 2]];   // (and the 5 cm between the wing and the landing's first cell, where you dropped through)
   if (inR(x, z, HALL)) { const hs = hallAt(x, z); if (hs && hs.length) return hs.map(h => [h, h > 2.5 ? 2 : 1]); }
   return [[0, 1]];
 }
@@ -137,12 +137,22 @@ export const PARKED = park([[-6, 91.3, Math.PI], [-6, 83.3, 0], [46, 91.3, Math.
 // The neighbours: [x0, x1, z0, z1, height]. West and east of the bank, their fronts on the street line (z 73.4, the bank's own facade);
 // behind it, one across the back; and the two slips between the back wing and the hall's corners.
 export const BLOCKS = [[-22, 0.2, -40, 73.4, 24], [40.2, 62, -40, 73.4, 28], [0.2, 40.2, -40, -13, 26], [0.2, 4, -13, -0.6, 8], [36, 40.2, -13, -0.6, 8]];
+// A model box you would stand on rather than walk into: its top is (about) the walkable surface over it, like the blocks the
+// grand stairs' steps were cut into. The floor heights already carry you up them; as walls they stopped you at the first step.
+function underfoot(x0, x1, y1, z0, z1) {
+  let top = -Infinity; const e = 0.05;
+  for (const [x, z] of [[x0 + e, z0 + e], [x1 - e, z0 + e], [x0 + e, z1 - e], [x1 - e, z1 - e], [(x0 + x1) / 2, (z0 + z1) / 2]]) {
+    if (!inR(x, z, HALL) || inWing(x, z)) return false;
+    for (const [h] of surfaces(x, z)) if (h <= y1 + 0.3 && h > top) top = h;
+  }
+  return y1 <= top + 0.1 && y1 > 0.15;
+}
 // The arch at the top of the grand stairs: open into the back wing's upstairs, glazed above it (over the back wing's roof).
 export const ARCH = { z: 1.2, x0: 18.4, x1: 22.6, y0: 2 * H, y1: 8.3 };
 function extra({ boxes }) {
   const box = (kind, x0, x1, y0, y1, z0, z1, o = {}) => boxes.push(Object.assign({ f: 0, kind, x0, x1, y0, y1, z0, z1 }, o));
-  for (const [x0, x1, y0, y1, z0, z1] of BOXES) box('scene', x0, x1, y0, y1, z0, z1);
-  box('glass', ARCH.x0, ARCH.x1, ARCH.y0, ARCH.y1, ARCH.z + 0.08, ARCH.z + 0.14, { horiz: true });   // just inside the facade, which frames it
+  for (const [x0, x1, y0, y1, z0, z1] of BOXES) if (!underfoot(x0, x1, y1, z0, z1)) box('scene', x0, x1, y0, y1, z0, z1);
+  box('glass', ARCH.x0 - 0.15, ARCH.x1 + 0.15, ARCH.y0, ARCH.y1 + 0.1, ARCH.z - 0.14, ARCH.z - 0.08, { horiz: true });   // on the outside of the facade (over the back wing's roof), overlapping its frame
   for (const [x0, x1, y0, y1, z0, z1] of VBOXES) box('scene', x0, x1, y0, y1, z0, z1, { f: -1 });
   const rail = (S, y) => { const z0 = S.z0 + (S.z1 - S.z0) * 0.15; box('fence', S.x1, S.x1 + 0.08, y, y + 1.05, z0, S.z1, { f: Math.round(y / H) }); box('fence', S.x0 - 0.08, S.x0, y, y + 1.05, z0, S.z1, { f: Math.round(y / H) }); };
   rail(STAIR, 0); rail(STAIR2, H);   // the wells' rails, ground floor and upstairs
