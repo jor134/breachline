@@ -258,6 +258,22 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
     }
   }
 
+  // guard rails round the stair wells (maps that ask): a glass panel under a steel handrail, posts every metre or so, on the
+  // well's two long sides and across its far end; the end you step onto the flight from stays open
+  if (G.wellRails) for (const st of map.stairs || []) for (let k = 1; k <= st.n; k++) {
+    const y = (Math.round(st.yb / H) + k) * H, X = st.axis === 'x', t = 0.04;
+    const h0 = X ? st.x0 + (st.x1 - st.x0) * 0.15 : st.z0 + (st.z1 - st.z0) * 0.15, h1 = X ? st.x1 : st.z1, c0 = X ? st.z0 : st.x0, c1 = X ? st.z1 : st.x1;
+    // a run of rail from u0 to u1 along one axis, at w across it ('a': along the flight, 'c': across its end)
+    const run = (along, w, u0, u1) => {
+      const P = (ua, ub, ya, yb, ta, tb) => along === !X ? b('steel').box(w - ta, w + tb, ya, yb, ua, ub, ALL, 1) : b('steel').box(ua, ub, ya, yb, w - ta, w + tb, ALL, 1);
+      P(u0 - t, u1 + t, y + 1.0, y + 1.06, t, t);
+      const n = Math.max(1, Math.round((u1 - u0) / 1.2)); for (let i = 0; i <= n; i++) { const u = u0 + (u1 - u0) * i / n; P(u - 0.025, u + 0.025, y, y + 1.0, 0.025, 0.025); }
+      if (along === !X) b('glass').quad([w, y + 0.08, u0], [w, y + 0.08, u1], [w, y + 0.97, u1], [w, y + 0.97, u0], [1, 0, 0]);
+      else b('glass').quad([u0, y + 0.08, w], [u1, y + 0.08, w], [u1, y + 0.97, w], [u0, y + 0.97, w], [0, 0, 1]);
+    };
+    run(true, c0 - t, h0, h1); run(true, c1 + t, h0, h1); run(false, h1 + t, c0 - t, c1 + t);
+  }
+
   const NOSHADE = { glass: 1, water: 1, glow: 1, ao: 1, aoBlob: 1, lightpool: 1, ocean: 1, ...(G.noshade || {}) };
   const zones = {}, before = new Set(root.children);
   const finish = (m, k) => { if (k === 'glass' || k === 'water') m.renderOrder = 5; if (k === 'ao' || k === 'aoBlob' || k === 'lightpool') m.renderOrder = 2; else if (!NOSHADE[k]) { m.castShadow = !(G.noCast || ['gravel']).includes(k); m.receiveShadow = true; } root.add(m); return m; };

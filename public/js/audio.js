@@ -153,7 +153,17 @@ export const sfx = {
   // interface (Kenney Interface Sounds)
   click() { sample('ui', null, 0.7, { wet: 0 }) || burst(null, 0.02, 4000, 0.3, 'highpass'); },
   // the vault bomb's countdown alarm, from the bomb itself: a hard square chirp, higher in its last minute
-  alarm(pos, urgent) { tone(pos, urgent ? 2300 : 1750, urgent ? 2300 : 1750, 0.09, 0.55, 'square'); },
+  // Carries much further than other sounds (fading slowly with distance, and only lightly muffled through walls and floors), so it can
+  // be heard from the hall, two floors and a corridor away.
+  alarm(pos, urgent) {
+    if (!ctx || !pos) return; const t = ctx.currentTime, f = urgent ? 2300 : 1750, o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    const p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 6; p.rolloffFactor = 0.6; p.maxDistance = 200;
+    if (p.positionX) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; } else p.setPosition(pos.x, pos.y, pos.z);
+    p.connect(dry); let head = p;
+    if (occluder && occluder(pos.x, pos.y, pos.z)) { const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; const k = ctx.createGain(); k.gain.value = 0.75; lp.connect(k); k.connect(p); head = lp; }
+    o.connect(g); g.connect(head); o.start(t); o.stop(t + 0.12);
+  },
   beep(pos, f = 1200) { if (!sample(f <= 300 ? 'error' : 'ui', null, 0.8, { wet: 0 })) tone(pos, f, f, 0.08, 0.25, 'square'); },
   ok() { sample('ok', null, 0.8, { wet: 0 }) || tone(null, 660, 660, 0.12, 0.3, 'triangle'); },
   // still synthesised

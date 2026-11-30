@@ -154,7 +154,7 @@ function extra({ boxes }) {
   for (const [x0, x1, y0, y1, z0, z1] of BOXES) if (!underfoot(x0, x1, y1, z0, z1)) box('scene', x0, x1, y0, y1, z0, z1);
   box('glass', ARCH.x0 - 0.15, ARCH.x1 + 0.15, ARCH.y0, ARCH.y1 + 0.1, ARCH.z - 0.14, ARCH.z - 0.08, { horiz: true });   // on the outside of the facade (over the back wing's roof), overlapping its frame
   for (const [x0, x1, y0, y1, z0, z1] of VBOXES) box('scene', x0, x1, y0, y1, z0, z1, { f: -1 });
-  const rail = (S, y) => { const z0 = S.z0 + (S.z1 - S.z0) * 0.15; box('fence', S.x1, S.x1 + 0.08, y, y + 1.05, z0, S.z1, { f: Math.round(y / H) }); box('fence', S.x0 - 0.08, S.x0, y, y + 1.05, z0, S.z1, { f: Math.round(y / H) }); };
+  const rail = (S, y) => { const z0 = S.z0 + (S.z1 - S.z0) * 0.15, f = Math.round(y / H); box('fence', S.x1, S.x1 + 0.08, y, y + 1.05, z0, S.z1 + 0.08, { f }); box('fence', S.x0 - 0.08, S.x0, y, y + 1.05, z0, S.z1 + 0.08, { f }); box('fence', S.x0 - 0.08, S.x1 + 0.08, y, y + 1.05, S.z1, S.z1 + 0.08, { f }); };   // both long sides and across the far end (gfx draws them: wellRails)
   rail(STAIR, 0); rail(STAIR2, H);   // the wells' rails, ground floor and upstairs
   for (const [x0, x1, y0, y1, z0, z1] of GLAZE) box('glass', x0, x1, y0, y1, z0, z1, { horiz: z1 - z0 < x1 - x0 });   // the model's openings onto the outside
   for (const [x0, x1, z0, z1, h] of BLOCKS) box('block', x0, x1, 0, h, z0, z1);

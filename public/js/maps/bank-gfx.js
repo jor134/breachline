@@ -85,6 +85,7 @@ function cheapOf(m) {
 }
 
 export default {
+  wellRails: true,   // guard rails round the back wing's stair wells (gfx.js)
   get env() { return tod === 'night' ? NIGHT : DAY; },
   envs: { day: DAY, night: NIGHT },
   setTod(t) { tod = t === 'night' ? 'night' : 'day'; },
