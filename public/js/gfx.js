@@ -134,6 +134,38 @@ function furnish(b, w) {
   }
 }
 
+// A far mountain: a polar grid over a disk, base centred at -h/2 like the cone it replaces. Several peaks along a ridge line,
+// gullies running down the sides, and the light baked into vertex colours (the hills use an unlit material).
+function mountainGeo(r, h, seed) {
+  const R = 14, S = 56, pos = [], uv = [], idx = [], f = (a, b) => Math.sin(a * 1.7 + seed * 3.1) * Math.sin(b * 2.3 + seed * 1.3);
+  const peaks = [0, 1, 2].map(i => ({ a: seed * 5 + i * 2.2, d: 0.15 + 0.3 * Math.abs(Math.sin(seed * 7 + i)), k: 0.55 + 0.45 * Math.abs(Math.cos(seed * 4 + i * 1.7)) }));
+  const height = (a, t) => {
+    const x = Math.cos(a) * t, z = Math.sin(a) * t; let y = 0;
+    for (const p of peaks) { const dx = x - Math.cos(p.a) * p.d, dz = z - Math.sin(p.a) * p.d, q = Math.sqrt(dx * dx + dz * dz); y = Math.max(y, p.k * Math.pow(Math.max(0, 1 - q), 1.6)); }
+    const gully = 0.1 * Math.sin(a * 9 + seed * 11 + t * 4) + 0.05 * Math.sin(a * 23 + seed * 2) + 0.06 * f(a * 3, t * 7);
+    return Math.max(0, y * (1 + gully) * (1 - t * t * t));
+  };
+  const Y = []; let top = 0;
+  for (let i = 0; i <= R; i++) for (let j = 0; j <= S; j++) { const y = height(j / S * Math.PI * 2, i / R); Y.push(y); top = Math.max(top, y); }
+  // the highest peak reaches the cone's full height, so each map keeps the skyline it was laid out with
+  for (let i = 0, n = 0; i <= R; i++) { const t = i / R;
+    for (let j = 0; j <= S; j++) { const a = j / S * Math.PI * 2, rr = r * t; pos.push(Math.cos(a) * rr, -h / 2 + h * Y[n++] / (top || 1), Math.sin(a) * rr); uv.push(j / S * 10, t * 5); } }
+  for (let i = 0; i < R; i++) for (let j = 0; j < S; j++) { const p = i * (S + 1) + j, q = p + S + 1; idx.push(p, q + 1, q, p, p + 1, q + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const N = g.attributes.normal, P = g.attributes.position, col = [], L = new THREE.Vector3(-0.45, 0.55, 0.7).normalize();
+  for (let v = 0; v < P.count; v++) { const d = Math.max(0, N.getX(v) * L.x + N.getY(v) * L.y + N.getZ(v) * L.z), up = (P.getY(v) + h / 2) / h, k = (0.62 + 0.6 * d) * (0.9 + 0.3 * up); col.push(k, k, k * 0.97); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeBoundingSphere(); return g;
+}
+// rock and scrub: light and dark speckle with streaks running downhill, tiled over the mountains
+let HILLT = null;
+function hillTex() {
+  if (HILLT) return HILLT; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  x.fillStyle = '#efefef'; x.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 900; i++) { const v = 185 + Math.floor(rnd() * 70); x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 3, 1 + rnd() * 3); }
+  for (let i = 0; i < 60; i++) { const v = 150 + Math.floor(rnd() * 60); x.strokeStyle = `rgba(${v},${v},${v},0.5)`; x.lineWidth = 1 + rnd() * 2; const px = rnd() * 128, py = rnd() * 128; x.beginPath(); x.moveTo(px, py); x.lineTo(px + (rnd() - 0.5) * 8, py + 10 + rnd() * 26); x.stroke(); }
+  HILLT = new THREE.CanvasTexture(c); HILLT.wrapS = HILLT.wrapT = THREE.RepeatWrapping; HILLT.colorSpace = THREE.SRGBColorSpace; HILLT.anisotropy = 4; return HILLT;
+}
+
 export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
   initMats();
   const level = buildLevel(id), map = level.map, H = map.H, YARD = map.YARD, G = MAPGFX[level.id] || (map.custom ? (map.gfx = map.gfx || customGfx(map)) : MAPGFX.mansion); if (G.setTod) G.setTod(tod); const env = G.env, root = new THREE.Group(), B = {}; root.name = 'world'; scene.add(root);
@@ -152,6 +184,11 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
   const UVQ = [[0, 0], [1, 0], [1, 1], [0, 1]], ao = (k, a, c, d, e, n) => b(k).quad(a, c, d, e, n, 1, UVQ);
   const ctx = { b, ao, root, hills, hillM, level, map, H, YARD, MATS, THREE, ALL, cx, cz, rnd, sky };
   G.scenery(ctx);
+  // the maps place plain cones as far hills: each becomes a ridged mountain with its own shape, shaded and textured
+  hillM.map = hillTex(); hillM.vertexColors = true; hillM.needsUpdate = true;
+  // drawn after the moon and stars (which write no depth), so a peak beyond the sky's radius still hides them
+  hillM.transparent = true; hillM.depthWrite = true; hillM.side = THREE.DoubleSide; moon.renderOrder = stars.renderOrder = -1;
+  hills.traverse(o => { if (o.isMesh && o.material === hillM && o.geometry.type === 'ConeGeometry') { const p = o.geometry.parameters; o.geometry.dispose(); o.geometry = mountainGeo(p.radius, p.height, o.position.x * 0.013 + o.position.z * 0.007); } });
   // floors, ceilings with recessed downlights
   // stairwells: every floor a flight passes through is open over it, except the landing strip at the top of the flight
   const holes = {}; for (const [lv, r] of map.holes || []) (holes[lv] = holes[lv] || []).push(r);   // a map's own shafts (open from floor to ceiling)
