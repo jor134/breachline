@@ -37,7 +37,7 @@ function skyLight(dir, size, rgb) {
 // The ceiling's pot lights, a 3 m grid over your head, worked out per pixel from the angle to each one (like the sun): every
 // light stays a round disc, foreshortened the further off it is, wherever it falls on the cube (drawn flat on the faces
 // they came out as blocky squares in the reflections).
-const POTS = []; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const x = i * 3 + 1.5, z = j * 3 + 1.5, h = 1.3, l = Math.hypot(x, h, z), r = 0.09 / l; POTS.push([x / l, h / l, z / l, r, Math.cos(r * 2.4)]); }
+const POTS = []; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const x = i * 3 + 1.5, z = j * 3 + 1.5, h = 1.3, l = Math.hypot(x, h, z), r = 0.032 / l; POTS.push([x / l, h / l, z / l, r, Math.cos(r * 1.8)]); }
 // worked out once (the slow part), then added onto the faces each time the indoor cube is redrawn
 let potLayer = null;
 function buildPots() {
@@ -50,7 +50,7 @@ function buildPots() {
       const gi = Math.round((q[0] / q[1] * 1.3 - 1.5) / 3), gj = Math.round((q[2] / q[1] * 1.3 - 1.5) / 3);
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const ii = gi + di + 4, jj = gj + dj + 4; if (ii < 0 || ii > 8 || jj < 0 || jj > 8) continue;
         const [x, y, z, r, ch] = POTS[ii * 9 + jj], cos = q[0] * x + q[1] * y + q[2] * z; if (cos < ch) continue;
-        const a = Math.acos(Math.min(1, cos)), core = Math.min(1, Math.max(0, (r - a) / px + 0.5)), halo = 0.3 * (1 - a / (r * 2.4)) ** 2; k += core + halo * (1 - core); }
+        const a = Math.acos(Math.min(1, cos)), core = Math.min(1, Math.max(0, (r - a) / px + 0.5)), halo = 0.2 * (1 - a / (r * 1.8)) ** 2; k += core + halo * (1 - core); }
       if (!k) continue; const i = (v * N + u) * 4; d[i] = Math.min(255, 255 * k); d[i + 1] = Math.min(255, 240 * k); d[i + 2] = Math.min(255, 215 * k); d[i + 3] = 255;
     }
     c.putImageData(im, 0, 0); return cv; }); }
