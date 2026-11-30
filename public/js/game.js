@@ -329,6 +329,20 @@ let hurtT = 0, flashWhite = 0;
 const nvgMask = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = g.createRadialGradient(128, 128, 60, 128, 128, 104); r.addColorStop(0, 'rgba(0,0,0,0)'); r.addColorStop(1, 'rgba(0,0,0,1)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false, depthWrite: false, fog: false })); m.position.z = -0.32; m.renderOrder = 996; m.visible = false; camera.add(m); return m; })();
 const nvgFlip = makeNvgFlip(camera, on => { S.nvg = on; applyLook(); });
+// The vault bomb's clock, head-locked at the top of the view (VR and desktop) while it runs: red, flashing in its last minute.
+// Its alarm chirps from the bomb itself: every second, twice a second in the last minute, four times in the last ten seconds.
+const fuseTag = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 72; const tex = new THREE.CanvasTexture(c);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.031), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
+  m.position.set(0, 0.135, -0.5); m.renderOrder = 997; m.visible = false; camera.add(m); return { c, tex, m, shown: '', beepT: 0 }; })();
+function fuseTick(dt) {
+  const s = S.fuse, on = s != null && s >= 0 && S.phase === 'active' && !S.watch; fuseTag.m.visible = on && (s > 60 || (performance.now() % 1000) < 700);
+  if (!on) { fuseTag.beepT = 0; return; }
+  const txt = 'VAULT ' + Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  if (txt !== fuseTag.shown) { fuseTag.shown = txt; const k = fuseTag.c.getContext('2d'); k.clearRect(0, 0, 256, 72); k.fillStyle = 'rgba(20,0,0,0.65)'; k.fillRect(0, 0, 256, 72);
+    k.strokeStyle = '#ff2a2a'; k.lineWidth = 3; k.strokeRect(2, 2, 252, 68); k.fillStyle = '#ff3a2a'; k.font = 'bold 44px monospace'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillText(txt, 128, 38); fuseTag.tex.needsUpdate = true; }
+  const every = s <= 10 ? 0.25 : s <= 60 ? 0.5 : 1;
+  if ((fuseTag.beepT -= dt) <= 0) { fuseTag.beepT = every; const b = S.fuseBomb; if (b) sfx.alarm(b.g.position.clone().setY(b.g.position.y + 0.3), s <= 60); }
+}
 const irLamp = new THREE.PointLight(0x58ff68, 0, 34, 1.1); camera.add(irLamp);   // the goggles' own illuminator: nearby surfaces read brighter, which gives depth
 const weather = makeWeather(scene, () => level), WXS = ['random', 'clear', 'rain', 'fog', 'storm'];
 const pickTeam = () => { const t = S.me.team === 'tango' ? 'swat' : 'tango'; S.me.team = t; myBody.setTeam(t); sfx.click(); net.send({ t: 'team', team: t }); showLobbyPanel(); };
@@ -678,7 +692,7 @@ function applySnap(m) {
   if (S.hvtIds.length > 1) { const done = m.N.filter(r => S.hvtIds.includes(r[0]) && (r[5] === 'u' || r[5] === 'j' || r[5] === 'd')).length; S.hvt = done + '/' + S.hvtIds.length; }
   for (const a of S.actors.values()) a.g.visible = a.blob.visible = m.ph !== 'lobby'; for (const b of S.bombs) b.g.visible = m.ph !== 'lobby';
   S.secured = sec; for (let i = 0; i < S.doorOpen.length; i++) { S.doorOpen[i] = m.D[i] === '1'; S.doorLocked[i] = m.L[i] === '1'; }
-  S.defused = 0; S.fuse = null; m.B.forEach((b, i) => { const o = S.bombs[i]; if (o) { o.set(b[0], b[1]); o.n = b[2]; o.timer(b[3]); } if (b[1]) S.defused++; else if (b[3] >= 0) S.fuse = b[3]; });
+  S.defused = 0; S.fuse = null; S.fuseBomb = null; m.B.forEach((b, i) => { const o = S.bombs[i]; if (o) { o.set(b[0], b[1]); o.n = b[2]; o.timer(b[3]); } if (b[1]) S.defused++; else if (b[3] >= 0) { S.fuse = b[3]; S.fuseBomb = o; } });
   const seen = new Set(); S.squad = m.P.map(p => p[1]); S.squadT = m.P.map(p => p[9] & 2048 ? 'tango' : 'swat');
   if (m.pw != null && S.night === !!m.pw) { S.night = !m.pw; applyLook(); }
   if (m.T) for (let i = 0; i < S.doorTrap.length; i++) { const v = +m.T[i]; S.doorTrap[i] = v; const d = world.doors[i]; d.trap.visible = v > 0 && m.ph === 'active'; if (v) { const o = (v === 1 ? 0.3 : -0.3); d.trap.position.set(level.doors[i].x0 + (d.horiz ? 0 : o), level.doors[i].y, level.doors[i].z0 + (d.horiz ? o : 0)); } }
@@ -1100,7 +1114,7 @@ function smokeDraw() {
 }
 // ---------- under-door camera: a second small view rendered to a hand-held screen ----------
 const dcam = { cam: new THREE.PerspectiveCamera(105, 4 / 3, 0.03, 40), rt: new THREE.WebGLRenderTarget(256, 192), door: -1, hand: null, n: 0 };
-dcam.cam.layers.enable(5);   // (layer 5: people hidden from the headset view; nobody is any more, see q128)
+dcam.cam.layers.enable(5);   // (layer 5: people hidden from the headset view; nobody is any more, see q129)
 dcam.screen = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.15), new THREE.MeshBasicMaterial({ map: dcam.rt.texture, fog: false, toneMapped: false, depthTest: false })); dcam.screen.renderOrder = 992; dcam.screen.visible = false; scene.add(dcam.screen);
 function doorCam(dt) {
   if (S.deskCam) { if ((S.deskCam.t -= dt) <= 0 || S.doorOpen[S.deskCam.id] || S.tool !== 'cam') S.deskCam = null; else { dcam.door = S.deskCam.id; dcam.hand = null; } }
@@ -1188,7 +1202,7 @@ function exitPrompt(dt) {
 let last = performance.now(), poseT = 0, lobbyT = 0;
 const arr7 = (p, q) => [+p.x.toFixed(3), +p.y.toFixed(3), +p.z.toFixed(3), +q.x.toFixed(4), +q.y.toFixed(4), +q.z.toFixed(4), +q.w.toFixed(4)];
 const code = h => h.item === 'rifle' ? 1 : h.item === 'pistol' ? 2 : h.item === 'mag' ? 3 : 0;
-// (Until q128 people behind walls stopped being drawn to save frame time: it made suspects and hostages pop in and out, so
+// (Until q129 people behind walls stopped being drawn to save frame time: it made suspects and hostages pop in and out, so
 // everyone is always drawn now.)
 function frame(t) {
   const c0 = performance.now();
@@ -1252,6 +1266,7 @@ function frame(t) {
   S.fadeT = Math.max(0, S.fadeT - dt); const vm = veil.material; if (flashWhite > 0) { vm.color.set(0xffffff); vm.opacity = flashWhite; } else if (S.fadeT > 0) { vm.color.set(0x000000); vm.opacity = Math.min(1, S.fadeT / 0.8); } else if (S.me.down) { vm.color.set(0x200000); vm.opacity = 0.72; } else { vm.color.set(0xaa0000); vm.opacity = hurtT * 0.45 + (S.me.hp < 40 && S.mode ? 0.12 : 0); }
   veil.visible = vm.opacity > 0.01; downTag.visible = S.me.down && S.phase === 'active';
   // wrist display on the left forearm, floating 7 cm above it so the sleeve doesn't cut into it
+  fuseTick(dt);
   wrist.visible = S.mode === 'vr' && hands[0].active && !S.watch;
   if (wrist.visible) { const h = hands[0]; wrist.position.copy(v1.set(0.07, -0.01, 0.12).applyQuaternion(h.quat).add(h.pos)); wrist.quaternion.copy(h.quat).multiply(WRIST_Q); }   // inside of the wrist: turn the palm up to read it
   if ((hudT -= dt) < 0) { hudT = 0.25; drawHud(); if (S.figT > 0) drawFig(); }
@@ -1324,7 +1339,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q128';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q129';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

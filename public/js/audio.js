@@ -152,6 +152,8 @@ export const sfx = {
   bang(pos) { sample('flashbang', pos, 2.4) || burst(pos, 0.5, 6000, 3.2); burst(pos, 0.12, 7000, 2.2, 'highpass'); tone(pos, 160, 40, 0.25, 1.6); },
   // interface (Kenney Interface Sounds)
   click() { sample('ui', null, 0.7, { wet: 0 }) || burst(null, 0.02, 4000, 0.3, 'highpass'); },
+  // the vault bomb's countdown alarm, from the bomb itself: a hard square chirp, higher in its last minute
+  alarm(pos, urgent) { tone(pos, urgent ? 2300 : 1750, urgent ? 2300 : 1750, 0.09, 0.55, 'square'); },
   beep(pos, f = 1200) { if (!sample(f <= 300 ? 'error' : 'ui', null, 0.8, { wet: 0 })) tone(pos, f, f, 0.08, 0.25, 'square'); },
   ok() { sample('ok', null, 0.8, { wet: 0 }) || tone(null, 660, 660, 0.12, 0.3, 'triangle'); },
   // still synthesised

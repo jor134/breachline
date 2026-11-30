@@ -81,10 +81,10 @@ export const CIV_SPOTS = [
   [0, 14, 20], [0, 26, 20], [0, 11, 36], [0, 29, 36], [0, 20, 56], [0, 15, 66], [0, 25, 66], [0, 7.2, 71.1], [0, 33, 70.9], [0, 18.8, 39.9], [0, 21, 33],
   [0, 30, -0.5], [0, 15, -7.6], [0, 18, -10], [0, 33, -9.5], [1, 19, -11], [1, 25, -6], [1, 33, -3], [-1, 22, -1], [-1, 18, -11],
 ];
-export const CIV_MUST = [[-1, 26.8, -12.6]];                    // one hostage kept in the vault with the bomb
+export const CIV_MUST = [[-1, 26.6, -12.8]];                    // one hostage kept in the vault with the bomb
 export const BOMB_SPOTS = [[0, 15.5, -5, 1.05], [0, 30.2, -2.1, 0.76], [1, 31, 0.75, 1.2], [1, 23.5, -8.5, 0.76], [1, 16.5, -6.6, 0.76], [0, 21.5, -8.4, 0.76],
-  [-1, 19, -3, 0.9], [-1, 15.2, -15, 0.76], [0, 20, 37, 0], [0, 20, 64, 0]];
-export const BOMB_MUST = [-1, 26, -11.8, 0];              // always one in the vault, on its own clock
+  [-1, 19, -3, 0.9], [0, 20, 37, 0], [0, 20, 64, 0]];
+export const BOMB_MUST = [-1, 24.9, -12, 0];              // always one in the vault, on its own clock
 export const HVT = { name: 'Manager', at: [1, 31.5, -8.2], guards: [[1, 29, -7.5], [1, 33.5, -11]], flee: [-1, 25.4, -11.4] };
 
 // ---- shape helpers ----
