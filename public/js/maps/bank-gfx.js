@@ -9,11 +9,11 @@ import { ObfLoader } from '../store/obf.js';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 import { gfxMode } from '../store/gfxmode.js';
 import { skylineMat, tower } from './skyline.js';
-import { H, PORCH, BACK, EAST, WEST } from '../core/maps/bank.js';
+import { H, PORCH, BACK, BLOCKS } from '../core/maps/bank.js';
 
 let tod = 'day', glowMats = [], signs = [];
 // lamps: [x, y, z, intensity, range]: the hall's chandeliers down the middle, the porch, the wings, the basement
-const LAMPS = [[20, 9, 20, 16, 30], [20, 9, 45, 16, 30], [20, 9, 68, 14, 28], [20, 2.9, 3, 6, 12], [48, 3.0, 60, 6, 12], [-5, 3.0, 66, 6, 12], [20, 3.0, -5, 6, 12],
+const LAMPS = [[20, 9, 20, 16, 30], [20, 9, 45, 16, 30], [20, 9, 68, 14, 28], [20, 2.9, 3, 6, 12], [20, 3.0, -5, 6, 12], [20, 6.6, -1, 6, 12], [31, 6.6, -6, 6, 12],
   [20, -0.7, -3, 5, 12], [25, -0.7, -12, 5, 10]];
 const DAY = {
   sky: [[0, '#4a7fc4'], [0.3, '#8db6e2'], [0.45, '#c4d6ea'], [0.5, '#cdd8e4'], [1, '#cdd8e4']], skyR: 420, moon: [160, 140, -40],
@@ -33,10 +33,30 @@ function sign(text, bg, fg, w = 1024, h = 128) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.MeshBasicMaterial({ map: t }); signs.push(m); return m;
 }
 
+// The buildings hard against the bank (BLOCKS): solid masses faced with the city kit's tower facade (its 'Material.011', one
+// face 9.2 m wide by 27 m tall), floors repeating up from the street; flat roofs.
+function neighbours(city) {
+  let fac = null; city.traverse(o => { if (o.isMesh && o.material.name === 'Material.011') fac = o.material; });
+  const tex = fac && fac.map ? fac.map : null;
+  const mat = new THREE.MeshLambertMaterial({ map: tex, color: tex ? 0xffffff : 0x8f8676 }), roof = new THREE.MeshLambertMaterial({ color: 0x4a4744 });
+  const P = [], N = [], U = [], R = [], RN = [];
+  const quad = (a, b, c, d, n, uv) => { for (const [v, t] of [[a, uv[0]], [b, uv[1]], [c, uv[2]], [a, uv[0]], [c, uv[2]], [d, uv[3]]]) { P.push(...v); N.push(...n); U.push(...t); } };
+  const V = h => 0.88 - Math.min(h, 27) / 27 * 0.88;   // the facade texture runs from the street (v 0.88) to the top (v 0)
+  for (const [x0, x1, z0, z1, h] of BLOCKS) {
+    const wall = (ax, az, bx, bz, n) => { const w = Math.hypot(bx - ax, bz - az) / 9.2; quad([ax, 0, az], [bx, 0, bz], [bx, h, bz], [ax, h, az], n, [[0, V(0)], [w, V(0)], [w, V(h)], [0, V(h)]]); };
+    wall(x0, z1, x1, z1, [0, 0, 1]); wall(x1, z0, x0, z0, [0, 0, -1]); wall(x0, z0, x0, z1, [-1, 0, 0]); wall(x1, z1, x1, z0, [1, 0, 0]);
+    for (const v of [[x0, h, z1], [x1, h, z1], [x1, h, z0], [x0, h, z1], [x1, h, z0], [x0, h, z0]]) { R.push(...v); RN.push(0, 1, 0); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  const gr = new THREE.BufferGeometry(); gr.setAttribute('position', new THREE.Float32BufferAttribute(R, 3)); gr.setAttribute('normal', new THREE.Float32BufferAttribute(RN, 3));
+  const grp = new THREE.Group(); for (const [geo, m] of [[g, mat], [gr, roof]]) { const me = new THREE.Mesh(geo, m); me.receiveShadow = true; me.matrixAutoUpdate = false; grp.add(me); }
+  return grp;
+}
+
 // The city round the bank ("Street City 7 for games", dasy444, Sketchfab Standard: shipped obfuscated, tools/prop_kit.py): the
 // kit's block of shops, tenements and towers round a bending street, set down beyond the street, the alleys and the back, its
 // copies merged by material (a handful of draws in all). [x, z, turn]: the block is 73 m across (x) by 117 m (z) before turning.
-const CITY = [[23, 149.8, Math.PI / 2], [-48.5, 37, 0], [92.5, 37, Math.PI], [23, -69.5, -Math.PI / 2]];   // across the street (north), west, east, behind
+const CITY = [[23, 149.8, Math.PI / 2], [-60.5, 37, 0], [100.5, 37, Math.PI], [23, -78.5, -Math.PI / 2]];   // across the street (north), and beyond the neighbours west, east, behind
 function cityBlocks(scene) {
   scene.updateMatrixWorld(true); const by = new Map(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   scene.traverse(o => { if (!o.isMesh) return;
@@ -80,7 +100,7 @@ export default {
         // far cheaper per pixel on the headset; QUALITY puts the full material back (store/gfxmode.js swaps them)
         if (m.isMeshStandardMaterial) { const c = cheapOf(m); o.userData.full = m; o.userData.cheap = c; if (gfxMode() !== 'quality') o.material = c; if (c.emissiveMap || c.emissive.getHex()) glowMats.push(c); } };
       for (const g of [h0, h1, h2, vault]) if (g) { g.traverse(dress); root.add(g); }
-      if (city) root.add(cityBlocks(city));
+      if (city) { root.add(cityBlocks(city)); root.add(neighbours(city)); }
       return root;
     });
   },
@@ -119,12 +139,12 @@ export default {
     flat('alley', -24, 70, -31, BACK.z0, -0.005, 0.12); flat('alley', -24, 70, BACK.z1, 73.5, -0.005, 0.12); flat('alley', -24, BACK.x0, BACK.z0, BACK.z1, -0.005, 0.12); flat('alley', BACK.x1, 70, BACK.z0, BACK.z1, -0.005, 0.12);
     flat('asphalt', -400, -24, -400, 82.3, -0.01, 0.06); flat('asphalt', 70, 460, -400, 82.3, -0.01, 0.06); flat('asphalt', -24, 70, -400, -31, -0.01, 0.06);   // under the city blocks round it
     // under the landing: the hall's floor there (the model has none) and on between the two flights into the hall
-    flat('porchFloor', PORCH.x0, PORCH.x1, 1.1, PORCH.z1, 0.003, 0.5); flat('porchFloor', 16.2, 23.8, PORCH.z1, 12.0, 0.003, 0.5);
+    flat('porchFloor', PORCH.x0, PORCH.x1, 1.3, PORCH.z1, 0.003, 0.5); flat('porchFloor', 16.2, 23.8, PORCH.z1, 12.0, 0.003, 0.5);
     // the bank's name over the revolving door
     { const m = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.55), sign("MERCHANTS' EXCHANGE BANK", '#c9b48a', '#2a1d10')); m.position.set(20, 6.6, 75.64); root.add(m); }
     // ---- the wings: sandstone outsides (the engine's walls), flat roofs ----
-    for (const W of [BACK, EAST, WEST]) { const z1 = W === BACK ? PORCH.z0 : W.z1;   // the back wing's roof stops where the landing's own slab runs over it
-      b('roofB').box(W.x0 - 0.15, W.x1 + 0.15, H, H + 0.25, W.z0 - 0.15, z1 + 0.15, 'xXYzZ', 0.2); b('sandstone').box(W.x0 - 0.2, W.x1 + 0.2, H + 0.25, H + 0.7, W.z0 - 0.2, W.z0 - 0.05, 'xXYzZ', 0.5); }
+    for (const W of [BACK]) { const z1 = W.z1;   // the back wing: two floors, its roof up to the facade over the landing
+      b('roofB').box(W.x0 - 0.15, W.x1 + 0.15, 2 * H, 2 * H + 0.25, W.z0 - 0.15, z1 - 0.05, 'xXYzZ', 0.2); b('sandstone').box(W.x0 - 0.2, W.x1 + 0.2, H + 0.25, H + 0.7, W.z0 - 0.2, W.z0 - 0.05, 'xXYzZ', 0.5); }
     // ---- the towers further off, at the corners the city blocks leave open ----
     const night = tod === 'night', bm = night ? skylineMat() : null;
     // the neighbouring blocks (BLOCKS, solid in the engine) are the city kit's edges now: see CITY

@@ -90,7 +90,7 @@ export class Sim {
         if (pts.length) { n.patrol = [n.post, ...pts]; n.pt = 0; n.pwait = 2 + rp() * 7; } } }
     this.doorOpen = this.level.doors.map(d => !d.exterior && rnd() < 0.3);
     this.gren = []; this.smokes = [];
-    this.doorLocked = this.level.doors.map((d, i) => d.pad !== undefined ? true : d.hidden ? false : d.exterior ? rnd() < 0.6 : !this.doorOpen[i] && rnd() < 0.3);   // containers are all padlocked
+    this.doorLocked = this.level.doors.map((d, i) => d.pad !== undefined || d.sealed ? true : d.hidden ? false : d.exterior ? rnd() < 0.6 : !this.doorOpen[i] && rnd() < 0.3);   // containers are all padlocked
     // tripwires: a few closed inside doors are rigged; 1 or 2 = which side the wire is on
     this.doorTrap = this.level.doors.map(() => 0); pick(this.level.doors.filter((d, i) => !d.exterior && !this.doorOpen[i] && d.lift === undefined).map(d => d.id), 3).forEach(i => { this.doorTrap[i] = rnd() < 0.5 ? 1 : 2; });
     // breach windows start whole and unlocked; the service lift waits at the top with its doors open there
@@ -216,6 +216,7 @@ export class Sim {
     if (p.bot) { p.bot.reachT = this.t; p.bot.reachAt = [d.cx, d.y + 1.0, d.cz]; }   // the bot's hand goes to the lever (botPose)
     if (d.win) return this.shatter(did, p);   // a breach window only opens one way
     if (d.lift !== undefined) return this.liftUse(p, d.lift);
+    if (d.sealed) return this.ev({ e: 'locked', d: did });   // locked for good: nobody has a key, nothing breaks it
     const own = this.pvp && p.team === 'tango' && d.pad === undefined;   // terrorist players have the keys and know where their wires are
     if (!this.doorOpen[did] && this.doorLocked[did]) { if (!own) return this.ev({ e: 'locked', d: did }); this.doorLocked[did] = false; }
     if (!this.doorOpen[did] && this.doorTrap[did]) { if (own) this.doorTrap[did] = 0; else this.trip(did, p); }
@@ -359,7 +360,7 @@ export class Sim {
   kick(id, did) {   // loud: opens an unlocked door, has a chance to break a locked one
     const p = this.players.get(id), d = this.level.doors[did]; if (!p || p.down || !d || this.doorOpen[did] || !this.near(p, d.cx, d.y, d.cz, 2.2) || this.t - p.lastKick < 0.7) return;
     if (d.win) { p.lastKick = this.t; return this.shatter(did, p); } if (d.lift !== undefined) return;
-    p.lastKick = this.t; const ok = !this.doorLocked[did] || (d.pad === undefined && this.rnd() < 0.55);   // a padlocked container door does not give
+    p.lastKick = this.t; const ok = !d.sealed && (!this.doorLocked[did] || (d.pad === undefined && this.rnd() < 0.55));   // a padlocked container door does not give
     if (ok) { if (this.doorTrap[did]) this.trip(did, p); this.doorLocked[did] = false; this.doorOpen[did] = true; }
     this.ev({ e: 'kick', d: did, ok, p: id }); if (this.phase === 'active') this.noise(d.cx, d.cz, 16, p);
   }
@@ -443,7 +444,7 @@ export class Sim {
     let rem = n.spd * dt;                                               // carry leftover distance past each corner so speed never hiccups
     while (rem > 0 && n.pi < n.path.length) { const [wx, wz] = n.path[n.pi], ex = wx - n.x, ez = wz - n.z, e = Math.hypot(ex, ez); if (e <= rem + 0.02) { n.x = wx; n.z = wz; n.pi++; rem -= e; } else { n.x += ex / e * rem; n.z += ez / e * rem; rem = 0; } }
     n.y = this.level.groundY(n.x, n.z, n.y);
-    if (!noDoors) this.level.doors.forEach((dr, i) => { if (!this.doorOpen[i] && !dr.win && dr.lift === undefined && !(dr.pad !== undefined && this.doorLocked[i]) && Math.abs(dr.y - n.y) < 1 && Math.hypot(dr.cx - n.x, dr.cz - n.z) < 1.1) { this.doorOpen[i] = true; this.doorLocked[i] = false; this.doorTrap[i] = 0; this.ev({ e: 'door', d: i, open: true }); } });   // suspects know their own tripwires
+    if (!noDoors) this.level.doors.forEach((dr, i) => { if (!this.doorOpen[i] && !dr.win && !dr.sealed && dr.lift === undefined && !(dr.pad !== undefined && this.doorLocked[i]) && Math.abs(dr.y - n.y) < 1 && Math.hypot(dr.cx - n.x, dr.cz - n.z) < 1.1) { this.doorOpen[i] = true; this.doorLocked[i] = false; this.doorTrap[i] = 0; this.ev({ e: 'door', d: i, open: true }); } });   // suspects know their own tripwires
     return true;
   }
   // In a firefight, shift a step or two sideways between bursts instead of standing rooted.
@@ -611,6 +612,7 @@ export class Sim {
       this.hurt(p, part === 'head' ? 26 + this.rnd() * 8 : part === 'torso' ? 18 + this.rnd() * 10 : 12 + this.rnd() * 6, part); }
   }
   tick(dt) {
+    for (const d of this.level.doors) if (d.sealed && this.doorOpen[d.id]) this.doorOpen[d.id] = false;   // whatever blew or forced it: it stays shut
     this.t += dt; if (this.M.race) this.raceT += dt; this.pfLeft = 3;
     if (this.phase !== 'active') return;
     if (this.M.training) { if (this.gren.length || this.smokes.length) this.tickGrenades(dt); return this.tickTraining(dt); }

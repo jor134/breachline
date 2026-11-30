@@ -769,8 +769,8 @@ await t('bank: every post, hostage and the vault reachable from the street; the 
   vb.fuse = 0.5; for (let i = 0; i < 20 && s.phase === 'active'; i++) s.tick(1 / 15); assert.equal(s.report && s.report.result, 'DETONATION');
   const s2 = new Sim('bank'); s2.addPlayer(1, 'A'); s2.start(8, false, 'clear', 'bank'); const p2 = s2.players.get(1); p2.has = true; p2.hp = 1e6;
   const h = s2.npcs.find(n => n.hvt); s2.pose(1, { h: [h.x - 6, h.y + 1.65, h.z, 0, 1, 0, 0] }); p2.y = h.y; h.st = 'a'; h.lk = [p2.hx, p2.hz, p2.y]; h.tA = 0;
-  const d0 = Math.hypot(h.x - M.hvt.flee[1], h.z - M.hvt.flee[2]); for (let i = 0; i < 150; i++) s2.tick(1 / 15);
-  assert.ok(Math.hypot(h.x - M.hvt.flee[1], h.z - M.hvt.flee[2]) < d0 - 5 || h.st === 'u' || h.st === 's', 'the manager makes for the vault');
+  const x0 = h.x, z0 = h.z; for (let i = 0; i < 150; i++) s2.tick(1 / 15);
+  assert.ok((h.fled && Math.hypot(h.x - x0, h.z - z0) > 4) || h.st === 'u' || h.st === 's', 'the manager makes for the vault (a long way round now: he is off and running)');
 });
 await t('4 v 4: eight players, four a side, each on their own start spot; a ninth is turned away', async () => {
   const { RoomHost } = await import('../public/js/core/host.js'); const out = [];

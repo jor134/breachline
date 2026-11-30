@@ -204,7 +204,8 @@ for k in range(NZ):
             a0, a1 = int((h + 0.3 - Y0S) / SL), int((h + 1.75 - Y0S) / SL)   # what stands in the way of someone walking: shin to head
             if not occ[k, i, a0:a1].any(): continue
             top = a1
-            while top < NS - 1 and occ[k, i, top] and (top - a1) * SL < 6: top += 1
+            up = [f for f in fl if f > h + 0.5]; cap = int((min(up) - Y0S) / SL) if up else NS - 1   # never through the floor above (the landing over the porch)
+            while top < min(NS - 1, cap) and occ[k, i, top] and (top - a1) * SL < 6: top += 1
             boxes[(k, i, round(h, 1))] = round(Y0S + top * SL, 1)
 # the hall's edge: a cell without a floor beside one with a floor is wall (the model's walls are open in places: arches onto
 # nothing, the gaps its doors leave), except in the doorways the game uses and the porch under the landing (the game lays its floor)

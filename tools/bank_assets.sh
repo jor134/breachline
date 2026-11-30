@@ -16,3 +16,5 @@ python3 tools/obf_glb.py assets-src/bank-vault.glb public/models/bank/vault.blx
 # the city block (2.2x, its loose kit pieces left out, towers set on the ground), placed four times by js/maps/bank-gfx.js
 python3 -I tools/prop_kit.py "$CITY" assets-src/bank-city.glb '{"s":2.2,"o":[1.15,0,0],"t":[0,0.02,0],"keep":[-99,17.8,-99,99],"double":["Material.011"],"big":999,"cs":0.2,"tile":1000,"uvq":0,"tex":1024,"ground":1}'
 python3 tools/obf_glb.py assets-src/bank-city.glb public/models/bank/city.blx
+# the hall's openings onto the outside, glazed (after the hall: it reads the baked model)
+python3 -I tools/bank_glass.py assets-src/bank-kit.glb public/js/core/maps/bank-glass.js

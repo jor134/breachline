@@ -96,7 +96,7 @@ export function buildLevel(id = 'mansion') {
     if (kind !== 'gap') boxes.push({ f, kind: 'lintel', out, x0: hz ? l0 : x0 - T / 2, x1: hz ? l1 : x0 + T / 2, z0: hz ? z0 - T / 2 : l0, z1: hz ? z0 + T / 2 : l1, y0: f * H + DOOR_H, y1: f * H + H });
     if (kind === 'door') {
       const d = 0.04;
-      addDoor({ f, x0, z0, x1, z1, horiz: hz, h: DOOR_H, hidden: tag === 'hidden', cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, y: f * H, exterior: !!tag,
+      addDoor({ f, x0, z0, x1, z1, horiz: hz, h: DOOR_H, hidden: tag === 'hidden', sealed: tag === 'sealed', cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, y: f * H, exterior: !!tag,
         box: { kind: 'door', x0: hz ? x0 : x0 - d, x1: hz ? x1 : x0 + d, z0: hz ? z0 - d : z0, z1: hz ? z0 + d : z1, y0: f * H, y1: f * H + DOOR_H } });
     }
   }
