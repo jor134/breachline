@@ -14,52 +14,76 @@ export const GLOSS = { // shininess, highlight brightness, reflection strength
 };
 // The reflection picture follows where you are: indoors a ceiling of pot lights over dim walls; outdoors the sky with one light
 // in it, the sun by day and at dusk, the moon at night (none under cloud). gfx.js sets the sky (setEnvSky), the game says
-// whether you are inside (setEnvInside); the six 64 px faces are only redrawn when one of those changes.
-const ENV = { inside: false, sun: [0.5, 0.45, 0.3], tod: 'dusk', cast: false, dark: false }, faces = [0, 1, 2, 3, 4, 5].map(() => { const c = document.createElement('canvas'); c.width = c.height = 64; return c; });
+// whether you are inside (setEnvInside); the six 256 px faces are only redrawn when one of those changes.
+const ENV = { inside: false, sun: [0.5, 0.45, 0.3], tod: 'dusk', cast: false, dark: false }, N = 256, faces = [0, 1, 2, 3, 4, 5].map(() => { const c = document.createElement('canvas'); c.width = c.height = N; return c; });
 const SKY = { day: ['#6f9fd8', '#c9dcef', '#8a8f94', '#2a2c2f'], dusk: ['#3d4a60', '#a8978c', '#3a3f45', '#15171a'], night: ['#0b1020', '#1d2433', '#14171c', '#07080a'] };
 // the direction a face pixel looks along (faces in GL order +x -x +y -y +z -z; three.js mirrors x when it samples a cube texture)
 function pixelDir(f, u, v) {
-  const sc = u / 32 - 1, tc = v / 32 - 1, g = [[1, -tc, -sc], [-1, -tc, sc], [sc, 1, tc], [sc, -1, -tc], [sc, -tc, 1], [-sc, -tc, -1]][f], l = Math.hypot(...g);
+  const sc = u / (N / 2) - 1, tc = v / (N / 2) - 1, g = [[1, -tc, -sc], [-1, -tc, sc], [sc, 1, tc], [sc, -1, -tc], [sc, -tc, 1], [-sc, -tc, -1]][f], l = Math.hypot(...g);
   return [-g[0] / l, g[1] / l, g[2] / l];
 }
 // the sun or moon, worked out per pixel from the angle to it, so it stays round across the cube's seams
 function skyLight(dir, size, rgb) {
   for (let f = 0; f < 6; f++) {
-    const c = faces[f].getContext('2d'), im = c.getImageData(0, 0, 64, 64), d = im.data;
-    for (let v = 0; v < 64; v++) for (let u = 0; u < 64; u++) {
+    const c = faces[f].getContext('2d'), im = c.getImageData(0, 0, N, N), d = im.data;
+    for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) {
       const q = pixelDir(f, u + 0.5, v + 0.5), cos = q[0] * dir[0] + q[1] * dir[1] + q[2] * dir[2]; if (cos < 0.8) continue;
-      const a = Math.acos(Math.min(1, cos)), k = Math.exp(-((a / size) ** 2)) + 0.35 * Math.exp(-((a / (size * 3)) ** 2)), i = (v * 64 + u) * 4;
+      const a = Math.acos(Math.min(1, cos)), k = Math.exp(-((a / size) ** 2)) + 0.35 * Math.exp(-((a / (size * 3)) ** 2)), i = (v * N + u) * 4;
       for (let ch = 0; ch < 3; ch++) d[i + ch] = Math.min(255, d[i + ch] + rgb[ch] * k);
     }
     c.putImageData(im, 0, 0);
   }
 }
-function glow(c, x, y, r, col, core = '#ffffff') { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, core); g.addColorStop(0.25, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 6.3); c.fill(); }
+// The ceiling's pot lights, a 3 m grid over your head, worked out per pixel from the angle to each one (like the sun): every
+// light stays a round disc, foreshortened the further off it is, wherever it falls on the cube (drawn flat on the faces
+// they came out as blocky squares in the reflections).
+const POTS = []; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const x = i * 3 + 1.5, z = j * 3 + 1.5, h = 1.3, l = Math.hypot(x, h, z), r = 0.09 / l; POTS.push([x / l, h / l, z / l, r, Math.cos(r * 2.4)]); }
+// worked out once (the slow part), then added onto the faces each time the indoor cube is redrawn
+let potLayer = null;
+function buildPots() {
+  if (!potLayer) { potLayer = faces.map((_, f) => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = N; if (f === 3) return cv;
+    const c = cv.getContext('2d'), im = c.createImageData(N, N), d = im.data, px = 1.6 / N;
+    for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) {
+      const q = pixelDir(f, u + 0.5, v + 0.5); if (q[1] < 0.05) continue; let k = 0;
+      // where this pixel's line of sight meets the ceiling: only the nearest few lights can cover it
+      const gi = Math.round((q[0] / q[1] * 1.3 - 1.5) / 3), gj = Math.round((q[2] / q[1] * 1.3 - 1.5) / 3);
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const ii = gi + di + 4, jj = gj + dj + 4; if (ii < 0 || ii > 8 || jj < 0 || jj > 8) continue;
+        const [x, y, z, r, ch] = POTS[ii * 9 + jj], cos = q[0] * x + q[1] * y + q[2] * z; if (cos < ch) continue;
+        const a = Math.acos(Math.min(1, cos)), core = Math.min(1, Math.max(0, (r - a) / px + 0.5)), halo = 0.3 * (1 - a / (r * 2.4)) ** 2; k += core + halo * (1 - core); }
+      if (!k) continue; const i = (v * N + u) * 4; d[i] = Math.min(255, 255 * k); d[i + 1] = Math.min(255, 240 * k); d[i + 2] = Math.min(255, 215 * k); d[i + 3] = 255;
+    }
+    c.putImageData(im, 0, 0); return cv; }); }
+}
+function potLights() {
+  buildPots();
+  faces.forEach((cv, f) => { const c = cv.getContext('2d'); c.globalCompositeOperation = 'lighter'; c.drawImage(potLayer[f], 0, 0); c.globalCompositeOperation = 'source-over'; });
+}
 function drawEnv() {
   const { inside, tod, cast, dark } = ENV;
   faces.forEach((cv, k) => {
     const c = cv.getContext('2d'); c.globalCompositeOperation = 'source-over';
     if (inside) {   // a room: dim walls, a dark floor, a ceiling with a grid of pot lights (off in a power cut)
-      if (k === 2) { c.fillStyle = '#2b2824'; c.fillRect(0, 0, 64, 64); if (!dark) for (const u of [10, 32, 54]) for (const v of [10, 32, 54]) glow(c, u, v, 6, 'rgba(255,236,205,0.9)'); }
-      else if (k === 3) { c.fillStyle = '#121110'; c.fillRect(0, 0, 64, 64); }
-      else { const g = c.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, '#35312c'); g.addColorStop(0.48, '#4b4640'); g.addColorStop(0.52, '#262320'); g.addColorStop(1, '#121110'); c.fillStyle = g; c.fillRect(0, 0, 64, 64);
-        if (!dark) for (const [u, v, r] of [[16, 3, 3.5], [48, 3, 3.5], [32, 9, 2.6], [8, 13, 1.8], [56, 13, 1.8]]) glow(c, u, v, r, 'rgba(255,236,205,0.85)'); }   // further pot lights, low in the view the further they are
+      if (k === 2) { c.fillStyle = '#2b2824'; c.fillRect(0, 0, N, N); }
+      else if (k === 3) { c.fillStyle = '#121110'; c.fillRect(0, 0, N, N); }
+      else { const g = c.createLinearGradient(0, 0, 0, N); g.addColorStop(0, '#35312c'); g.addColorStop(0.48, '#4b4640'); g.addColorStop(0.52, '#262320'); g.addColorStop(1, '#121110'); c.fillStyle = g; c.fillRect(0, 0, N, N); }
     } else {   // outdoors: the sky, the horizon, the ground; one light in the sky
       const [top, hor, low, gnd] = SKY[tod] || SKY.dusk, sky = cast ? ['#5c616b', '#7f848c', '#3a3d42', '#17181b'] : [top, hor, low, gnd];
-      if (k === 2) { c.fillStyle = sky[0]; c.fillRect(0, 0, 64, 64); } else if (k === 3) { c.fillStyle = sky[3]; c.fillRect(0, 0, 64, 64); }
-      else { const g = c.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, sky[0]); g.addColorStop(0.46, sky[1]); g.addColorStop(0.52, sky[2]); g.addColorStop(1, sky[3]); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }
+      if (k === 2) { c.fillStyle = sky[0]; c.fillRect(0, 0, N, N); } else if (k === 3) { c.fillStyle = sky[3]; c.fillRect(0, 0, N, N); }
+      else { const g = c.createLinearGradient(0, 0, 0, N); g.addColorStop(0, sky[0]); g.addColorStop(0.46, sky[1]); g.addColorStop(0.52, sky[2]); g.addColorStop(1, sky[3]); c.fillStyle = g; c.fillRect(0, 0, N, N); }
     }
   });
+  if (inside && !dark) potLights();
   if (!inside && !cast) {   // the sun or the moon, where the scene's own light comes from
     if (tod === 'night') skyLight(ENV.sun, 0.05, [215, 225, 250]); else skyLight(ENV.sun, tod === 'day' ? 0.1 : 0.085, tod === 'day' ? [255, 248, 230] : [255, 205, 150]);
   }
   const t = ENV.inside ? envIn : envMap;   // copy into the cube for this side of the door
-  t.image.forEach((cv, k) => { const c = cv.getContext('2d'); c.clearRect(0, 0, 64, 64); c.drawImage(faces[k], 0, 0); });
+  t.image.forEach((cv, k) => { const c = cv.getContext('2d'); c.clearRect(0, 0, N, N); c.drawImage(faces[k], 0, 0); });
   t.needsUpdate = true; t.userData.key = envKey();
 }
 // Two reflection cubes, outdoors and indoors, each drawn once per sky: walking through a door swaps which one the materials use
 // instead of redrawing, because a redraw makes three.js rebuild the blurred reflections of every shiny model (a GPU hitch).
-const cube = () => { const t = new THREE.CubeTexture([0, 1, 2, 3, 4, 5].map(() => { const c = document.createElement('canvas'); c.width = c.height = 64; return c; })); t.colorSpace = THREE.SRGBColorSpace; return t; };
+const cube = () => { const t = new THREE.CubeTexture([0, 1, 2, 3, 4, 5].map(() => { const c = document.createElement('canvas'); c.width = c.height = N; return c; })); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const envKey = () => [ENV.sun.join(), ENV.tod, ENV.cast, ENV.dark].join('|');
 export const envMap = cube(), envIn = cube();
 drawEnv();
@@ -71,7 +95,8 @@ function useEnv() {
 }
 // Redrawing the sky cube re-uploads six faces and makes three.js rebuild the blurred reflection maps of every shiny model, a
 // heavy GPU job: only do it when the sky actually changed.
-export function setEnvSky(sunDir, tod, cast, dark) { const l = Math.hypot(...sunDir) || 1, sun = sunDir.map(v => v / l);
+export function setEnvSky(sunDir, tod, cast, dark) { buildPots();   // (while the map loads, not on the first step indoors)
+  const l = Math.hypot(...sunDir) || 1, sun = sunDir.map(v => v / l);
   if (ENV.sun && sun.every((v, i) => v === ENV.sun[i]) && ENV.tod === tod && ENV.cast === !!cast && ENV.dark === !!dark) return;
   ENV.sun = sun; ENV.tod = tod; ENV.cast = !!cast; ENV.dark = !!dark; useEnv(); }
 export function setEnvInside(inside) { if (!!inside === ENV.inside) return; ENV.inside = !!inside; useEnv(); }

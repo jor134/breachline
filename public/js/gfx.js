@@ -61,6 +61,11 @@ export class Builder {
     for (const v of vs) { this.p.push(v[0], v[1], v[2]); this.n.push(nrm[0], nrm[1], nrm[2]); if (uv4) { const u = uv4[uo[vi++]]; this.uv.push(u[0], u[1]); } else if (ay > 0.5) this.uv.push(v[0] * s, v[2] * s); else if (ax > 0.5) this.uv.push(v[2] * s, v[1] * s); else this.uv.push(v[0] * s, v[1] * s); }
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
+  // a round face lying flat at height y (facing down, or up with dir 1); with r0 it is a ring from r0 out to r
+  disc(x, y, z, r, n = 16, dir = -1, r0 = 0) {
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, e = (i + 1) / n * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), ce = Math.cos(e), se = Math.sin(e);
+      this.quad([x + ca * r0, y, z + sa * r0], [x + ca * r, y, z + sa * r], [x + ce * r, y, z + se * r], [x + ce * r0, y, z + se * r0], [0, dir, 0]); }
+  }
   box(x0, x1, y0, y1, z0, z1, faces = 'xXYzZ', s = 0.5) {   // faces: lowercase = negative side
     if (faces.includes('X')) this.quad([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [1, 0, 0], s);
     if (faces.includes('x')) this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], s);
@@ -205,7 +210,7 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
     // a slab's depth (6 in.) between a ceiling and the floor over it: feet up there never poke through
     const cy = f * H + H - 0.16; for (const [a, c, e, g] of cut([x0, z0, x1, z1], holes[f + 1])) b('ceiling').quad([a, cy, c], [e, cy, c], [e, cy, g], [a, cy, g], [0, -1, 0], 0.5);
     const inHole = (hs, x, z, m) => (hs || []).some(([a, c, e, g]) => x > a - m && x < e + m && z > c - m && z < g + m);
-    for (let x = x0 + 1.5; x < x1 - 0.7; x += 3) for (let z = z0 + 1.5; z < z1 - 0.7; z += 3) { if (inHole(holes[f + 1], x, z, 0.2) || inHole(holes[f], x, z, 0.5) || (G.noFit && G.noFit(f, x, z))) continue; b('glow').quad([x - 0.08, cy - 0.004, z - 0.08], [x + 0.08, cy - 0.004, z - 0.08], [x + 0.08, cy - 0.004, z + 0.08], [x - 0.08, cy - 0.004, z + 0.08], [0, -1, 0]);
+    for (let x = x0 + 1.5; x < x1 - 0.7; x += 3) for (let z = z0 + 1.5; z < z1 - 0.7; z += 3) { if (inHole(holes[f + 1], x, z, 0.2) || inHole(holes[f], x, z, 0.5) || (G.noFit && G.noFit(f, x, z))) continue; b('glow').disc(x, cy - 0.004, z, 0.08); b(G.trim || 'steel').disc(x, cy - 0.002, z, 0.1, 16, -1, 0.08);
       if (!vd) { const a = Math.max(x - 1.5, x0 + 0.12), e = Math.min(x + 1.5, x1 - 0.12), c = Math.max(z - 1.5, z0 + 0.12), g = Math.min(z + 1.5, z1 - 0.12), u = t => (t - x + 1.5) / 3, v = t => (t - z + 1.5) / 3;   // kept inside the room: through the walls it crossed the window sills and flickered
         b('lightpool').quad([a, y + 0.03, c], [e, y + 0.03, c], [e, y + 0.03, g], [a, y + 0.03, g], [0, 1, 0], 1, [[u(a), v(c)], [u(e), v(c)], [u(e), v(g)], [u(a), v(g)]]); } }   // pool of light on the floor under each fitting
   }
