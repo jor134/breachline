@@ -8,6 +8,7 @@ import { sheen, tex, grid, envMap, pbrMats } from '../mats.js';
 import { ObfLoader } from '../store/obf.js';
 import { mergeGeometries } from '../../vendor/BufferGeometryUtils.js';
 import { gfxMode } from '../store/gfxmode.js';
+import { chunkAll } from '../chunk.js';
 import { skylineMat, tower } from './skyline.js';
 import { H, PORCH, BACK, BLOCKS } from '../core/maps/bank.js';
 
@@ -101,6 +102,9 @@ export default {
         if (m.isMeshStandardMaterial) { const c = cheapOf(m); o.userData.full = m; o.userData.cheap = c; if (gfxMode() !== 'quality') o.material = c; if (c.emissiveMap || c.emissive.getHex()) glowMats.push(c); } };
       for (const g of [h0, h1, h2, vault]) if (g) { g.traverse(dress); root.add(g); }
       if (city) { root.add(cityBlocks(city)); root.add(neighbours(city)); }
+      // test: ?chunk=1 cuts the big model pieces into 20 m blocks so the ones out of view are skipped
+      // (measured: about 40% fewer triangles drawn in the back wing and basement, about 5% in the hall, but about 60 more draws)
+      if (typeof location !== 'undefined' && /[?&]chunk=1/.test(location.search)) { chunkAll(root, 20, 3000, 20000); console.log('[BL] bank model cut into blocks'); }
       return root;
     });
   },
