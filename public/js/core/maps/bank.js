@@ -13,6 +13,7 @@ import { park, carBox } from './cars.js';
 import { HG, PAL, HF, BOXES } from './bank-scene.js';
 import { VG, VH, VBOXES } from './bank-vault.js';
 import { GLAZE } from './bank-glass.js';
+import { SIDES } from './bank-sides.js';
 export const H = 3.6, DOOR_H = 2.3;
 export const LAND = 3.4;                                   // the entrance landing, over the porch
 export const LF = LAND / H;                                // its floor index for spots
@@ -136,7 +137,7 @@ export const PARKED = park([[-6, 91.3, Math.PI], [-6, 83.3, 0], [46, 91.3, Math.
 // stair wells, the buildings hard against the bank (the city's), the parked cars.
 // The neighbours: [x0, x1, z0, z1, height]. West and east of the bank, their fronts on the street line (z 73.4, the bank's own facade);
 // behind it, one across the back; and the two slips between the back wing and the hall's corners.
-export const BLOCKS = [[-22, 0.2, -40, 73.4, 24], [40.2, 62, -40, 73.4, 28], [0.2, 40.2, -40, -13, 26], [0.2, 4, -13, -0.6, 8], [36, 40.2, -13, -0.6, 8]];
+export const BLOCKS = [[-22, 0.2, -40, 73.4, 24], [40.2, 62, -40, 73.4, 28], [0.2, 40.2, -40, -13, 26], [0.2, 4, -13, -0.6, 8], [36, 40.2, -13, -0.6, 8], ...SIDES];   // SIDES: the neighbours out to the bank's own walls, so no slot shows between them (tools/bank_sides.py)
 // A model box you would stand on rather than walk into: its top is (about) the walkable surface over it, like the blocks the
 // grand stairs' steps were cut into. The floor heights already carry you up them; as walls they stopped you at the first step.
 function underfoot(x0, x1, y1, z0, z1) {
@@ -156,7 +157,9 @@ function extra({ boxes }) {
   for (const [x0, x1, y0, y1, z0, z1] of VBOXES) box('scene', x0, x1, y0, y1, z0, z1, { f: -1 });
   const rail = (S, y) => { const z0 = S.z0 + (S.z1 - S.z0) * 0.15, f = Math.round(y / H); box('fence', S.x1, S.x1 + 0.08, y, y + 1.05, z0, S.z1 + 0.08, { f }); box('fence', S.x0 - 0.08, S.x0, y, y + 1.05, z0, S.z1 + 0.08, { f }); box('fence', S.x0 - 0.08, S.x1 + 0.08, y, y + 1.05, S.z1, S.z1 + 0.08, { f }); };   // both long sides and across the far end (gfx draws them: wellRails)
   rail(STAIR, 0); rail(STAIR2, H);   // the wells' rails, ground floor and upstairs
-  for (const [x0, x1, y0, y1, z0, z1] of GLAZE) box('glass', x0, x1, y0, y1, z0, z1, { horiz: z1 - z0 < x1 - x0 });   // the model's openings onto the outside
+  for (const [x0, x1, y0, y1, z0, z1] of GLAZE) box('glass', x0, x1, y0, y1, z0, z1, { horiz: z1 - z0 < x1 - x0 });
+  // the entrance vestibule's two sides (the model's own side glass barely shows): framed panes just outside them, facade to front
+  for (const [x0, x1] of [[17.47, 17.53], [22.41, 22.47]]) box('glass', x0, x1, 0, 3.7, 75.5, 77.55, { horiz: false });   // the model's openings onto the outside
   for (const [x0, x1, z0, z1, h] of BLOCKS) box('block', x0, x1, 0, h, z0, z1);
   for (const c of PARKED) { const b = carBox(c); box('pcar', b.x0, b.x1, 0, b.h, b.z0, b.z1); }
 }

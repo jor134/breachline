@@ -28,7 +28,7 @@ export function makeWeather(scene, getLevel) {   // getLevel(): the current map'
       for (let i = 0; i < S.n; i++) {
         const k = i * 3; let x = drop[k] + wx * dt, y = drop[k + 1] - (15 + (i % 7)) * dt, z = drop[k + 2] + wz * dt;
         if (x - hx > R) x -= 2 * R; else if (x - hx < -R) x += 2 * R; if (z - hz > R) z -= 2 * R; else if (z - hz < -R) z += 2 * R;
-        if (y < roofAt(x, z) || S.first) { x = hx + (r() * 2 - 1) * R; z = hz + (r() * 2 - 1) * R; y = hy + 6 + r() * 6; }
+        if (y < roofAt(x, z) || S.first) { x = hx + (r() * 2 - 1) * R; z = hz + (r() * 2 - 1) * R; y = hy + 6 + r() * 6; if (y < roofAt(x, z)) y = -1e4; }   // a drop that would start under a roof (a hall taller than the rain's reach) is not drawn: it tries again next frame
         drop[k] = x; drop[k + 1] = y; drop[k + 2] = z; const j = i * 6; rpos[j] = x; rpos[j + 1] = y; rpos[j + 2] = z; rpos[j + 3] = x - wx * 0.022; rpos[j + 4] = y + 0.34; rpos[j + 5] = z - wz * 0.022;
       }
       S.first = false; if (S.n) rgeo.attributes.position.needsUpdate = true;
