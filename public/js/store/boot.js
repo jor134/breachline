@@ -11,7 +11,9 @@
   if (!store || !navigator.xr) return;
 
   var gl = null, layer = null, ref = null, prog = null, tex = null, buf = null, card = null, anchor = null, t0 = 0, dots = -1;
-  var FEAT = { optionalFeatures: ['local-floor', 'bounded-floor'] };
+  // high-fixed-foveation-level: Meta's way of asking for strong fixed foveation at the session's start (the layer setting alone left
+  // OVR Metrics at FOV 0); PERFORMANCE wants it, and QUALITY turns it down on the layer once the game runs
+  var FEAT = { optionalFeatures: ['local-floor', 'bounded-floor', 'high-fixed-foveation-level'] };
 
   function drawCard(n) {   // the text on the card, redrawn as the dots move
     var c = card || (card = document.createElement('canvas')); c.width = 1024; c.height = 512; var g = c.getContext('2d');
