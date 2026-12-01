@@ -118,8 +118,26 @@ if PW and FOREST_R > 0:
         Ps.append([[x0, y0 - 6, z0], [x0, y0 + 30, z0], [x1, y1 + 30, z1], [x1, y1 - 6, z1]])
         du = np.hypot(x1 - x0, z1 - z0) / 60.0; UVs.append([[u, -1.01], [u, -1.99], [u + du, -1.99], [u + du, -1.01]]); u += du
         Is += [[k, k + 1, k + 2], [k, k + 2, k + 3]]; added += 1
+    # where the model's wall ends behind the grandstands it runs away from the paddock, so its top reads as a slope: one panel nearer
+    # than that end, square to the paddock's view, hides it (corners in the game frame, x z)
+    # the model's end piece it replaces goes (two see-through tree layers would read darker)
+    keep = []
+    for P, N, UV, I in parts[PW[0]]:
+        c_ = P[I].mean(1); I = I[~((c_[:, 0] > 80) & (c_[:, 0] < 112) & (c_[:, 2] > 98) & (c_[:, 2] < 150))]; keep.append((P, N, UV, I))
+    parts[PW[0]] = keep
+    for (x0, z0), (x1, z1) in (((110, 94), (50, 138)),):
+        y0, y1 = (ray_y(gnd, x0, z0) or 0.0), (ray_y(gnd, x1, z1) or 0.0); k = len(Ps) * 4
+        Ps.append([[x0, y0 - 6, z0], [x0, y0 + 38, z0], [x1, y1 + 38, z1], [x1, y1 - 6, z1]])
+        du = np.hypot(x1 - x0, z1 - z0) / 60.0; UVs.append([[u, -1.01], [u, -1.99], [u + du, -1.99], [u + du, -1.01]]); u += du
+        Is += [[k, k + 1, k + 2], [k, k + 2, k + 3]]; added += 1
     if added:
-        P = np.array(Ps, float).reshape(-1, 3); C = np.c_[P[:, 0] - 20, np.zeros(len(P)), P[:, 2]]; Nn = -C / np.linalg.norm(C, axis=1)[:, None]
+        # normals up, like the model's own tree cards, so the new panels are lit the same
+        P = np.array(Ps, float).reshape(-1, 3); Nn = np.tile([0, 1.0, 0], (len(P), 1))
+        # each panel's front toward the pits: a two-sided card seen from the back is lit with its normal turned down (dark)
+        Is = np.array(Is, np.int64)
+        for t_ in range(len(Is)):
+            a_, b_, c2 = P[Is[t_]]; fn = np.cross(b_ - a_, c2 - a_); to = np.array([20.0, a_[1], 0.0]) - a_
+            if fn @ to < 0: Is[t_] = Is[t_][::-1]
         parts[PW[0]].append((P, Nn, np.array(UVs, float).reshape(-1, 2), np.array(Is, np.int64)))
     print('forest backdrop: %d panels added' % added)
 
