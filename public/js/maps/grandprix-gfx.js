@@ -19,7 +19,7 @@ const LAMPS = [[4.5, 3.3, 2, 9, 12], [22.5, 3.3, 2, 9, 12], [40.5, 3.3, 2, 9, 12
 const DAY = {
   sky: [[0, '#3f6fb3'], [0.3, '#7ea6d8'], [0.45, '#b3cbe0'], [0.5, '#bfd0de'], [1, '#bfd0de']], skyR: 460, moon: [160, 140, -40],   // the horizon is the fog colour: distant ground melts into it
   fog: [0xbfd0de], fogD: [0.0034, 0.006], sunAt: [27, 4], sunFrom: [50, 90, -60], shadow: 52, sunCol: 0xfff1d8, sunK: 1.7, hemi: 1.35, hemiSky: 0xd6e4f4, hemiGround: 0x8a8274,
-  hillColor: 0x667a74, lamps: LAMPS,
+  hillColor: 0x5d6f5a, lamps: LAMPS,
 };
 const NIGHT = {
   sky: [[0, '#05070f'], [0.35, '#0d1428'], [0.46, '#1a2034'], [0.5, '#151a2a'], [1, '#151a2a']], skyR: 460, moon: [-150, 120, 80],
@@ -97,12 +97,8 @@ export default {
     if (floodMat) floodMat.color.set(night ? 0x202020 : nvg ? 0x9cff9c : tod === 'night' ? 0xffffff : 0xdedede);
     for (const b of beams) b.visible = tod === 'night' && !night;
   },
-  scenery({ b, root, hills, hillM, cx, cz }) {
+  scenery({ b, root, hills, hillM }) {
     beams = [];
-    // wooded hills all round, past the circuit model's own (which leave open sky behind the grandstands): plain cones here, turned
-    // into ridged, shaded mountains by gfx.js in the map's hill colour, a forest green by day
-    for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2 + 0.2, d = 520 + 40 * Math.sin(i * 2.3), r = 170 + 30 * Math.cos(i * 1.7), h = 105 + 25 * Math.sin(i * 3.1);
-      const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7, 1), hillM); m.position.set(cx + Math.cos(a) * d, h / 2 - 4, cz + Math.sin(a) * d); m.rotation.y = i; hills.add(m); }
     const flat = (m, x0, x1, z0, z1, y = 0, s = 0.2) => b(m).quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], s);
     // the circuit itself (track, kerbs, pit lane, guard rails, the circuit's garages east of ours, hills, trees) is the model, loaded
     // in load(); here: the paddock's own ground, our team boxes in the pit lane, the marshals' gate, timing stands, floodlights

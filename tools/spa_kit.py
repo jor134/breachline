@@ -27,7 +27,7 @@ KEEP_PITS = ('bldnbbldnb', 'bldgrptopsel', 'bldnc1', 'mtlamtla0051')   # the mod
 PITS_GAP = (-70.0, 62.0)                    # ... kept east of the game's own building only (an alley between them); rebuilt by the game
 GROUND = ('grass', 'road', 'rmbl', 'grvl', 'hill', 'segwide', 'gbrm', 'rdgrass', 'blyat')
 DROP = ('Drssign',)
-WORLD = 650.0                               # nothing whose every corner is further than this from the pits (the camera sees 640 m; fog hides it before)
+WORLD = float(__import__('os').environ.get('WORLD', 650))   # nothing whose every corner is further than this from the pits (the camera ends at 640 m)
 DETAIL, FAR = ('twall', 'twtp', 'fncposts', 'grdrl'), 350.0   # tyre walls, fence posts, guard rails: only within this of the pits
 PWX = (-61.0, 101.0)                        # the circuit's pit-wall rails go along the paddock: the game draws its own slim wall there
 YOFF = 0.0                                  # lift so the straight's tarmac lands on y = 0
@@ -86,6 +86,42 @@ ok = np.array([r is not None for r in LR]); LR = np.interp(LX, LX[ok], LR[ok].as
 print('straight residual before levelling: %.2f .. %.2f m' % (LR.min(), LR.max()))
 for mi in parts:
     for P, N, UV, I in parts[mi]: P[:, 1] -= np.interp(np.clip(P[:, 0], LX[0], LX[-1]), LX, LR)
+
+# ---- fill the forest backdrop: where the model's own tree wall leaves open sky, an arc of the same tree-wall card ----
+FOREST_R, FOREST_GAP, FOREST_CLEAR = 240.0, 320.0, 25.0
+PW = [mi for mi in parts if 'pinewall' in j['materials'][mi]['name']]
+if PW and FOREST_R > 0:
+    pwc = np.concatenate([P[I].mean(1) for P, N, UV, I in parts[PW[0]]]); pa = np.degrees(np.arctan2(pwc[:, 2], pwc[:, 0] - 20)) % 360; pr = np.hypot(pwc[:, 0] - 20, pwc[:, 2])
+    roads = np.concatenate([P[:, [0, 2]] for mi in parts if 'road' in j['materials'][mi]['name'] for P, N, UV, I in parts[mi]])
+    gnd = [q for mi in parts if any(k in j['materials'][mi]['name'] for k in GROUND) for q in parts[mi]]
+    STEP = 5
+    near = {}
+    for b in range(0, 360, STEP):
+        m = (pa >= b) & (pa < b + STEP)
+        if m.any() and pr[m].min() < FOREST_GAP: near[b] = pr[m].min()
+    def radius(a):   # gaps get the distance of the tree wall on either side, blended by angle, so the new card meets the model's ends
+        ks = np.array(sorted(near)); d = (ks - a) % 360; up = ks[d.argmin()]; d2 = (a - ks) % 360; dn = ks[d2.argmin()]
+        t = d2.min() / max(d2.min() + d.min(), 1e-6); return float(np.clip(near[dn] * (1 - t) + near[up] * t, 110, FOREST_GAP))
+    def edge(a):
+        R = radius(a); x, z = 20 + R * np.cos(np.radians(a)), R * np.sin(np.radians(a))
+        if np.hypot(roads[:, 0] - x, roads[:, 1] - z).min() < FOREST_CLEAR: return None
+        y = ray_y(gnd, x, z)
+        if y is None: y = 0.0
+        return x, y, z
+    Ps, UVs, Is = [], [], []; u = 0.0; added = 0
+    for b in range(0, 360, STEP):
+        if b in near: continue
+        a0 = b - 3 if (b - STEP) % 360 in near else b; a1 = b + STEP + 3 if (b + STEP) % 360 in near else b + STEP
+        e0, e1 = edge(a0), edge(a1)
+        if e0 is None or e1 is None: continue
+        (x0, y0, z0), (x1, y1, z1) = e0, e1; k = len(Ps) * 4
+        Ps.append([[x0, y0 - 6, z0], [x0, y0 + 30, z0], [x1, y1 + 30, z1], [x1, y1 - 6, z1]])
+        du = np.hypot(x1 - x0, z1 - z0) / 60.0; UVs.append([[u, -1.01], [u, -1.99], [u + du, -1.99], [u + du, -1.01]]); u += du
+        Is += [[k, k + 1, k + 2], [k, k + 2, k + 3]]; added += 1
+    if added:
+        P = np.array(Ps, float).reshape(-1, 3); C = np.c_[P[:, 0] - 20, np.zeros(len(P)), P[:, 2]]; Nn = -C / np.linalg.norm(C, axis=1)[:, None]
+        parts[PW[0]].append((P, Nn, np.array(UVs, float).reshape(-1, 2), np.array(Is, np.int64)))
+    print('forest backdrop: %d panels added' % added)
 
 # ---- cut the playable area out ----
 X0, X1, Z0, Z1 = YARD
