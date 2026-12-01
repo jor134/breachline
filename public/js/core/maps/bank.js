@@ -168,6 +168,9 @@ function extra({ boxes }) {
   // the entrance vestibule's two sides (the model's own side glass barely shows): framed panes just outside them, facade to front
   for (const [x0, x1] of [[17.47, 17.53], [22.41, 22.47]]) box('glass', x0, x1, 0, 3.7, 75.5, 77.55, { horiz: false });   // the model's openings onto the outside
   for (const [x0, x1, z0, z1, h] of BLOCKS) box('block', x0, x1, 0, h, z0, z1);
+  // the stone front's ground storey (js/maps/bank-gfx.js, facade): the wings' plinth and rustication, the frontispiece's base either
+  // side of the revolving door
+  for (const [x0, x1, z1] of [[0.2, 12.05, 73.9], [28.25, 40.2, 73.9], [12.05, 17.45, 76.8], [22.85, 28.25, 76.8]]) box('block', x0, x1, 0, 6.1, 73.4, z1);
   for (const c of PARKED) { const b = carBox(c); box('pcar', b.x0, b.x1, 0, b.h, b.z0, b.z1); }
 }
 export default {

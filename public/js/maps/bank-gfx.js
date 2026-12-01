@@ -84,6 +84,109 @@ function cheapOf(m) {
   c.name = m.name; cheapMats.set(m, c); return c;
 }
 
+// ---- The bank's outer skin (the hall model is its inside only: from the street you saw the backs of its walls). ----
+// A Beaux-Arts front on the street: a rusticated ground storey, a giant order of pilasters with tall windows between them, an
+// entablature and an attic; in the middle a frontispiece standing out round the model's arched window and the revolving door, with
+// engaged columns, an archivolt and keystone, and a taller attic. Behind it a flat lead roof over the hall's vault and plain stone
+// walls closing the hall's sides and back above the neighbours. Front faces only where nothing is ever seen from behind.
+// Heights (m): plinth to 0.625, rustication to 5.625 (its courses line up with the ashlar texture), belt to 6.1, order 6.1..23.6,
+// architrave 24.4, frieze 25.4, cornice 26.45, attic 31 (31.5 coping), the frontispiece's attic 32.4 (32.9).
+export const FC = { FZ: 73.5, BZ: 76.4, X0: 0.2, X1: 40.2, B0: 12.05, B1: 28.25, CX: 20.15 };
+function facade(b) {
+  const { FZ, BZ, X0, X1, B0, B1, CX } = FC;
+  const A = (...a) => b('bkAshlar').box(...a, 0.8), T = (...a) => b('bkTrim').box(...a, 0.8), W = (...a) => b('bkWin').box(...a, 0.5), J = (...a) => b('bkJoint').box(...a, 0.8);
+  const DOOR = [17.45, 22.85, 4.8], WIN = { x0: 14.45, x1: 25.85, sill: 9.4, spring: 17.0, r: 5.7 };
+  const PL = 0.625, RT = 5.625, BELT = 6.1, CAP0 = 22.8, CAP1 = 23.6, ARC = 24.4, FRZ = 25.4, CORN = 26.45, ATT = 31.0, BATT = 32.4;
+  // spans of x along a face, the door's opening left out where it applies
+  const spans = (x0, x1, cut) => cut ? [[x0, cut[0]], [cut[1], x1]] : [[x0, x1]];
+  // the ground storey, plinth and belt along a face at z; e: which ends get a face; door: its opening
+  const storey = (x0, x1, z, e, door) => {
+    for (const [a, c] of spans(x0, x1, door)) {
+      T(a, c, 0, PL, z, z + 0.4, 'YZ' + e);
+      // the courses stand proud of a dark joint behind them; their undersides are in that shade too
+      for (let y = PL; y < RT - 0.01; y += PL) { A(a, c, y + 0.035, y + PL - 0.035, z, z + 0.26, 'Z' + e); J(a, c, y + 0.035, y + PL - 0.035, z, z + 0.26, 'y'); }
+      J(a, c, PL, RT, z - 0.05, z, 'Z');
+    }
+    T(x0, x1, RT, BELT, z, z + 0.4, 'yYZ' + e); T(x0, x1, BELT - 0.12, BELT, z + 0.4, z + 0.5, 'yYZ' + e);
+  };
+  // the entablature along a face: architrave, frieze, and a cornice stepping out to 1 m
+  const entab = (x0, x1, z, e) => {
+    T(x0, x1, CAP1, ARC, z, z + 0.32, 'yZ' + e); T(x0, x1, ARC, FRZ, z, z + 0.2, 'Z' + e); T(x0, x1, FRZ, FRZ + 0.3, z, z + 0.45, 'yZ' + e);
+    T(x0, x1, FRZ + 0.3, CORN - 0.25, z, z + 0.95, 'yZ' + e); T(x0, x1, CORN - 0.25, CORN, z, z + 1.05, 'yYZ' + e);
+  };
+  // a pilaster centred on x, 1.1 m wide, from the belt to the architrave, standing p out from z
+  const pilaster = (x, z, p = 0.28) => {
+    const h = 0.55; T(x - h - 0.12, x + h + 0.12, BELT, BELT + 0.5, z, z + p + 0.1, 'xXYZ'); T(x - h, x + h, BELT + 0.5, CAP0, z, z + p, 'xXZ');
+    T(x - h - 0.06, x + h + 0.06, CAP0, CAP0 + 0.3, z, z + p + 0.06, 'xXZ'); T(x - h - 0.2, x + h + 0.2, CAP1 - 0.4, CAP1, z, z + p + 0.16, 'xXyZ');
+  };
+  // a tall window: dark glazing, an architrave round it, a sill, a hood over the lower one, a mullion and a transom
+  const window = (cx, y0, y1, z, hood) => {
+    const w = 1.05; W(cx - w, cx + w, y0, y1, z, z + 0.02, 'Z');
+    T(cx - w - 0.22, cx - w, y0, y1, z, z + 0.12, 'xXZ'); T(cx + w, cx + w + 0.22, y0, y1, z, z + 0.12, 'xXZ'); T(cx - w - 0.22, cx + w + 0.22, y1, y1 + 0.22, z, z + 0.12, 'xXYZ');
+    T(cx - w - 0.3, cx + w + 0.3, y0 - 0.25, y0, z, z + 0.22, 'xXyYZ');
+    if (hood) { T(cx - w - 0.4, cx + w + 0.4, y1 + 0.22, y1 + 0.42, z, z + 0.3, 'xXyZ'); T(cx - w - 0.5, cx + w + 0.5, y1 + 0.42, y1 + 0.58, z, z + 0.4, 'xXyYZ'); }
+    T(cx - 0.05, cx + 0.05, y0, y1, z + 0.02, z + 0.07, 'xXZ'); const t = y0 + (y1 - y0) * 0.68; T(cx - w, cx + w, t - 0.05, t + 0.05, z + 0.02, z + 0.07, 'yYZ');
+  };
+  // ---- the two wings of the front, either side of the frontispiece ----
+  for (const [x0, x1, e, pil, win] of [[X0, B0, 'x', [0.85, 6.1, 11.2], [3.475, 8.65]], [B1, X1, 'X', [29.1, 34.2, 39.45], [31.65, 36.825]]]) {
+    storey(x0, x1, FZ, e);
+    A(x0, x1, BELT, ATT, FZ - 0.05, FZ, 'Z');
+    for (const x of pil) pilaster(x, FZ);
+    for (const x of win) { window(x, 8.2, 13.6, FZ, true); window(x, 16.0, 20.6, FZ, false); }
+    entab(x0, x1, FZ, e);
+    // the attic: dies over the pilasters, sunk panels between them, a coping
+    for (const x of pil) T(x - 0.6, x + 0.6, CORN, ATT, FZ, FZ + 0.22, 'xXZ');
+    for (const x of win) { T(x - 1.6, x + 1.6, 27.4, 27.55, FZ, FZ + 0.1, 'yYZ'); T(x - 1.6, x + 1.6, 30.0, 30.15, FZ, FZ + 0.1, 'yYZ'); T(x - 1.6, x - 1.45, 27.4, 30.15, FZ, FZ + 0.1, 'xXZ'); T(x + 1.45, x + 1.6, 27.4, 30.15, FZ, FZ + 0.1, 'xXZ'); }
+    T(x0, x1, ATT, ATT + 0.5, FZ - 0.4, FZ + 0.32, 'yYZ' + e);
+  }
+  // the wings' ends above the neighbours (west 24 m, east 28 m tall): the wall turns back a few metres
+  b('bkBack').box(X0, X0 + 0.05, 23.9, ATT + 0.5, FZ - 4, FZ, 'x', 0.8); b('bkBack').box(X1 - 0.05, X1, 27.9, ATT + 0.5, FZ - 4, FZ, 'X', 0.8);
+  // ---- the frontispiece: its returns, then its face round the door and the arched window ----
+  A(B0, B1, 0, BATT, FZ, BZ, 'xX');
+  storey(B0, B1, BZ, 'xX', [DOOR[0], DOOR[1]]);
+  { const { x0, x1, sill, spring, r } = WIN, top = CAP1;
+    A(B0, B1, BELT, sill, BZ - 0.05, BZ, 'Z'); A(B0, x0, sill, top, BZ - 0.05, BZ, 'Z'); A(x1, B1, sill, top, BZ - 0.05, BZ, 'Z');
+    // the spandrels over the arch, strip by strip
+    const n = 24;
+    for (let i = 0; i < n; i++) { const a = x0 + (x1 - x0) * i / n, c = x0 + (x1 - x0) * (i + 1) / n, ya = spring + Math.sqrt(Math.max(0, r * r - (a - CX) ** 2)), yc = spring + Math.sqrt(Math.max(0, r * r - (c - CX) ** 2));
+      b('bkAshlar').quad([a, ya, BZ], [c, yc, BZ], [c, top, BZ], [a, top, BZ], [0, 0, 1], 0.8); }
+    // the window's reveal back to its glass (z 76.0), its sill, the archivolt round the arch and the keystone
+    const gz = 76.0, m = 20;
+    T(x0 - 0.05, x0, sill, spring, gz, BZ, 'X'); T(x1, x1 + 0.05, sill, spring, gz, BZ, 'x'); T(x0 - 0.3, x1 + 0.3, sill - 0.3, sill, gz, BZ + 0.3, 'yYZ');
+    for (let i = 0; i < m; i++) { const a = Math.PI * i / m, c = Math.PI * (i + 1) / m, P = (t, rr, z) => [CX + Math.cos(t) * rr, spring + Math.sin(t) * rr, z];
+      b('bkTrim').quad(P(a, r, gz), P(c, r, gz), P(c, r, BZ), P(a, r, BZ), [-Math.cos((a + c) / 2), -Math.sin((a + c) / 2), 0], 0.8);
+      b('bkTrim').quad(P(a, r, BZ + 0.18), P(c, r, BZ + 0.18), P(c, r + 0.6, BZ + 0.18), P(a, r + 0.6, BZ + 0.18), [0, 0, 1], 0.8);
+      b('bkTrim').quad(P(a, r + 0.6, BZ), P(c, r + 0.6, BZ), P(c, r + 0.6, BZ + 0.18), P(a, r + 0.6, BZ + 0.18), [Math.cos((a + c) / 2), Math.sin((a + c) / 2), 0], 0.8);
+      b('bkTrim').quad(P(a, r, BZ), P(c, r, BZ), P(c, r, BZ + 0.18), P(a, r, BZ + 0.18), [-Math.cos((a + c) / 2), -Math.sin((a + c) / 2), 0], 0.8); }
+    T(x0 - 0.6, x0 + 0.05, spring - 0.3, spring, BZ, BZ + 0.24, 'xXyYZ'); T(x1 - 0.05, x1 + 0.6, spring - 0.3, spring, BZ, BZ + 0.24, 'xXyYZ');
+    T(CX - 0.42, CX + 0.42, spring + r - 0.3, top, BZ, BZ + 0.32, 'xXyZ');
+  }
+  // the door's surround and its keystone
+  { const [d0, d1, dt] = DOOR; T(d0 - 0.4, d0, 0, dt + 0.4, BZ, BZ + 0.36, 'xXZ'); T(d1, d1 + 0.4, 0, dt + 0.4, BZ, BZ + 0.36, 'xXZ'); T(d0, d1, dt, dt + 0.4, BZ, BZ + 0.36, 'yZ'); T(CX - 0.35, CX + 0.35, dt - 0.1, dt + 0.75, BZ + 0.36, BZ + 0.5, 'xXyYZ');
+    A(d0, d1, dt + 0.4, RT, BZ - 0.05, BZ, 'Z'); }
+  // engaged columns either side of the arch: bases, shafts (the front of a round), capitals
+  for (const x of [13.1, 27.2]) {
+    const zc = BZ + 0.2, R = 0.65, n = 12, a0 = -0.35, a1 = Math.PI + 0.35;
+    T(x - 0.85, x + 0.85, BELT, BELT + 0.4, BZ, zc + 0.85, 'xXYZ');
+    for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * i / n, c = a0 + (a1 - a0) * (i + 1) / n, P = (t, y, rr) => [x + Math.cos(t) * rr, y, zc + Math.sin(t) * rr];
+      const N = [Math.cos((a + c) / 2), 0, Math.sin((a + c) / 2)];
+      b('bkTrim').quad(P(a, BELT + 0.4, R + 0.12), P(c, BELT + 0.4, R + 0.12), P(c, BELT + 0.7, R + 0.12), P(a, BELT + 0.7, R + 0.12), N, 0.8);
+      b('bkTrim').quad(P(a, BELT + 0.7, R), P(c, BELT + 0.7, R), P(c, CAP0, R), P(a, CAP0, R), N, 0.8);
+      b('bkTrim').quad(P(a, CAP0, R + 0.08), P(c, CAP0, R + 0.08), P(c, CAP0 + 0.35, R + 0.08), P(a, CAP0 + 0.35, R + 0.08), N, 0.8); }
+    T(x - 0.95, x + 0.95, CAP1 - 0.45, CAP1, BZ, zc + 0.95, 'xXyZ');
+  }
+  entab(B0 - 0.3, B1 + 0.3, BZ, 'xX');
+  // the frontispiece's attic: a raised panel for the name, a coping
+  A(B0, B1, CORN, BATT, BZ - 0.05, BZ, 'Z');
+  T(B0 + 1.2, B1 - 1.2, 27.6, 27.8, BZ, BZ + 0.14, 'yYZ'); T(B0 + 1.2, B1 - 1.2, 31.2, 31.4, BZ, BZ + 0.14, 'yYZ'); T(B0 + 1.2, B0 + 1.4, 27.6, 31.4, BZ, BZ + 0.14, 'xXZ'); T(B1 - 1.4, B1 - 1.2, 27.6, 31.4, BZ, BZ + 0.14, 'xXZ');
+  T(B0 - 0.2, B1 + 0.2, BATT, BATT + 0.5, FZ - 0.4, BZ + 0.35, 'xXyYZ');
+  // ---- the roof over the vault (the model's tops reach 30.6 m) and its side and back walls, down to behind the neighbours ----
+  b('bkRoof').box(5.0, 35.3, 30.85, 30.95, 1.0, FZ - 0.3, 'Y', 0.25);
+  b('bkBack').box(5.0, 5.05, 20.0, 30.95, 1.0, FZ - 0.3, 'x', 0.8); b('bkBack').box(35.25, 35.3, 20.0, 30.95, 1.0, FZ - 0.3, 'X', 0.8);
+  b('bkBack').box(5.0, 35.3, 8.6, 30.95, 1.0, 1.05, 'z', 0.8);
+  b('bkTrim').box(4.8, 5.4, 30.95, 31.4, 0.8, FZ - 0.3, 'xXYz', 0.8); b('bkTrim').box(34.9, 35.5, 30.95, 31.4, 0.8, FZ - 0.3, 'xXYz', 0.8); b('bkTrim').box(5.4, 34.9, 30.95, 31.4, 0.8, 1.4, 'yYzZ', 0.8);
+}
+
 export default {
   merge: 'byName',   // its loaded models are all still: small pieces sharing a material merged (merge.js, game.js); the hall's three files share materials by name
   wellRails: true,   // guard rails round the back wing's stair wells (gfx.js)
@@ -110,7 +213,7 @@ export default {
       return root;
     });
   },
-  noshade: { roadline: 1, star: 1 }, noCast: ['asphalt', 'pavement', 'roadline', 'porchFloor', 'alley', 'roofB'],
+  noshade: { roadline: 1, star: 1 }, noCast: ['asphalt', 'pavement', 'roadline', 'porchFloor', 'alley', 'roofB', 'bkRoof', 'bkBack', 'bkJoint'],
   tread: 'marble',
   outer: () => 'sandstone',
   inner: w => w.f < 0 ? 'vaultwall' : 'plaster',
@@ -126,6 +229,10 @@ export default {
       glassdoor: sheen({ color: 0x2f3e52, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }, 'glass'),
       epoxy: S(tex('#8c9196', 1500, grid(1, 1, 'rgba(0,0,0,0.06)')), 'satin'), vaultwall: S(tex('#9aa0a4', 800, grid(2, 2, 'rgba(40,44,48,0.3)')), 'metal'),
       vaultsteel: sheen({ color: 0xb7bcc2 }, 'metal'), bronze: sheen({ color: 0x8a6232 }, 'metal'),
+      bkAshlar: S(tex('#d8cdb6', 2600, grid(1, 2, 'rgba(105,94,74,0.32)', true, 0.05)), 'satin'), bkTrim: S(tex('#e3dac7', 1400), 'satin'),
+      bkWin: sheen({ color: 0x1c252e }, 'satin'), bkRoof: S(tex('#646b70', 1800, grid(6, 1, 'rgba(30,34,38,0.45)')), 'matte'),
+      bkJoint: S(tex('#6f675a', 600), 'matte'),
+      bkBack: S(tex('#cfc4ad', 2600, grid(1, 2, 'rgba(105,94,74,0.3)', true, 0.05)), 'matte'),
     });
     M.star = new THREE.MeshBasicMaterial({ color: 0xfff1d0, fog: false });
   },
@@ -147,7 +254,10 @@ export default {
     // under the landing: the hall's floor there (the model has none) and on between the two flights into the hall
     flat('porchFloor', PORCH.x0, PORCH.x1, 1.3, PORCH.z1, 0.003, 0.5); flat('porchFloor', 16.2, 23.8, PORCH.z1, 12.0, 0.003, 0.5);
     // the bank's name over the revolving door
-    { const m = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.55), sign("MERCHANTS' EXCHANGE BANK", '#c9b48a', '#2a1d10')); m.position.set(20, 6.6, 75.64); root.add(m); }
+    // (on the stone frontispiece now, between the door and the arched window)
+    { const m = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.55), sign("MERCHANTS' EXCHANGE BANK", '#c9b48a', '#2a1d10')); m.position.set(FC.CX, 7.75, FC.BZ + 0.03); root.add(m); }
+    // ---- the outer skin: the model is the hall's inside only; its stone front, roof and upper walls are built here ----
+    facade(b);
     // ---- the wings: sandstone outsides (the engine's walls), flat roofs ----
     for (const W of [BACK]) { const z1 = W.z1;   // the back wing: two floors, its roof up to the facade over the landing
       b('roofB').box(W.x0 - 0.15, W.x1 + 0.15, 2 * H, 2 * H + 0.25, W.z0 - 0.15, z1 - 0.05, 'xXYzZ', 0.2); b('sandstone').box(W.x0 - 0.2, W.x1 + 0.2, H + 0.25, H + 0.7, W.z0 - 0.2, W.z0 - 0.05, 'xXYzZ', 0.5); }
