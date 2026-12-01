@@ -30,7 +30,11 @@
   function shader(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
   function setupGL() {
     var cv = document.createElement('canvas');
-    gl = cv.getContext('webgl2', { xrCompatible: true, antialias: false }) || cv.getContext('webgl', { xrCompatible: true, antialias: false });
+    // The same context the game will draw with (game.js hands it to three.js), made as three.js makes its own: one GPU context for
+    // the whole session. With two (this card's and the game's), the installed app lost fixed foveation (OVR Metrics FOV 0) while the
+    // browser, which never shows the card, kept it.
+    var A = { xrCompatible: true, alpha: false, depth: true, stencil: false, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' };
+    gl = cv.getContext('webgl2', A); if (gl) { B.canvas = cv; B.gl = gl; } else gl = cv.getContext('webgl', { xrCompatible: true, antialias: false });
     prog = gl.createProgram();
     gl.attachShader(prog, shader(gl.VERTEX_SHADER, 'attribute vec2 p;uniform mat4 P,V,M;varying vec2 uv;void main(){uv=vec2(p.x+.5,.5-p.y);gl_Position=P*V*M*vec4(p.x*1.6,p.y*.8,0.,1.);}'));
     gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, 'precision mediump float;uniform sampler2D T;varying vec2 uv;void main(){gl_FragColor=texture2D(T,uv);}'));
@@ -48,8 +52,12 @@
       anchor = new Float32Array([c, 0, -sn, 0, 0, 1, 0, 0, sn, 0, c, 0, o.x + fx * 2, o.y, o.z + fz * 2, 1]); t0 = t;
     }
     var n = Math.floor((t - t0) / 400) % 4; if (n !== dots) { dots = n; gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawCard(n)); }
+    // the game may already share this context (it loads while the card shows): set every bit of state the card relies on
+    if (gl.bindVertexArray) gl.bindVertexArray(null);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); gl.colorMask(true, true, true, true); gl.depthMask(true); gl.activeTexture(gl.TEXTURE0);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.clearColor(0.03, 0.05, 0.09, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, buf); var pl = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(pl); gl.vertexAttribPointer(pl, 2, gl.FLOAT, false, 0, 0);
+    gl.useProgram(prog); gl.bindTexture(gl.TEXTURE_2D, tex); gl.bindBuffer(gl.ARRAY_BUFFER, buf); var pl = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(pl); gl.vertexAttribPointer(pl, 2, gl.FLOAT, false, 0, 0);
     gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'M'), false, anchor);
     for (var i = 0; i < pose.views.length; i++) {
       var v = pose.views[i], vp = layer.getViewport(v); gl.viewport(vp.x, vp.y, vp.width, vp.height);
