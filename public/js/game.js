@@ -41,6 +41,8 @@ const V = () => new THREE.Vector3(), v1 = V(), v2 = V(), v3 = V(), v4 = V(), q1 
 // loses the context mid-start and leaves desktop Chrome showing "This page isn't responding" in the headset (PC VR, Virtual Desktop).
 const renderer = (() => {
   const canvas = document.createElement('canvas'), A = { alpha: false, depth: true, stencil: false, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance', xrCompatible: true };
+  // (only off the Quest: in the headset this path is where fixed foveation stopped showing in OVR Metrics, so the Quest keeps three.js's own)
+  if (/OculusBrowser|Quest|Pacific/.test(navigator.userAgent)) return new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   let context = null; try { context = canvas.getContext('webgl2', A); } catch (e) { }
   return context ? new THREE.WebGLRenderer({ canvas, context, antialias: true }) : new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 })();
@@ -1147,7 +1149,7 @@ function smokeDraw() {
 }
 // ---------- under-door camera: a second small view rendered to a hand-held screen ----------
 const dcam = { cam: new THREE.PerspectiveCamera(105, 4 / 3, 0.03, 40), rt: new THREE.WebGLRenderTarget(256, 192), door: -1, hand: null, n: 0 };
-dcam.cam.layers.enable(5);   // (layer 5: people hidden from the headset view; nobody is any more, see q143)
+dcam.cam.layers.enable(5);   // (layer 5: people hidden from the headset view; nobody is any more, see q144)
 dcam.screen = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.15), new THREE.MeshBasicMaterial({ map: dcam.rt.texture, fog: false, toneMapped: false, depthTest: false })); dcam.screen.renderOrder = 992; dcam.screen.visible = false; scene.add(dcam.screen);
 function doorCam(dt) {
   if (S.deskCam) { if ((S.deskCam.t -= dt) <= 0 || S.doorOpen[S.deskCam.id] || S.tool !== 'cam') S.deskCam = null; else { dcam.door = S.deskCam.id; dcam.hand = null; } }
@@ -1235,7 +1237,7 @@ function exitPrompt(dt) {
 let last = performance.now(), poseT = 0, lobbyT = 0;
 const arr7 = (p, q) => [+p.x.toFixed(3), +p.y.toFixed(3), +p.z.toFixed(3), +q.x.toFixed(4), +q.y.toFixed(4), +q.z.toFixed(4), +q.w.toFixed(4)];
 const code = h => h.item === 'rifle' ? 1 : h.item === 'pistol' ? 2 : h.item === 'mag' ? 3 : 0;
-// (Until q143 people behind walls stopped being drawn to save frame time: it made suspects and hostages pop in and out, so
+// (Until q144 people behind walls stopped being drawn to save frame time: it made suspects and hostages pop in and out, so
 // everyone is always drawn now.)
 function frame(t) {
   const c0 = performance.now();
@@ -1377,7 +1379,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q143';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q144';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
