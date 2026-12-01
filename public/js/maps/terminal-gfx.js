@@ -16,6 +16,7 @@ const tspot = t => ({ x0: t.x, z0: t.z, along: 'x', cabEnd: t.d });
 const CABS = [0x2a4f8a, 0xb8bcc2, 0x8a1f1f, 0xe8e8e6, 0x1d1f24, 0x3f5e3a];
 export default {
   // the trucks' tractors and chassis (js/truck.js), once the model has loaded
+  merge: true,   // its loaded models are all still: small pieces sharing a material merged (merge.js, game.js)
   load() { return Promise.all(TRUCKS.map(t => makeTruck(tspot(t), CABS[t.c % CABS.length]))).then(ts => { const g = new THREE.Group(); for (const t of ts) g.add(t); return g; }); },
   env: {
     sky: [[0, '#151d33'], [0.25, '#2c3656'], [0.42, '#6f5a6e'], [0.48, '#d98a52'], [0.505, '#f2b26a'], [0.53, '#3d3533'], [1, '#1d1b1a']], skyR: 440, moon: [120, 110, 150],

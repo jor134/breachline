@@ -1,4 +1,5 @@
 // BREACHLINE client: WebXR rig, manual weapon handling, interactions, networking, HUD.
+import { mergeStatic } from './merge.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { buildWorld, label } from './gfx.js';
 import { Human, Officer, Bomb, Body, RIG, GOG, SELF_BACK, GROUND, SUPP, GUN_LOD, setSuppressor, makeRifle, makePistol, makeMag, makeTool, makeNade } from './actors.js';
@@ -130,7 +131,7 @@ function loadMap(id, tod, force) {
     if (M.veg) loadVegetation(scene, M).then(v => keep(v && v.mesh)).catch(e => console.warn('vegetation not loaded', e));
     for (const c of M.cars || []) loadCar(scene, c.x, 0, c.z, Math.PI, c.length).then(keep).catch(e => console.warn('car not loaded', e));
     if (M.parked) loadParkedCars(scene, M.parked).then(keep).catch(e => console.warn('parked cars not loaded', e));
-    if (world.gfx.load) world.gfx.load().then(m => { if (gen === mapGen) scene.add(m); keep(m); }).catch(e => console.warn('map model not loaded', e));   // e.g. the airport's jet
+    if (world.gfx.load) world.gfx.load().then(m => { if (m && world.gfx.merge) try { const r = mergeStatic(m); console.info('[BL] merged map pieces', r.before, '->', r.after); } catch (e) { console.warn('merge failed', e); } if (gen === mapGen) scene.add(m); keep(m); }).catch(e => console.warn('map model not loaded', e));   // e.g. the airport's jet
   }
 }
 loadMap(MAP_IDS.includes(Q.get('map')) ? Q.get('map') : 'training');
@@ -1149,7 +1150,7 @@ function smokeDraw() {
 }
 // ---------- under-door camera: a second small view rendered to a hand-held screen ----------
 const dcam = { cam: new THREE.PerspectiveCamera(105, 4 / 3, 0.03, 40), rt: new THREE.WebGLRenderTarget(256, 192), door: -1, hand: null, n: 0 };
-dcam.cam.layers.enable(5);   // (layer 5: people hidden from the headset view; nobody is any more, see q147)
+dcam.cam.layers.enable(5);   // (layer 5: people hidden from the headset view; nobody is any more, see q148)
 dcam.screen = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.15), new THREE.MeshBasicMaterial({ map: dcam.rt.texture, fog: false, toneMapped: false, depthTest: false })); dcam.screen.renderOrder = 992; dcam.screen.visible = false; scene.add(dcam.screen);
 function doorCam(dt) {
   if (S.deskCam) { if ((S.deskCam.t -= dt) <= 0 || S.doorOpen[S.deskCam.id] || S.tool !== 'cam') S.deskCam = null; else { dcam.door = S.deskCam.id; dcam.hand = null; } }
@@ -1237,7 +1238,7 @@ function exitPrompt(dt) {
 let last = performance.now(), poseT = 0, lobbyT = 0;
 const arr7 = (p, q) => [+p.x.toFixed(3), +p.y.toFixed(3), +p.z.toFixed(3), +q.x.toFixed(4), +q.y.toFixed(4), +q.z.toFixed(4), +q.w.toFixed(4)];
 const code = h => h.item === 'rifle' ? 1 : h.item === 'pistol' ? 2 : h.item === 'mag' ? 3 : 0;
-// (Until q147 people behind walls stopped being drawn to save frame time: it made suspects and hostages pop in and out, so
+// (Until q148 people behind walls stopped being drawn to save frame time: it made suspects and hostages pop in and out, so
 // everyone is always drawn now.)
 function frame(t) {
   const c0 = performance.now();
@@ -1379,7 +1380,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q147';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q148';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

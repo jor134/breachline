@@ -37,6 +37,7 @@ const tspot = t => ({ x0: t.x0, z0: t.z0, along: t.along, cabEnd: t.cab });
 export default {
   // the transporters' tractors and chassis (js/truck.js) in team colours, once the model has loaded
   // and the circuit around it all: "Circuit de Spa-Francorchamps 1992 layout" by Dave Love (CC BY 4.0), laid out by tools/spa_kit.py
+  merge: true,   // its loaded models are all still: small pieces sharing a material merged (merge.js, game.js)
   load() {
     // The pit wall: the circuit's guard rail, fence mesh and posts along the far side of the straight, mirrored across the track onto
     // the pit side (rail face on PITWALL.z0), clipped to the paddock's length and open at the marshals' gate

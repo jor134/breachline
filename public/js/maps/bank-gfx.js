@@ -85,6 +85,7 @@ function cheapOf(m) {
 }
 
 export default {
+  merge: true,   // its loaded models are all still: small pieces sharing a material merged (merge.js, game.js)
   wellRails: true,   // guard rails round the back wing's stair wells (gfx.js)
   get env() { return tod === 'night' ? NIGHT : DAY; },
   envs: { day: DAY, night: NIGHT },
