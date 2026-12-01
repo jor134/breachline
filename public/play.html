@@ -78,6 +78,10 @@ body.touching #hud{top:0;bottom:auto;font-size:10px;padding:3px 8px;text-align:c
   <button id="install">Install as app</button>
   <a id="editlink" href="editor.html" style="display:block;text-align:center;margin:10px 0 4px;color:#7dd0ff;font-weight:bold">LEVEL EDITOR: build and publish your own maps</a>
   <div id="status"></div>
+  <!-- test mode on this browser: the TEST_CODE unlocks the maps marked test (then P in the training room cycles to them) -->
+  <details id="testbox"><summary>Tester</summary>
+  <div class="row" style="gap:8px"><input id="tcode" type="password" inputmode="numeric" maxlength="24" placeholder="Test code" autocomplete="off" style="flex:1"><button id="tgo" style="flex:1;margin:4px 0">UNLOCK TEST MAPS</button></div>
+  <div id="tstat" style="font-size:13px;opacity:0.85"></div></details>
   <details><summary>Controls</summary>
   <p><b>VR:</b> left stick walk (click = jog), right stick snap turn. Grip near chest = rifle, right hip = pistol, left belt = magazine. Grip again to stow. Trigger fires. Gun hand A/X drops the mag, B/Y releases the bolt, stick click = semi/auto. Pull the charging handle / slide back with your other hand to rack. Grab the handguard with your other hand to steady the rifle. Other hand B/Y = shout for compliance; tap A/X = flashlight, hold A/X = tool wheel (lockpick, wire cutters, door camera, med kit, hands, night vision). Flashbangs and smoke are on the front of your vest: grip one, swing, let go to throw; stick click = kick a door. Grip at your helmet = night vision. Grip the radio on your left chest = menu. Hold grip on a kneeling person to cuff. Cut bomb wires with the trigger of an empty hand.</p>
   <p><b>Phone / tablet:</b> hold the device sideways. Left thumb moves, drag anywhere else to look. USE opens doors, cuffs, picks locks (TOOL set to PICK) and cuts wires (TOOL set to CUTTER).</p>
