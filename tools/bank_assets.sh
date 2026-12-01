@@ -5,8 +5,10 @@ set -e
 HALL=$1 VAULT=$2 CITY=$3
 # the banking hall (85%, game frame), its walkable heights and collision; split in two under the Worker's asset limit
 # (the collision from the trimmed model; what you see is the model as it comes, RAW=1, in three files)
-FRONTWALL=1 python3 -I tools/bank_kit.py "$HALL" /tmp/bank-trim.glb public/js/core/maps/bank-scene.js
+# (NOGLASS: the model's own glass inside the hall, booths and counters, taken out of the collision and the look: open openings)
+FRONTWALL=1 NOGLASS=5.2,34.8,-1,8,2.2,73 python3 -I tools/bank_kit.py "$HALL" /tmp/bank-trim.glb public/js/core/maps/bank-scene.js
 RAW=1 python3 -I tools/bank_kit.py "$HALL" assets-src/bank-kit.glb /tmp/bank-raw.js
+python3 -I tools/glb_drop.py assets-src/bank-kit.glb assets-src/bank-kit.glb glass 5.2 34.8 -1 8 2.2 73
 python3 tools/glb_split.py assets-src/bank-kit.glb /tmp/bank-hall 3
 for k in 0 1 2; do python3 tools/obf_glb.py /tmp/bank-hall$k.glb public/models/bank/hall$k.blx; done
 # the vault: 40%, turned so its round door faces the antechamber (x 22), in the basement behind the landing (centre z -12)

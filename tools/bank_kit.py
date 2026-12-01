@@ -25,6 +25,7 @@ HIGH, CH, HIGH2, CH2 = float(os.environ.get('HIGH', 999)), float(os.environ.get(
 DROP = ('Invisible_M', 'TheHall_488_MAT', 'doubleDoor1', 'doubleDoor2', 'doubleDoorB', 'BronzeDoor', 'SlideDoor', 'WoodenDoor_8_')
 # RAW=1: the model as it comes (for the look; run once more without it for the collision): only its invisible helpers left out, no
 # cuts, nothing simplified
+NOGLASS = [float(v) for v in os.environ['NOGLASS'].split(',')] if os.environ.get('NOGLASS') else None   # x0,x1,y0,y1,z0,z1 (game frame)
 RAW = os.environ.get('RAW') == '1'   # (FRONTWALL=1 keeps the low wall under the landing in the collision run too)
 if RAW: DROP, BIGPART = ('Invisible_M',), 0.0
 d = open(SRC, 'rb').read(); L = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + L]); B = d[20 + L + 8:]
@@ -175,6 +176,7 @@ for key, (G, UV, I, _n) in merged.items():
                     h = walkable(float(yc[kk, ii]), float(X[kk, ii]), float(Z[kk, ii]))
                     if h is not None: floors[k0 + kk][i0 + ii].append(h)
         if key == 'glass' and yhi - ylo < 0.3: continue
+        if key == 'glass' and NOGLASS and NOGLASS[0] < t[:, 0].mean() < NOGLASS[1] and NOGLASS[2] < t[:, 1].mean() < NOGLASS[3] and NOGLASS[4] < t[:, 2].mean() < NOGLASS[5]: continue   # the model's glass taken out here (tools/glb_drop.py does the same to the look): its openings stand open
         for kk, ii in zip(*np.nonzero(m)):
             s0 = max(0, int((Ylo[kk, ii] - Y0S) / SL)); s1 = min(NS - 1, int((Yhi[kk, ii] - Y0S) / SL)); occ[k0 + kk, i0 + ii, s0:s1 + 1] = True
             if DBG and k0 + kk == DBG[1] and i0 + ii == DBG[0] and Ylo[kk, ii] < 1.8 and Yhi[kk, ii] > 0.35: print('DBG', key, t.round(2).tolist(), thin, nyv)

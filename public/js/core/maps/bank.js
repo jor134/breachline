@@ -152,7 +152,14 @@ function underfoot(x0, x1, y1, z0, z1) {
 export const ARCH = { z: 1.2, x0: 18.4, x1: 22.6, y0: 2 * H, y1: 8.3 };
 function extra({ boxes }) {
   const box = (kind, x0, x1, y0, y1, z0, z1, o = {}) => boxes.push(Object.assign({ f: 0, kind, x0, x1, y0, y1, z0, z1 }, o));
-  for (const [x0, x1, y0, y1, z0, z1] of BOXES) if (!underfoot(x0, x1, y1, z0, z1)) box('scene', x0, x1, y0, y1, z0, z1);
+  // Low model pieces (furniture, counters, benches, balustrades, low partitions: under 2.6 m above their floor, nothing of the
+  // model stacked on them) let bullets through: their boxes only approximate the model, so shots stopped in the air round them and
+  // left marks on nothing. They still stop people and block sight.
+  const ov = (a, c) => Math.max(0, Math.min(a[1], c[1]) - Math.max(a[0], c[0])) * Math.max(0, Math.min(a[5], c[5]) - Math.max(a[4], c[4]));
+  for (const a of BOXES) { const [x0, x1, y0, y1, z0, z1] = a; if (underfoot(x0, x1, y1, z0, z1)) continue;
+    const area = (x1 - x0) * (z1 - z0), base = y0 > 3 ? LAND : 0;
+    const low = y1 - base < 2.6 && !BOXES.some(c => c !== a && c[2] >= y1 - 0.06 && c[2] <= y1 + 0.3 && ov(a, c) > 0.3 * Math.min(area, (c[1] - c[0]) * (c[5] - c[4])));
+    box(low ? 'screen' : 'scene', x0, x1, y0, y1, z0, z1); }
   box('glass', ARCH.x0 - 0.15, ARCH.x1 + 0.15, ARCH.y0, ARCH.y1 + 0.1, ARCH.z - 0.14, ARCH.z - 0.08, { horiz: true });   // on the outside of the facade (over the back wing's roof), overlapping its frame
   for (const [x0, x1, y0, y1, z0, z1] of VBOXES) box('scene', x0, x1, y0, y1, z0, z1, { f: -1 });
   const rail = (S, y) => { const z0 = S.z0 + (S.z1 - S.z0) * 0.15, f = Math.round(y / H); box('fence', S.x1, S.x1 + 0.08, y, y + 1.05, z0, S.z1 + 0.08, { f }); box('fence', S.x0 - 0.08, S.x0, y, y + 1.05, z0, S.z1 + 0.08, { f }); box('fence', S.x0 - 0.08, S.x1 + 0.08, y, y + 1.05, S.z1, S.z1 + 0.08, { f }); };   // both long sides and across the far end (gfx draws them: wellRails)

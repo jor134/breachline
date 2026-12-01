@@ -42,7 +42,7 @@ export function makePerf(renderer) {
     // setting is not always reaching the layer the headset draws from. Once a second, check that layer itself and put it back.
     try { const s = renderer.xr.getSession(), rs = s && s.renderState, ly = rs && ((rs.layers && rs.layers[0]) || rs.baseLayer), want = renderer.xr.getFoveation() ?? 1;
       if (ly && 'fixedFoveation' in ly && Math.abs((ly.fixedFoveation ?? -1) - want) > 0.01) { const was = ly.fixedFoveation; ly.fixedFoveation = want; P.fovFix = (P.fovFix || 0) + 1; if (P.fovFix <= 3) console.info('[BL vr] foveation was ' + was + ' on the ' + (rs.layers ? 'projection layer' : 'base layer') + ', set to ' + want); }
-      P.fovNow = ly && 'fixedFoveation' in ly ? ly.fixedFoveation : 'n/a'; } catch (e) { }
+      P.fovNow = ly && 'fixedFoveation' in ly ? ly.fixedFoveation : 'n/a'; P.fovLayer = rs && rs.layers ? 'proj' : 'base'; } catch (e) { }
     const bad = P.drops >= Math.max(3, P.frames * 0.05), clean = P.drops === 0;
     if (P.cool <= 0 && bad) { P.set(P.level + 1); P.cool = 2; P.clean = 0; }
     else if (clean) { if (++P.clean >= 8 && P.cool <= 0) { P.set(P.level - 1); P.clean = 0; P.cool = 2; } }
@@ -54,6 +54,6 @@ export function makePerf(renderer) {
   const ease = (a, b) => a + (b - a) * 0.05;
   P.cpuNote = (up, draw, calls) => { const c = P.cpu; c.up = ease(c.up, up); c.draw = ease(c.draw, draw); c.calls = ease(c.calls, calls); c.peak = Math.max(c.peak * 0.995, up + draw); };
   P.simNote = ms => { P.cpu.sim = ease(P.cpu.sim, ms); };
-  P.report = () => { const c = P.cpu, f = v => v.toFixed(1); return (P.hooked ? 'res ' + Math.round(P.scale * 100) + '%   ' : '') + (P.fovNow !== undefined ? 'fov ' + (typeof P.fovNow === 'number' ? P.fovNow.toFixed(2) : P.fovNow) + (P.fovFix ? ' (fixed ' + P.fovFix + 'x)' : '') + '   ' : '') + 'cpu ' + f(c.up) + '+' + f(c.draw) + ' ms (' + Math.round(c.calls) + ' draws)   ai ' + f(c.sim) + ' ms'; };
+  P.report = () => { const c = P.cpu, f = v => v.toFixed(1); return (P.hooked ? 'res ' + Math.round(P.scale * 100) + '%   ' : '') + (P.fovNow !== undefined ? 'fov ' + (typeof P.fovNow === 'number' ? P.fovNow.toFixed(2) : P.fovNow) + (P.fovFix ? ' (fixed ' + P.fovFix + 'x)' : '') + ' ' + (P.fovLayer || '') + '   ' : '') + 'cpu ' + f(c.up) + '+' + f(c.draw) + ' ms (' + Math.round(c.calls) + ' draws)   ai ' + f(c.sim) + ' ms'; };
   return P;
 }

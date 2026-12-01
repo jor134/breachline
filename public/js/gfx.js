@@ -207,8 +207,8 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
     const y = f * H + 0.004, open = voidOver(f, (x0 + x1) / 2, (z0 + z1) / 2), vd = mat === 'void';
     if (!vd) for (const [a, c, e, g] of cut([x0, z0, x1, z1], holes[f])) b(MATS[mat] ? mat : 'tile').quad([a, y, c], [e, y, c], [e, y, g], [a, y, g], [0, 1, 0], 0.5);
     if (open) continue;
-    // a slab's depth (6 in.) between a ceiling and the floor over it: feet up there never poke through
-    const cy = f * H + H - 0.16; for (const [a, c, e, g] of cut([x0, z0, x1, z1], holes[f + 1])) b('ceiling').quad([a, cy, c], [e, cy, c], [e, cy, g], [a, cy, g], [0, -1, 0], 0.5);
+    // the ceiling 30 cm under the floor above: feet of people up there (a kneel, a stride, a foot on a step) stayed in sight through 16 cm
+    const cy = f * H + H - (G.slab || 0.3); for (const [a, c, e, g] of cut([x0, z0, x1, z1], holes[f + 1])) b('ceiling').quad([a, cy, c], [e, cy, c], [e, cy, g], [a, cy, g], [0, -1, 0], 0.5);
     const inHole = (hs, x, z, m) => (hs || []).some(([a, c, e, g]) => x > a - m && x < e + m && z > c - m && z < g + m);
     for (let x = x0 + 1.5; x < x1 - 0.7; x += 3) for (let z = z0 + 1.5; z < z1 - 0.7; z += 3) { if (inHole(holes[f + 1], x, z, 0.2) || inHole(holes[f], x, z, 0.5) || (G.noFit && G.noFit(f, x, z))) continue; b('glow').disc(x, cy - 0.004, z, 0.08); b(G.trim || 'steel').disc(x, cy - 0.002, z, 0.1, 16, -1, 0.08);
       if (!vd) { const a = Math.max(x - 1.5, x0 + 0.12), e = Math.min(x + 1.5, x1 - 0.12), c = Math.max(z - 1.5, z0 + 0.12), g = Math.min(z + 1.5, z1 - 0.12), u = t => (t - x + 1.5) / 3, v = t => (t - z + 1.5) / 3;   // kept inside the room: through the walls it crossed the window sills and flickered
