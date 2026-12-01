@@ -61,8 +61,9 @@ export default {
     const trucks = Promise.all(TRUCKS.map(t => makeTruck(tspot(t), TEAMS[t.team])));
     const circuit = new Promise(res => new ObfLoader().load('models/grandprix/spa.glb', gl => {
       gl.scene.traverse(q => { if (!q.isMesh) return; q.castShadow = false; q.receiveShadow = true; q.matrixAutoUpdate = false; q.updateMatrix(); const m = q.material; if (m.map) m.map.anisotropy = 4; if (m.alphaTest) { m.transparent = false; dedupeTris(q.geometry, 0.08); }   /* the pines' cards came with back copies that z-fought */
-        m.roughness = 0.95; const r = layerRank(m.name || ''); if (r) { m.polygonOffset = true; m.polygonOffsetFactor = -r; m.polygonOffsetUnits = -2 * r; } });
+        m.roughness = 0.95; const r = layerRank(m.name || ''); if (r < 8) { m.polygonOffset = true; m.polygonOffsetFactor = 8 - r; m.polygonOffsetUnits = 2 * (8 - r); } });   /* the layers' order kept by pushing the lower ones back, not pulling the upper ones forward: pulled forward, the track drew over the wheels and feet on it */
       gl.scene.add(pitFence(gl.scene));
+      gl.scene.position.y = -0.05;   // the circuit 5 cm under the game's ground, so nothing standing on it sinks in
       res(gl.scene);
     }, undefined, () => res(null)));
     return Promise.all([trucks, circuit]).then(([ts, c]) => { const g = new THREE.Group(); for (const t of ts) g.add(t); if (c) g.add(c); g.add(makeBuildings()); return g; });

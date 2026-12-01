@@ -16,7 +16,7 @@ export function storeLaunch({ renderer, begin, resume, storeUI, voice, perf, ini
     if (busy || renderer.xr.isPresenting) return; const s = B.take(); if (!s) return; busy = true;
     try {
       try { initAudio(); } catch (e) { }
-      catchUpInputs(s); if (B.shared) renderer.resetState(); perf.beforeSession(); await renderer.xr.setSession(s); perf.onSession(s);   // (the card drew with this context until now: three.js forgets what it thought was bound)
+      catchUpInputs(s); perf.beforeSession(); await renderer.xr.setSession(s); perf.onSession(s);
       if (storeUI.started()) resume(); else { begin('vr'); storeUI.showStart(); }   // back from a system prompt: carry on in the same room
       // VR can end without the player quitting: the headset leaves VR to show a permission prompt (the microphone). Keep the room,
       // the mission and the connection; the 2D page offers ENTER VR to come straight back.
