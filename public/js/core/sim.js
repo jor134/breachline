@@ -14,6 +14,8 @@ const SIGHT = { clear: 1, rain: 0.8, fog: 0.4, storm: 0.7 }, HEAR = { clear: 1, 
 const KNEEL = { k: 1, y: 1, u: 1, w: 1, h: 1 }, DONE = { d: 1, u: 1, i: 1, j: 1 }, SECURED = { d: 1, u: 1, j: 1 };
 const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 
+// the longest the squad waits at a mission's start for someone still loading the map (seconds)
+const LOAD_WAIT = 45;
 export class Sim {
   static TEAM_MAX = 4;   // players a side
   constructor(mapId = 'mansion') { this.setMap(mapId); this.players = new Map(); this.pfLeft = 3; this.events = []; this.night = false; this.wxPick = 'random'; this.todPick = 'random'; this.raceT = 0; this.weather = 'clear'; this.reset(1); }
@@ -119,7 +121,11 @@ export class Sim {
     this.spawnBots();
   }
   start(seed, night = false, wx = this.wxPick, map = this.mapId, tod) { this.night = !!night; if (tod === 'random' || tod === 'day' || tod === 'night') this.todPick = tod; if (map !== this.mapId && MAPS[map]) this.setMap(map);   // every mission starts with the power on; night falls when someone throws the breaker
-    this.wxPick = wx === 'random' || WEATHER.includes(wx) ? wx : this.wxPick; this.reset(seed); this.phase = 'active'; this.ev({ e: 'start' }); }
+    this.wxPick = wx === 'random' || WEATHER.includes(wx) ? wx : this.wxPick; this.reset(seed); this.phase = 'active'; this.ev({ e: 'start' });
+    // nothing moves and the clock does not run until every player says the map has loaded ('loaded'), or LOAD_WAIT seconds
+    // (tests set Sim.LOAD_WAIT = 0)
+    this.wait = this.M.training ? 0 : this.constructor.LOAD_WAIT ?? LOAD_WAIT; for (const p of this.players.values()) p.ready = !!p.bot; }
+  loaded(id) { const p = this.players.get(id); if (p) p.ready = true; }
   ev(o) { this.events.push(o); }
   addPlayer(id, name) {
     if (this.phase === 'active' && !this.M.training && [...this.players.values()].some(q => q.bot)) this.dropBot();   // a friend takes a bot's place
@@ -615,6 +621,8 @@ export class Sim {
     for (const d of this.level.doors) if (d.sealed && this.doorOpen[d.id]) this.doorOpen[d.id] = false;   // whatever blew or forced it: it stays shut
     this.t += dt; if (this.M.race) this.raceT += dt; this.pfLeft = 3;
     if (this.phase !== 'active') return;
+    if (this.wait > 0) { this.wait -= dt; const hs = [...this.players.values()].filter(p => !p.bot);
+      if (this.wait <= 0 || hs.every(p => p.ready)) { this.wait = 0; this.ev({ e: 'go' }); } else return; }
     if (this.M.training) { if (this.gren.length || this.smokes.length) this.tickGrenades(dt); return this.tickTraining(dt); }
     this.timer -= dt; if (this.gren.length || this.smokes.length) this.tickGrenades(dt);
     if (this.M.race) this.tickRace();
@@ -692,6 +700,7 @@ export class Sim {
     const E = this.events; this.events = [];
     const s = { t: 's', X: this.extractT > 0 ? Math.ceil(5 - this.extractT) : 0, ph: this.phase, tm: Math.ceil(this.timer), P, N, D: this.doorOpen.map(o => o ? 1 : 0).join(''), L: this.doorLocked.map(o => o ? 1 : 0).join(''), pw: this.night ? 0 : 1, T: this.doorTrap.join(''), G: this.gren.map(g => [g.k === 'flash' ? 0 : 1, r2(g.x), r2(g.y), r2(g.z)]), SM: this.smokes.map(s => [r2(s.x), r2(s.y), r2(s.z), Math.round(s.t * 10) / 10]), B: this.bombs.map(b => [b.cut.map(c => c ? 1 : 0).join(''), b.defused ? 1 : 0, b.n, b.fuse === undefined ? -1 : b.lit ? Math.ceil(b.fuse) : -2]), E };
     if (this.report) s.R = this.report;
+    if (this.wait > 0) { const hs = [...this.players.values()].filter(p => !p.bot); s.W = [hs.filter(p => p.ready).length, hs.length, Math.ceil(this.wait)]; }
     if (this.M.race) s.RT = Math.round(this.raceT * 100) / 100;
     if (this.M.training) s.TP = this.todPick;
     if (this.targets && this.M.training) { s.TG = this.targets.map(t => [t.up, r2(t.x), t.hostile ? 1 : 0]); const H = this.house; s.HS = [H.on ? 1 : 0, Math.round(H.t * 10) / 10, H.best, H.last, H.ns]; s.TS = [...this.players.values()].map(p => [p.id, p.tr ? p.tr.hits : 0, p.tr ? p.tr.shots : 0, p.tr ? p.tr.ns : 0]); s.NM = this.nextMap; s.WP = this.wxPick; }

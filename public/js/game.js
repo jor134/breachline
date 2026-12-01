@@ -7,7 +7,7 @@ import { loadCar, loadParkedCars } from './car.js';
 import { setEnvInside } from './mats.js';
 import { gfxMode, gfxLabel, toggleGfx, applyGfx } from './store/gfxmode.js';
 import { DBG } from './store/debug.js';
-import { CHARS, charReady } from './chars.js';
+import { CHARS, charReady, charsIdle } from './chars.js';
 import { voiceState, initAudio, setListener, setAmbience, setOccluder, sfx, setMusic } from './audio.js';
 import { makeWeather } from './weather.js';
 import { loadVegetation } from './veg.js';
@@ -117,6 +117,26 @@ function prewarm(gen) {
   try { const p = renderer.compileAsync ? renderer.compileAsync(scene, camera) : renderer.compile(scene, camera); if (p && p.catch) p.catch(() => { });
     for (const id of Object.keys(CHARS)) { const t = charReady(id); if (t) renderer.compile(t.scene, camera, scene); } } catch (e) { console.warn('prewarm', e); }
 }
+// the loading screen: gen is the map generation that has fully loaded on this device; wait is the room's [ready, players, seconds]
+// while it holds the start for the squad
+const loading = { gen: 0, t0: 0, wait: null, sent: 0 };
+// holding: a mission has started but this map is not loaded here yet, or the room is waiting for someone else's
+const holding = () => !!S.mode && !S.watch && S.phase === 'active' && !M.training && (!!loading.wait || loading.gen !== mapGen);
+// the screen itself: a dark sphere round your head with a line of text, drawn over everything (VR and flat alike)
+const loadScr = (() => {
+  const g = new THREE.Group(), top = { transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false };
+  const sph = new THREE.Mesh(new THREE.SphereGeometry(1.6, 24, 16), new THREE.MeshBasicMaterial({ color: 0x06090e, side: THREE.BackSide, ...top })); sph.renderOrder = 1e6; g.add(sph);
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256; const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+  const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshBasicMaterial({ map: tx, ...top })); pl.position.z = -1.3; pl.renderOrder = 1e6 + 1; g.add(pl);
+  g.visible = false; camera.add(g); let last = '';
+  return { set(on, a = '', b = '') { g.visible = on; if (!on) return; const k = a + '|' + b; if (k === last) return; last = k; const c = cv.getContext('2d');
+    c.clearRect(0, 0, 1024, 256); c.textAlign = 'center'; c.fillStyle = '#e8eef5'; c.font = 'bold 72px sans-serif'; c.fillText(a, 512, 105); c.fillStyle = '#9fb3c8'; c.font = '44px sans-serif'; c.fillText(b, 512, 190); tx.needsUpdate = true; } };
+})();
+function loadScreen() {
+  const on = holding(); if (!on) return loadScr.set(false);
+  const w = loading.wait, mine = loading.gen === mapGen, dots = '.'.repeat(1 + Math.floor(performance.now() / 500) % 3);
+  loadScr.set(true, 'LOADING ' + (M.name || '').toUpperCase(), !mine ? 'Loading the map' + dots : w ? 'Waiting for the squad  ' + w[0] + ' / ' + w[1] + dots : 'Starting' + dots);
+}
 function loadMap(id, tod, force) {
   const T = MAPS[id] && MAPS[id].tods ? (MAPS[id].tods.includes(tod) ? tod : (world && world.level.id === id ? world.tod : MAPS[id].tods[0])) : 'dusk';
   if (!force && world && world.level.id === id && world.tod === T) return;
@@ -126,13 +146,26 @@ function loadMap(id, tod, force) {
   if (ready) { S.doorTrap = level.doors.map(() => 0); S.doorOpen = level.doors.map(() => false); S.doorLocked = level.doors.map(() => false); S.deskCam = null; S.deskPick = null; for (const h of hands) h.hold = null; placeMapProps(); applyLook(); }
   applyGfx(world, renderer); for (const t of [2000, 4000, 12000]) setTimeout(() => { if (gen === mapGen) applyGfx(world, renderer); }, t);   // glass that arrives with the map's models
   renderer.shadowMap.needsUpdate = true; prewarm(gen); setTimeout(() => prewarm(gen), 4000); setTimeout(() => prewarm(gen), 12000);   // again once the models have arrived
+  const jobs = [];
   if (!Q.get('lite')) {   // ?lite=1 skips the heavy models (used by the automated tests)
     const keep = m => { if (!m || gen !== mapGen) { if (m) scene.remove(m); return; } if (m.isMesh) m.castShadow = m.receiveShadow = true; extras.push(m); renderer.shadowMap.needsUpdate = true; };
-    if (M.veg) loadVegetation(scene, M).then(v => keep(v && v.mesh)).catch(e => console.warn('vegetation not loaded', e));
-    for (const c of M.cars || []) loadCar(scene, c.x, 0, c.z, Math.PI, c.length).then(keep).catch(e => console.warn('car not loaded', e));
-    if (M.parked) loadParkedCars(scene, M.parked).then(keep).catch(e => console.warn('parked cars not loaded', e));
-    if (world.gfx.load) world.gfx.load().then(m => { if (m && world.gfx.merge) try { const r = mergeStatic(m, 80, world.gfx.merge === 'byName'); console.info('[BL] merged map pieces', r.before, '->', r.after); } catch (e) { console.warn('merge failed', e); } if (gen === mapGen) scene.add(m); keep(m); }).catch(e => console.warn('map model not loaded', e));   // e.g. the airport's jet
+    if (M.veg) jobs.push(loadVegetation(scene, M).then(v => keep(v && v.mesh)).catch(e => console.warn('vegetation not loaded', e)));
+    for (const c of M.cars || []) jobs.push(loadCar(scene, c.x, 0, c.z, Math.PI, c.length).then(keep).catch(e => console.warn('car not loaded', e)));
+    if (M.parked) jobs.push(loadParkedCars(scene, M.parked).then(keep).catch(e => console.warn('parked cars not loaded', e)));
+    if (world.gfx.load) jobs.push(world.gfx.load().then(m => { if (m && world.gfx.merge) try { const r = mergeStatic(m, 80, world.gfx.merge === 'byName'); console.info('[BL] merged map pieces', r.before, '->', r.after); } catch (e) { console.warn('merge failed', e); } if (gen === mapGen) scene.add(m); keep(m); }).catch(e => console.warn('map model not loaded', e)));   // e.g. the airport's jet
   }
+  // the map counts as loaded once its models, the people's models, their glass and every shader and texture are on the GPU
+  loading.gen = 0; loading.t0 = performance.now();
+  Promise.allSettled(jobs).then(() => charsIdle()).then(() => { if (gen !== mapGen) return; applyGfx(world, renderer); renderer.shadowMap.needsUpdate = true; return warmAll(gen); })
+    .catch(e => console.warn('loading', e)).then(() => { if (gen !== mapGen) return; loading.gen = gen; console.info('[BL] map loaded in', ((performance.now() - loading.t0) / 1000).toFixed(1), 's'); });
+}
+// shaders compiled and textures uploaded now, under the loading screen, rather than as each first comes into view
+function warmAll(gen) {
+  prewarm(gen);
+  const p = renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera));
+  return Promise.resolve(p).catch(() => { }).then(() => { if (gen !== mapGen) return; const seen = new Set();
+    scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k in m) { const t = m[k]; if (t && t.isTexture && !seen.has(t)) { seen.add(t); try { renderer.initTexture(t); } catch (e) { } } } });
+    return new Promise(r => setTimeout(r, 250)); });
 }
 loadMap(MAP_IDS.includes(Q.get('map')) ? Q.get('map') : 'training');
 // ?draft=1: the level editor's TEST button. The draft from this device's editor plays solo, straight into the mission.
@@ -723,6 +756,8 @@ function onMsg2(m) {
   else if (m.t === 's') applySnap(m);
 }
 function applySnap(m) {
+  loading.wait = m.W || null;
+  if (loading.wait && loading.gen === mapGen && performance.now() - loading.sent > 1000) { loading.sent = performance.now(); net.send({ t: 'loaded' }); }
   const prev = S.phase; S.phase = m.ph; S.timer = m.tm; S.extract = m.X || 0; if (S.mode && performance.now() - (S.startAt || 0) > 2000 && level.objective(head.pos.x, head.pos.z)) S.everInside = true; if (m.ph !== 'active') S.everInside = false; let sec = 0;
   S.hvt = ''; for (const [id, x, y, z, yaw, st, armed] of m.N) { const a = S.actors.get(id); if (a) a.target(x, y, z, yaw, st, armed); if (id > 100 && st === 'u') sec++; if (S.hvtIds.length === 1 && id === S.hvtId) S.hvt = st === 'u' || st === 'j' ? 'ARRESTED' : st === 'd' ? 'DOWN' : 'AT LARGE'; }
   if (S.hvtIds.length > 1) { const done = m.N.filter(r => S.hvtIds.includes(r[0]) && (r[5] === 'u' || r[5] === 'j' || r[5] === 'd')).length; S.hvt = done + '/' + S.hvtIds.length; }
@@ -886,6 +921,7 @@ function readVR() {
 }
 let snapLatch = false;
 function moveVR(dt) {
+  if (holding()) return;
   const L = hands[0].in, R = hands[1].in;
   if (!S.me.down && !S.fly) {
     if (Math.abs(R.sx) > 0.6 && !snapLatch) { snapLatch = true; headWorld(); const bx = head.pos.x, bz = head.pos.z; rig.rotation.y -= Math.sign(R.sx) * Math.PI / 6; headWorld(); rig.position.x += bx - head.pos.x; rig.position.z += bz - head.pos.z; }
@@ -920,6 +956,7 @@ function watchHands() {
 }
 function moveDesktop(dt) {
   rig.rotation.y = S.yaw; camera.rotation.set(S.pitch, 0, 0); S.eye += ((S.crouch ? 1.0 : 1.66) - S.eye) * Math.min(1, dt * 10); camera.position.set(0, S.eye, 0);
+  if (holding()) return;
   if (S.me.down || S.rope || S.fly) { if (S.rope || S.fly) { const h = hands[1]; Object.assign(h.prev, h.in); h.active = true; h.in.trig = mouseL ? 1 : 0; } return; }   // on a rope: W / S climb and descend (rope.js)
   const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) - S.tmove.y, r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + S.tmove.x, len = Math.hypot(f, r);
   if (len > 0.08) { const sp = (keys.ShiftLeft || (S.touch && len > 0.92) ? 3.5 : 2.3) * legMul() * Math.min(1, len) * dt / len, s = Math.sin(S.yaw), c = Math.cos(S.yaw); rig.position.x += (-s * f + c * r) * sp; rig.position.z += (-c * f - s * r) * sp; }
@@ -1150,7 +1187,7 @@ function smokeDraw() {
 }
 // ---------- under-door camera: a second small view rendered to a hand-held screen ----------
 const dcam = { cam: new THREE.PerspectiveCamera(105, 4 / 3, 0.03, 40), rt: new THREE.WebGLRenderTarget(256, 192), door: -1, hand: null, n: 0 };
-dcam.cam.layers.enable(5);   // (layer 5: people hidden from the headset view; nobody is any more, see q155)
+dcam.cam.layers.enable(5);   // (layer 5: people hidden from the headset view; nobody is any more, see q156)
 dcam.screen = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.15), new THREE.MeshBasicMaterial({ map: dcam.rt.texture, fog: false, toneMapped: false, depthTest: false })); dcam.screen.renderOrder = 992; dcam.screen.visible = false; scene.add(dcam.screen);
 function doorCam(dt) {
   if (S.deskCam) { if ((S.deskCam.t -= dt) <= 0 || S.doorOpen[S.deskCam.id] || S.tool !== 'cam') S.deskCam = null; else { dcam.door = S.deskCam.id; dcam.hand = null; } }
@@ -1238,7 +1275,7 @@ function exitPrompt(dt) {
 let last = performance.now(), poseT = 0, lobbyT = 0;
 const arr7 = (p, q) => [+p.x.toFixed(3), +p.y.toFixed(3), +p.z.toFixed(3), +q.x.toFixed(4), +q.y.toFixed(4), +q.z.toFixed(4), +q.w.toFixed(4)];
 const code = h => h.item === 'rifle' ? 1 : h.item === 'pistol' ? 2 : h.item === 'mag' ? 3 : 0;
-// (Until q155 people behind walls stopped being drawn to save frame time: it made suspects and hostages pop in and out, so
+// (Until q156 people behind walls stopped being drawn to save frame time: it made suspects and hostages pop in and out, so
 // everyone is always drawn now.)
 function frame(t) {
   const c0 = performance.now();
@@ -1265,8 +1302,9 @@ function frame(t) {
   for (const h of hands) h.pose = handPose(h, hands[1 - h.i]);
   if (S.watch) { for (const g of Object.values(guns)) g.mesh.visible = false; }
   myBody.g.visible = S.mode === 'vr' && !S.watch; if (S.mode === 'vr' && !S.watch) myBody.update(head.pos, S.bodyYaw, [handOnGun(hands[0]), handOnGun(hands[1])], S.feetY, head.quat, { down: !!S.me.down, stride: 0.5, nvg: S.nvg });   // your own legs step, smaller
-  if (S.mode === 'vr' && S.watch) watchHands(); else if (S.mode === 'vr') { handVR(hands[0], hands[1], dt); handVR(hands[1], hands[0], dt); }
-  else if (S.mode === 'desktop' && !S.watch) { const h = hands[1], G = gunIn(h); if (G && !S.reloading) fire(h, G, hands[0]); mouseLPrev = mouseL; }
+  loadScreen();
+  if (S.mode === 'vr' && S.watch) watchHands(); else if (S.mode === 'vr' && !holding()) { handVR(hands[0], hands[1], dt); handVR(hands[1], hands[0], dt); }
+  else if (S.mode === 'desktop' && !S.watch && !holding()) { const h = hands[1], G = gunIn(h); if (G && !S.reloading) fire(h, G, hands[0]); mouseLPrev = mouseL; }
   if (S.deskPick) { const P = S.deskPick, d = level.doors[P.id]; if (S.doorOpen[P.id] && (P.lock || P.trap) || !(P.lock ? !S.doorLocked[P.id] : P.trap ? !S.doorTrap[P.id] : P.disarm ? S.doorTrap[P.id] : S.doorLocked[P.id]) || Math.hypot(d.cx - head.pos.x, d.cz - head.pos.z) > 2.2) S.deskPick = null; else if ((P.t += dt) >= 4) { net.send({ t: P.lock ? 'lockdoor' : P.trap ? 'trapdoor' : P.disarm ? 'disarm' : P.snip ? 'snip' : 'pick', d: P.id }); S.deskPick = null; } else if (Math.floor(P.t * 3) !== Math.floor((P.t - dt) * 3)) sfx.click(); }
   vestHints(); doorCam(dt); smokeDraw();
   if (smokeFog > 0.01 || smokeFogCur > 0.01) { if (!lookFog.on) { lookFog.on = true; lookFog.c.copy(scene.fog.color); lookFog.d = scene.fog.density; if (scene.background && scene.background.isColor) lookFog.bg.copy(scene.background); }
@@ -1385,7 +1423,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q155';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q156';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

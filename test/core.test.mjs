@@ -6,6 +6,7 @@ import * as W from '../public/js/core/weapon.js';
 let n = 0; const t = async (name, fn) => { await fn(); n++; console.log('ok', name); };
 const L = buildLevel();
 Sim.BOTS = false;   // the bot tests at the end switch them back on
+Sim.LOAD_WAIT = 0;   // missions start at once (the loading hold has its own test at the end)
 
 await t('level builds walls and 14 doors', () => { assert.ok(L.boxes.filter(b => b.kind === 'wall').length > 30); assert.equal(L.doors.length, 22); assert.ok(L.boxes.filter(b => b.kind === 'glass').length >= 8); });
 await t('every spot is walkable and reachable from spawn', () => {
@@ -785,5 +786,13 @@ await t('4 v 4: eight players, four a side, each on their own start spot; a nint
   h.sim.start(3, false, 'clear', 'mansion'); assert.ok(h.sim.pvp); assert.equal(h.sim.bots().length, 0, 'a full squad: no bots');
   const sp = [...h.sim.players.values()].map(p => p.spawn); assert.ok(sp.every(Boolean)); assert.equal(new Set(sp.map(s => s[0].toFixed(1) + ',' + s[2].toFixed(1))).size, 8, 'eight different spots');
   h.leave(5); assert.ok(!h.join(10, 'P10'), 'mid-mission: the open place is a terrorist one, and they start inside: no');
+});
+await t('a mission holds, frozen, until every player has loaded the map (or the wait runs out)', () => {
+  Sim.LOAD_WAIT = 45; const s = new Sim('mansion'); s.addPlayer(1, 'a'); s.addPlayer(2, 'b'); s.start(7);
+  const tm = s.timer; for (let i = 0; i < 30; i++) s.tick(0.1); assert.equal(s.timer, tm); assert.deepEqual(s.snapshot().W.slice(0, 2), [0, 2]);
+  s.loaded(1); s.tick(0.1); assert.equal(s.timer, tm); assert.deepEqual(s.snapshot().W.slice(0, 2), [1, 2]);
+  s.loaded(2); s.tick(0.1); s.tick(0.1); assert.ok(s.timer < tm); assert.equal(s.snapshot().W, undefined);
+  const r = new Sim('mansion'); r.addPlayer(1, 'a'); r.start(7); for (let i = 0; i < 460; i++) r.tick(0.1); assert.ok(r.timer < r.M.time);
+  Sim.LOAD_WAIT = 0;
 });
 console.log(n + ' tests passed');

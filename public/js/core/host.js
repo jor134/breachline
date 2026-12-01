@@ -1,6 +1,8 @@
 // Room host: wraps the simulation behind a message protocol. Runs in the Durable Object, or in the browser for solo practice.
 import { Sim, MAP_IDS } from './sim.js';
 export const TICK = 1 / 15;
+// what nobody can do while the squad waits for everyone to load the map
+const HOLD = new Set(['shot', 'shout', 'cuff', 'heal', 'throw', 'disarm', 'breaker', 'revive', 'door', 'pick', 'kick', 'cut', 'snip', 'hold', 'lockdoor', 'trapdoor', 'order']);
 export class RoomHost {
   constructor(send) { this.send = send; this.sim = new Sim('training'); }   // send(idOrNull, object)
   get count() { let n = 0; for (const p of this.sim.players.values()) if (!p.bot) n++; return n; }   // humans: bots give their place up
@@ -13,8 +15,10 @@ export class RoomHost {
   leave(id) { this.sim.removePlayer(id); if (!this.count) this.sim.reset(1); }
   message(id, m) {
     if (!m || typeof m !== 'object') return; const s = this.sim;
+    if (s.wait > 0 && HOLD.has(m.t)) return;
     switch (m.t) {
       case 'pose': s.pose(id, m); break;
+      case 'loaded': s.loaded(id); break;
       case 'shot': s.shot(id, m); break;
       case 'shout': s.shout(id); break;
       case 'cuff': s.cuff(id, m.n); break;

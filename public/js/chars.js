@@ -60,9 +60,13 @@ function lodGeos(geo) {
 }
 
 const cache = {}, ready = {};
+// every character model load, so the loading screen can wait for them (charsIdle: settles once all asked for so far have arrived)
+const LOADS = new Set();
+const track = p => { LOADS.add(p); return p; };
+export const charsIdle = () => Promise.allSettled([...LOADS]);
 export function loadChar(id) {
   const lp = lodFile('models/chars/' + CHARS[id].file);
-  return cache[id] || (cache[id] = new Promise((res, rej) => new GLTFLoader().load('models/chars/' + CHARS[id].file, async g => {
+  return cache[id] || (cache[id] = track(new Promise((res, rej) => new GLTFLoader().load('models/chars/' + CHARS[id].file, async g => {
     attachLods(g, await lp); const sc = g.scene; sc.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(sc), k = CHARS[id].h / (bb.max.y - bb.min.y);
     // Both sides of every face: the models have thin single-sided pieces (helmet straps, collar, pouch flaps, the inside of the gloves
     // and sleeves) and some faces wound the wrong way, which showed as see-through holes. Blended parts (eyes) become cut-outs so
@@ -70,7 +74,7 @@ export function loadChar(id) {
     sc.traverse(o => { if (o.isMesh) { const m = o.material; m.side = THREE.DoubleSide; if (m.transparent) { m.transparent = false; m.alphaTest = 0.5; m.depthWrite = true; } m.envMap = envMap; m.userData.env = m.envMapIntensity = 0.35; if (!pbrMats.includes(m)) pbrMats.push(m); o.castShadow = false; o.receiveShadow = true; } });
     packRig(sc);
     ready[id] = { id, scene: sc, k, y0: -bb.min.y * k }; res(ready[id]);
-  }, undefined, rej)));
+  }, undefined, rej))));
 }
 export const charReady = id => ready[id] || null;
 
@@ -82,10 +86,10 @@ const civP = {};
 export function loadCivilian(k) {
   const f = CIV_FILES[((k % CIV_FILES.length) + CIV_FILES.length) % CIV_FILES.length];
   const lp = civP[f] ? null : lodFile('models/civ/' + f + '.glb');
-  return civP[f] || (civP[f] = new Promise((res, rej) => new GLTFLoader().load('models/civ/' + f + '.glb', async g => {
+  return civP[f] || (civP[f] = track(new Promise((res, rej) => new GLTFLoader().load('models/civ/' + f + '.glb', async g => {
     attachLods(g, await lp); g.scene.updateMatrixWorld(true); const parts = []; g.scene.traverse(o => { if (o.isMesh) parts.push(o); });
     try { res(rigCivilian(parts, CIV_FILES.indexOf(f), f)); } catch (e) { console.warn('civilian rig failed', f, e); rej(e); }
-  }, undefined, rej)));
+  }, undefined, rej))));
 }
 export const loadCivilians = () => Promise.all(CIV_FILES.map((f, k) => loadCivilian(k).catch(() => null))).then(l => l.filter(Boolean));
 function rigCivilian(parts, i, name) {
