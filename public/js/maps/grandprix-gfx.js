@@ -62,7 +62,7 @@ export default {
     const trucks = Promise.all(TRUCKS.map(t => makeTruck(tspot(t), TEAMS[t.team])));
     const circuit = new Promise(res => new ObfLoader().load('models/grandprix/spa.glb', gl => {
       gl.scene.traverse(q => { if (!q.isMesh) return; q.castShadow = false; q.receiveShadow = true; q.matrixAutoUpdate = false; q.updateMatrix(); const m = q.material; if (m.map) m.map.anisotropy = 4; if (m.alphaTest) { m.transparent = false; dedupeTris(q.geometry, 0.08); }   /* the pines' cards came with back copies that z-fought */
-        m.roughness = 0.95; const r = layerRank(m.name || ''); if (r) { m.polygonOffset = true; m.polygonOffsetFactor = -r; m.polygonOffsetUnits = -2 * r; } });   /* (pushed back instead, the ground went past the far end of the depth range at shallow angles and showed the sky in stripes, worst in the foveated edges; the model sits lower instead, below) */
+        m.roughness = 0.95; const r = layerRank(m.name || ''); if (r) { m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -4 * r; } });   /* a fixed step per layer only: the slope term (factor) grows with distance along the flat track, and 100 m out it pulled the tarmac up over whole cars; pushed back instead, the ground ran past the far end of the depth range and showed the sky in stripes */
       gl.scene.add(pitFence(gl.scene));
       gl.scene.position.y = -0.1;   // the circuit 10 cm under the game's ground: its layers are drawn pulled toward the eye, and wheels and feet on it sank in
       res(gl.scene);
