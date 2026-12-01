@@ -69,7 +69,7 @@
     if (B.session || B.pending) return B.pending;
     return B.pending = navigator.xr.requestSession('immersive-vr', FEAT).then(function (s) {
       return onSession(s).then(function () {
-        layer = new XRWebGLLayer(s, gl); s.updateRenderState({ baseLayer: layer });
+        layer = new XRWebGLLayer(s, gl); try { if ('fixedFoveation' in layer) layer.fixedFoveation = 1; } catch (e) { } s.updateRenderState({ baseLayer: layer });   // foveation from the first frame: the installed app showed FOV 0 even after the game set it on its own layer
         return s.requestReferenceSpace('local-floor').catch(function () { return s.requestReferenceSpace('local'); });
       }).then(function (r) { ref = r; s.requestAnimationFrame(frame); B.pending = null; B.emit('session'); return s; });
     }).catch(function (e) { B.pending = null; B.failed = String(e && e.message || e); B.emit('refused'); throw e; });

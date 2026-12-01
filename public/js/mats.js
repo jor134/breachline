@@ -37,7 +37,7 @@ function skyLight(dir, size, rgb) {
 // The ceiling's pot lights, a 3 m grid over your head, worked out per pixel from the angle to each one (like the sun): every
 // light stays a round disc, foreshortened the further off it is, wherever it falls on the cube (drawn flat on the faces
 // they came out as blocky squares in the reflections).
-const POTS = []; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const x = i * 3 + 1.5, z = j * 3 + 1.5, h = 1.3, l = Math.hypot(x, h, z), r = 0.032 / l; POTS.push([x / l, h / l, z / l, r, Math.cos(r * 1.8)]); }
+const POTS = []; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const x = i * 3 + 1.5, z = j * 3 + 1.5, h = 1.3, l = Math.hypot(x, h, z), r = 0.016 / l; POTS.push([x / l, h / l, z / l, r, Math.cos(r * 1.8)]); }
 // worked out once (the slow part), then added onto the faces each time the indoor cube is redrawn
 let potLayer = null;
 function buildPots() {

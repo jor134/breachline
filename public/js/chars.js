@@ -165,6 +165,17 @@ function rigCivilian(parts, i, name) {
 const rigKey = sk => sk.bones.map(b => b.uuid).join();
 function packRig(sc) {
   sc.updateMatrixWorld(true);
+  // rigid pieces too (the thug's holstered pistol came as five: frame, slide, trigger, magazine, round): those sharing a parent
+  // and a material become one, each baked into its place under the parent
+  { const rg = new Map(); sc.traverse(o => { if (!o.isMesh || o.isSkinnedMesh || Array.isArray(o.material) || o.geometry.morphAttributes.position) return;
+      // (each piece may sit under a node of its own: climb past nodes that hold nothing else, to the parent they share)
+      let top = o, mat = new THREE.Matrix4().copy(o.matrix); while (top.parent && top.parent.children.length === 1 && !top.parent.isBone && top.parent.parent) { top = top.parent; mat.premultiply(top.matrix); }
+      o.userData.bake = mat; o.userData.home = top.parent;
+      const k = top.parent.uuid + '|' + o.material.uuid + '|' + !!o.geometry.index + '|' + Object.keys(o.geometry.attributes).sort().join(); (rg.get(k) || rg.set(k, []).get(k)).push(o); });
+    for (const list of rg.values()) { if (list.length < 2) continue;
+      const geo = mergeGeometries(list.map(o => o.geometry.clone().applyMatrix4(o.userData.bake))); if (!geo) continue;
+      const m = new THREE.Mesh(geo, list[0].material); m.name = list[0].name; m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow; list[0].userData.home.add(m);
+      for (const o of list) o.parent.remove(o); } }
   const groups = new Map(); sc.traverse(o => { if (!o.isSkinnedMesh || Array.isArray(o.material) || o.geometry.morphAttributes.position) return;
     const k = [o.parent.uuid, o.material.uuid, rigKey(o.skeleton), o.matrix.elements.map(v => v.toFixed(5)).join(), o.bindMatrix.elements.map(v => v.toFixed(5)).join(), !!o.geometry.index, Object.keys(o.geometry.attributes).sort().join()].join('|');
     (groups.get(k) || groups.set(k, []).get(k)).push(o); });
