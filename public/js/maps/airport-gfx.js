@@ -2,13 +2,13 @@
 // the floor band between them, the escalator bank with its glass balustrades, signs; around it the airport from the model
 // ("Airport_and Interior" by Pravin_9271, CC BY 4.0, laid out by tools/airport_kit.py: apron, airliners, jet bridges, the pier,
 // control and radar towers, runway) re-dressed in the game's materials; the apron behind with the glass-banded maintenance hangar,
-// the grounded regional jet (model, airstairs, cabin and hold interiors) and two light aircraft. Two looks: day and night.
+// the grounded regional jet (model, airstairs, cabin and hold interiors) and nothing else on the hangar floor. Two looks: day and night.
 import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid, vertexSheen } from '../mats.js';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { ObfLoader } from '../store/obf.js';   // quest-store: the jet ships obfuscated (Sketchfab Standard licence)
 import { envMap, pbrMats } from '../mats.js';
-import { H, FOOT, STAIR, HANGAR, JET, CAB, HOLD, AIRSTAIR, CANOPY, TREES, GAPLANES, JX, JZ } from '../core/maps/airport.js';
+import { H, FOOT, STAIR, HANGAR, JET, CAB, HOLD, AIRSTAIR, CANOPY, TREES, JX, JZ } from '../core/maps/airport.js';
 
 let tod = 'day', floodMat = null, signs = [];
 const LAMPS = [[13.5, 6.6, 36, 14, 24], [13.5, 6.4, 22, 9, 16], [13.5, 6.2, 7, 7, 12], [32, 13.5, -42, 18, 34], [32, CAB + 1.9, -40, 4, 9], [13.5, 2 * H - 1.5, 66, 10, 22], [13.5, H + 5.5, 30, 10, 20], [13.5, H + 5.5, 50, 9, 18], [4.5, H + 5, 5, 6, 10]];
@@ -145,23 +145,13 @@ export default {
     // ---- the jet (the model itself arrives later, see load()): the stair truck at the door and the inside of the open cargo bay ----
     const J = JET, A = AIRSTAIR, N = 10;
     for (let i = 0; i < N; i++) { const x1 = A.x1 - i * (A.x1 - A.x0) / N, x0 = x1 - (A.x1 - A.x0) / N, y = CAB * (i + 1) / N; b('steel').box(x0, x1, y - 0.06, y, A.z0 + 0.03, A.z1 - 0.03, 'xXYzZ', 1); }
-    for (const z of [A.z0 - 0.04, A.z1 + 0.04]) { b('gear').quad([A.x1, 0, z], [A.x0, CAB - 0.2, z], [A.x0, CAB, z], [A.x1, 0.2, z], [0, 0, z < A.z1 ? -1 : 1], 1); b('gear').box(A.x1 + 0.1, A.x1 + 0.2, 0, 1.0, z - 0.04, z + 0.04, 'xXzZ', 1);
-      b('steel').quad([A.x1 + 0.15, 1.0, z], [A.x0 + 0.2, CAB + 1.0, z], [A.x0 + 0.2, CAB + 1.05, z], [A.x1 + 0.15, 1.05, z], [0, 0, 1], 1); b('gear').box(A.x0 + 0.15, A.x0 + 0.25, CAB, CAB + 1.05, z - 0.04, z + 0.04, 'xXzZ', 1); }
-    b('apyellow').box(A.x0 + 0.6, A.x1 + 1.4, 0, 0.55, A.z0 - 0.5, A.z1 + 0.5, 'xXYzZ', 1);   // the stair truck's chassis
+    // its two side stringers and a rear leg (no handrails: at the door they stood in the opening as thin lines; no yellow chassis)
+    for (const z of [A.z0 - 0.04, A.z1 + 0.04]) { b('gear').quad([A.x1, 0, z], [A.x0, CAB - 0.2, z], [A.x0, CAB, z], [A.x1, 0.2, z], [0, 0, z < A.z1 ? -1 : 1], 1); b('gear').box(A.x1 + 0.1, A.x1 + 0.2, 0, 1.0, z - 0.04, z + 0.04, 'xXzZ', 1); }
     const [h0, h1] = J.hatch, bx0 = JX - J.skin + 0.05, bx1 = JX - 1.0, cy = CAB - 0.12;
     b('holdFloor').box(bx0, bx1, HOLD - 0.02, HOLD, h0, h1, 'Y', 0.5); b('cabinWall').box(bx0, bx1, cy, cy + 0.02, h0, h1, 'y', 0.5);
     b('holdFloor').box(bx1, bx1 + 0.02, HOLD, cy, h0, h1, 'x', 0.5); b('holdFloor').box(bx0, bx1, HOLD, cy, h0, h0 + 0.02, 'Z', 0.5); b('holdFloor').box(bx0, bx1, HOLD, cy, h1 - 0.02, h1, 'z', 0.5);
     b('glow').box(bx1 - 0.6, bx1 - 0.3, cy - 0.01, cy, (h0 + h1) / 2 - 0.15, (h0 + h1) / 2 + 0.15, 'y');
     b('cessna').box(JX - J.skin - 1.0, JX - J.skin - 0.05, 2.0, 2.06, h0, h1, 'xXyYzZ', 1);   // the hatch door, swung up and out
-    // ---- light aircraft in the hangar ----
-    for (const [x, z, yaw] of GAPLANES) {
-      const g = new THREE.Group(), ms = sheen({ color: 0xf1f1ee }, 'paint'), mr = sheen({ color: 0xb3392a }, 'paint'), md = new THREE.MeshLambertMaterial({ color: 0x1b2028 });
-      const bx = (w, h, d, px, py, pz, m) => { const m3 = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); m3.position.set(px, py, pz); m3.castShadow = true; g.add(m3); };
-      bx(1.1, 1.3, 5.2, 0, 1.15, 0.4, ms); bx(1.12, 0.12, 5.2, 0, 0.95, 0.4, mr); bx(0.6, 0.7, 2.8, 0, 1.05, -3.3, ms); bx(10.6, 0.12, 1.5, 0, 2.0, 0.6, ms); bx(3.4, 0.08, 0.9, 0, 1.2, -4.4, ms); bx(0.08, 1.3, 1.1, 0, 1.85, -4.4, mr);
-      bx(1.0, 0.5, 1.1, 0, 1.45, 1.4, md); bx(0.08, 1.4, 0.14, 0, 1.2, 3.05, md);
-      for (const [wx, wz] of [[-1.1, 0.2], [1.1, 0.2], [0, 2.4]]) bx(0.16, 0.5, 0.5, wx, 0.25, wz, md);
-      g.position.set(x, 0, z); g.rotation.y = yaw; root.add(g);
-    }
     // ---- apron floodlights (the control tower is the model's) ----
     for (const [x, z] of [[-10, -20], [74, -20], [-10, -60], [74, -60]]) { b('gear').box(x - 0.2, x + 0.2, 0, 18, z - 0.2, z + 0.2, 'xXzZ', 1); b('fascia').box(x - 1.5, x + 1.5, 18, 19, z - 0.4, z + 0.4, 'xXyYzZ', 1); b('flood').box(x - 1.4, x + 1.4, 17.98, 18, z - 0.35, z + 0.35, 'y', 1); }
     for (const [x, z, r, h] of [[-220, -320, 140, 30], [260, -300, 160, 36], [80, 320, 170, 32], [-260, 160, 130, 26]]) { const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7, 1), hillM); m.position.set(x, h / 2 - 3, z); hills.add(m); }

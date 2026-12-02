@@ -59,7 +59,9 @@ export const GLASS = [
 // [floor, x0, z0, x1, z1, height, kind, face]
 const F = [];
 // check-in hall: desks along the back, two islands, kiosks, seat rows, benches by the doors, four columns
-F.push([0, 1, 16.3, 8, 17.3, 1.05, 'counter', '+z'], [0, 19, 16.3, 26, 17.3, 1.05, 'counter', '+z']);
+// (the back desks stop short of the doors (x 4-5, 23-24) and of the escalator opening (x 9.5-17.5): slid off a door, they used to end
+// up across the foot of the escalators)
+F.push([0, 1, 16.3, 3.8, 17.3, 1.05, 'counter', '+z'], [0, 5.3, 16.3, 9.3, 17.3, 1.05, 'counter', '+z'], [0, 17.7, 16.3, 22.7, 17.3, 1.05, 'counter', '+z'], [0, 24.3, 16.3, 26, 17.3, 1.05, 'counter', '+z']);
 F.push([0, 4, 26, 11, 27.2, 1.05, 'counter', '+z'], [0, 16, 26, 23, 27.2, 1.05, 'counter', '+z']);
 for (const z of [29, 33, 44, 48]) F.push([0, 26.1, z, 26.8, z + 1, 1.6, 'console', '-x']);
 for (const [x0, x1] of [[3, 10], [17, 24]]) F.push([0, x0, 38, x1, 38.6, 0.85, 'seats', '-z'], [0, x0, 38.6, x1, 39.2, 0.85, 'seats', '+z']);
@@ -83,7 +85,8 @@ F.push([0, 6.4, -62, 7.4, -50, 0.95, 'counter', '+x'], [0, 56.6, -62, 57.6, -50,
   [0, 20, -64, 26, -62.6, 1.9, 'shelf', '+z'], [0, 38, -64, 44, -62.6, 1.9, 'shelf', '+z'], [0, 18, -36, 20.4, -34.6, 1.0, 'crate'], [0, 44, -30, 46.4, -28.6, 1.0, 'crate']);
 export const FURNITURE = F;
 
-export const GAPLANES = [[14, -50, 0.3], [50, -50, -0.3]];   // two light aircraft parked in the hangar: [x, z, yaw]; a box under each for collision
+// (the two boxy light aircraft that stood in the hangar are gone)
+export const GAPLANES = [];
 
 export const SUSPECT_SPOTS = [
   [0, 4, 20], [0, 22, 20], [0, 13.5, 22], [0, 2.5, 30], [0, 24.5, 30], [0, 13.5, 32], [0, 6, 42], [0, 21, 42], [0, 13.5, 50], [0, 3, 50], [0, 24, 50],
@@ -98,7 +101,9 @@ export const CIV_MUST = [[CF, JX - 0.25, -41]];         // a passenger kept in t
 export const SUS_MUST = [[CF, JX - 0.8, -31.3]];       // and a gunman at the cabin door
 export const BOMB_SPOTS = [[0, 4.5, 16.8, 1.05], [0, 22.5, 26.6, 1.05], [0, 22.5, 4.6, 0.76], [0, 6.2, 2.8, 0.9], [0, 21.5, 11.6, 0.76],
   [1, 13.5, 35.6, 1.05], [1, 7, 53.5, 1.1], [1, 2.4, 4.6, 0.45], [1, 24.5, 29.8, 1.05], [0, 6.9, -56, 0.95]];
-export const BOMB_MUST = [0, JX - 1.6, (JET.hatch[0] + JET.hatch[1]) / 2, HOLD];      // always one in the cargo hold, just inside the open hatch
+// always one in the cargo hold, just inside the open hatch: 0.35 m in from the skin, so a player on the ground (or a bot, who works
+// from within 1 m) reaches it
+export const BOMB_MUST = [0, JX - JET.skin + 0.35, (JET.hatch[0] + JET.hatch[1]) / 2, HOLD];
 export const HVT = { at: [1, 4, 6.5], guards: [[1, 7, 6], [1, 6, 13]], flee: [CF, JX - 0.25, JZ - 7.8] };
 
 // ---- shape helpers ----
@@ -138,7 +143,7 @@ function floorAt(x, z, y) {
   return 'concrete';
 }
 export const PARKED = park([[-26.5, 10, 0], [-26.5, 18, 0], [-26.5, 34, Math.PI], [-26.5, 42, 0], [-26.5, 50, Math.PI], [-26.5, 80, 0]], 4);
-// Solids that are not room walls: the hangar shell, the jet (fuselage, floor, wings), the light aircraft, the forecourt columns, the
+// Solids that are not room walls: the hangar shell, the jet (fuselage, floor, wings), the forecourt columns, the
 // railings round the escalator well, the scenery standing in the yard and the parked cars.
 function extra({ boxes }) {
   const box = (kind, x0, x1, y0, y1, z0, z1, o = {}) => boxes.push(Object.assign({ f: 0, kind, x0, x1, y0, y1, z0, z1 }, o));
@@ -161,7 +166,6 @@ function extra({ boxes }) {
   box('wing', JX - 0.35, JX + 0.35, 5.3, 10.75, mz(-12.8), mz(-8.6));   // fin
   // cabin seats: two blocks either side of the aisle
   box('jetseat', J.left[0], J.left[1], CAB, CAB + 1.12, J.seats[0], J.seats[1]); box('jetseat', J.right[0], J.right[1], CAB, CAB + 1.12, J.seats[0], J.seats[1]);
-  for (const [x, z, yaw] of GAPLANES) box('gaplane', x - 0.6, x + 0.6, 0.4, 1.9, z - 3.6, z + 3.6, { yaw });
   for (const [x, z] of TREES) box('trunk', x - 0.4, x + 0.4, 0, CANOPY.y, z - 0.4, z + 0.4);
   box('fence', STAIR.x0 - 0.08, STAIR.x0, H, H + 1.1, STAIR.z0 + 2.1, STAIR.z1, { f: 1 }); box('fence', STAIR.x1, STAIR.x1 + 0.08, H, H + 1.1, STAIR.z0 + 2.1, STAIR.z1, { f: 1 });   // glass balustrades round the escalator well
   for (const [x0, x1, y0, y1, z0, z1] of SCENE_BOXES) box('scene', x0, x1, y0, y1, z0, z1);
