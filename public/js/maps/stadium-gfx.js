@@ -8,7 +8,7 @@ import { skylineMat, tower } from './skyline.js';
 import { sheen, tex, grid, envMap, pbrMats } from '../mats.js';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { ObfLoader } from '../store/obf.js';
-import { setRotor } from '../audio.js';
+import { setRotor, setVenueMusic, setVenueMix } from '../audio.js';
 import { H, XC, ZC, PITCH, BLOCK, TERR, DECK, HELI, SHAFT, SUITES, WINX, ROPES, YC, YS, ROOF, FLY, inHeli } from '../core/maps/stadium.js';
 import { makeCrowd } from './stadium-crowd.js';
 
@@ -91,6 +91,7 @@ const furn = {
   },
   hvac({ P, len, dep, h }) { P('roofunit', 0, len, 0, dep, 0, h); P('grille', 0.1, len - 0.1, dep, dep + 0.02, 0.3, h - 0.2, 'Z'); },   // proud of the casing (flush, the two faces flickered)
 };
+const crowdMix = { g: -1, c: 0 };
 export default {
   get env() { return tod === 'dusk' ? DUSK : NIGHT; },
   envs: { night: NIGHT, dusk: DUSK },
@@ -176,6 +177,7 @@ export default {
     for (const m of glows) m.color.set(nvg ? (night ? 0x0c3a12 : 0x9cff9c) : night ? 0x0d0c0a : m.userData.c);
     if (screens) screens.m.color.set(nvg ? 0x8cff9c : 0xffffff);   // the stadium's screens and boards stay on (own supply)
   },
+  dispose() { setVenueMusic(null, false); crowdMix.g = -1; },
   scenery({ b, ao, root, hills, hillM, level, MATS }) {
     glows = []; seed = 7; inner = { root }; flood = [];
     const B = (m, x0, x1, y0, y1, z0, z1, f = 'xXyYzZ', s = 0.5) => b(m).box(x0, x1, y0, y1, z0, z1, f, s);
@@ -195,7 +197,10 @@ export default {
       const gw = 3.66, gh = 2.44, d = 1.8; for (const z of [ZC - gw, ZC + gw]) B('goalW', gx - 0.06, gx + 0.06, 0, gh, z - 0.06, z + 0.06); B('goalW', gx - 0.06, gx + 0.06, gh - 0.12, gh, ZC - gw, ZC + gw);
       const back = gx + s * d; b('net').quad([back, 0, ZC - gw], [back, 0, ZC + gw], [back, gh * 0.8, ZC + gw], [back, gh * 0.8, ZC - gw], [s, 0, 0]); b('net').quad([gx, gh, ZC - gw], [gx, gh, ZC + gw], [back, gh * 0.8, ZC + gw], [back, gh * 0.8, ZC - gw], [0, 1, 0]);
       for (const z of [ZC - gw, ZC + gw]) b('net').quad([gx, 0, z], [back, 0, z], [back, gh * 0.8, z], [gx, gh, z], [0, 0, 1]); }
-    // (the advertising boards round the pitch are the stadium model's own)
+    // LED advertising boards round the pitch (invented names only). (Dropped once for the model's own, which the cut-down model draws
+    // as plain flat-coloured boxes: back, 10 cm on the pitch side of them.)
+    const ledRun = (x0, z0, x1, z1, n) => { const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz), nx = dz / l * n, nz = -dx / l * n; b('led').quad([x0, 0, z0], [x1, 0, z1], [x1, 0.95, z1], [x0, 0.95, z0], [nx, 0, nz], 1, [[0, 0], [l / 30, 0], [l / 30, 1], [0, 1]]); };
+    ledRun(P.x0 - 2, P.z0 - 4.9, P.x1 + 2, P.z0 - 4.9, 1); ledRun(P.x1 + 2, P.z1 + 4.9, P.x0 - 2, P.z1 + 4.9, 1); ledRun(P.x0 - 4.9, P.z1 - 2, P.x0 - 4.9, P.z0 + 2, 1); ledRun(P.x1 + 4.9, P.z0 + 2, P.x1 + 4.9, P.z1 - 2, 1);
     // ---- the VIP block from outside: the stand's concrete either side and behind, the club terrace, the suites' canopy, the catwalk ----
     for (const w of level.boxes) {
       // the stand either side of and behind the block is the stadium model's own (these boxes only stop you walking out: drawn, their
@@ -210,12 +215,12 @@ export default {
     for (const [x0, x1] of [[TERR.x0 - 0.3, TERR.x0], [TERR.x1, TERR.x1 + 0.3]]) B('standC', x0, x1, 4, YS + H, TERR.z0 - 0.2, TERR.z1, 'xXYZ', 0.5);   // the terrace's end walls (screen off the cut stand beside it)
     B('standC', TERR.x0, TERR.x1, YC - 0.4, YC, TERR.z0, TERR.z1, 'yZ', 0.5);
     B('suiteW', BLOCK.x0, BLOCK.x1, YS - 0.05, YS + 0.02, BLOCK.z1 - 0.02, BLOCK.z1 + 0.25, 'yYZ', 0.5);   // the slab edge between the floors
-    // the catwalk on the roof: a grating deck on trusses, davits over its front, a rope from each down through the roof's slot
+    // the catwalk on the roof: a grating deck on trusses, davits over its front (post and arm the same 12 cm section), a rope from each down through the roof's slot
     flat('deck', DECK.x0, DECK.x1, DECK.z0, DECK.z1, ROOF + 0.004, 0.3); B('deck', DECK.x0, DECK.x1, ROOF - 0.35, ROOF, DECK.z0, DECK.z1, 'yxXzZ', 0.3);
     for (let x = DECK.x0 + 2; x < DECK.x1; x += 6) for (const z of [DECK.z0 + 0.5, DECK.z1 - 0.5]) B('standC', x - 0.15, x + 0.15, ROOF - 3.5, ROOF - 0.35, z - 0.15, z + 0.15, 'xXzZ', 0.5);
     { const cx = (HELI.x0 + HELI.x1) / 2, cz = 22; for (let i = 0; i < 40; i++) { const a0 = i * 6.283 / 40, a1 = (i + 1) * 6.283 / 40; b('pitchLine').quad([cx + 3.4 * Math.cos(a0), ROOF + 0.012, cz + 3.4 * Math.sin(a0)], [cx + 3.4 * Math.cos(a1), ROOF + 0.012, cz + 3.4 * Math.sin(a1)], [cx + 3.7 * Math.cos(a1), ROOF + 0.012, cz + 3.7 * Math.sin(a1)], [cx + 3.7 * Math.cos(a0), ROOF + 0.012, cz + 3.7 * Math.sin(a0)], [0, 1, 0]); } }
     for (const r of ROPES) { if (r.heli) continue; const pz = DECK.z1;
-      B('chrome', r.x - 0.1, r.x + 0.1, ROOF, ROOF + 1.7, pz - 0.6, pz - 0.4, 'xXzZ', 1); B('chrome', r.x - 0.06, r.x + 0.06, ROOF + 1.6, ROOF + 1.72, pz - 0.6, r.z + 0.05, 'xXyYzZ', 1);
+      B('chrome', r.x - 0.06, r.x + 0.06, ROOF, ROOF + 1.72, pz - 0.6, pz - 0.48, 'xXzZ', 1); B('chrome', r.x - 0.06, r.x + 0.06, ROOF + 1.6, ROOF + 1.72, pz - 0.6, r.z + 0.05, 'xXyYzZ', 1);
       B('ropeM', r.x - 0.025, r.x + 0.025, r.bot + 0.05, ROOF + 1.6, r.z - 0.025, r.z + 0.025, 'xXzZ', 1); }
     // floodlight banks along the roof's front edges (the model's roof ring), all four sides; they light the pitch (the 'sun')
     { const yL = 24.6, rect = [P.x0 - 12, P.z0 - 33.5, P.x1 + 12, P.z1 + 30];   // (the lamp faces 8 cm proud of the housing: 1 cm z-fought at 150 m)
@@ -245,6 +250,13 @@ export default {
     crowd = makeCrowd(root);
   },
   tick(dt, { S, head, officers }) {
+    // the crowd's roar (sfx/stadium_crowd.blx, one looping recording): full out on the terrace, the catwalk and in the stands, a
+    // muffled rumble inside the VIP block, fading with distance on the fly-in over the city. (Asked for every frame: it starts as
+    // soon as the sound system is up and does nothing once playing.)
+    { setVenueMusic('sfx/stadium_crowd.blx', true); const p = head.pos, inB = p.x > BLOCK.x0 && p.x < BLOCK.x1 && p.z > BLOCK.z0 && p.z < BLOCK.z1 && p.y < ROOF - 1;
+      const d = Math.hypot(p.x - XC, p.z - ZC), far = Math.max(0.08, Math.min(1, 1 - (d - 120) / 260));
+      const g = (inB ? 0.22 : 0.7) * far, c = inB ? 650 : 16000;
+      if (Math.abs(g - crowdMix.g) > 0.01 || Math.abs(c - crowdMix.c) > 5) { crowdMix.g = g; crowdMix.c = c; setVenueMix(g, c); } }
     if (inner && inner.root.userData.zones) {   // the club and the suites only from where they can be seen
       const Z = inner.root.userData.zones, p = head.pos, live = !!S.mode, inB = p.x > BLOCK.x0 && p.x < BLOCK.x1 && p.z > BLOCK.z0 && p.z < BLOCK.z1;
       const showC = !live || p.y < YS + 2.6 || !inB && p.y < ROOF - 2, showS = !live || !(inB && p.y < YS - 0.3);

@@ -30,3 +30,8 @@ a man's "help") is the same take pitch-shifted with its formants.
 ## Club music (`club_music.blx`)
 
 **dance** by atlasaudio, from Pixabay (dance-518070), Pixabay Content License. Shipped as .blx (tools/obf_audio.py).
+
+## Stadium crowd (`stadium_crowd.blx`)
+
+**stadium roar** by mrmark81, from Pixabay (stadium-roar-concert-for-hire-message-me-471943), Pixabay Content License. Made into a
+seamless 24 s mono loop (its last 2 s cross-faded into its start). Shipped as .blx (tools/obf_audio.py).

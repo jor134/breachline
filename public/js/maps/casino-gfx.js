@@ -363,7 +363,7 @@ export default {
     B('podclad', WING.x0 - 0.3, WING.x1 + 0.3, ROOF + 1.1, ROOF + 1.25, WING.z0 - 0.3, WING.z0 + 0.3, ALLF, 0.5);   // crown band
     // rope anchors: a davit on the south parapet for each breach window, its rope down the glass
     for (const r of ROPES) { if (r.heli) continue; const pz = WING.z1;
-      B('steel', r.x - 0.1, r.x + 0.1, ROOF, ROOF + 1.7, pz - 0.6, pz - 0.4, ALLF, 1); B('steel', r.x - 0.06, r.x + 0.06, ROOF + 1.6, ROOF + 1.72, pz - 0.6, r.z + 0.05, ALLF, 1); B('steel', r.x - 0.25, r.x + 0.25, ROOF, ROOF + 0.06, pz - 0.85, pz - 0.15, ALLF, 1);
+      B('steel', r.x - 0.06, r.x + 0.06, ROOF, ROOF + 1.72, pz - 0.6, pz - 0.48, ALLF, 1); B('steel', r.x - 0.06, r.x + 0.06, ROOF + 1.6, ROOF + 1.72, pz - 0.6, r.z + 0.05, ALLF, 1); B('steel', r.x - 0.25, r.x + 0.25, ROOF, ROOF + 0.06, pz - 0.85, pz - 0.15, ALLF, 1);
       B('ropeM', r.x - 0.025, r.x + 0.025, r.bot + 0.05, ROOF + 1.6, r.z - 0.025, r.z + 0.025, 'xXzZ', 1); }
     // ---- the fire stairs: three flights of a scissor stair and the landings between them ----
     { const N = 16, RUN = SHAFT.s - SHAFT.n;

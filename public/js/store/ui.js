@@ -25,7 +25,8 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
   saveCall();
   const humans = () => [...S.officers.entries()].filter(([id, o]) => !o.bot && id !== S.me.id);
 
-  U.menuButtons = () => [...(S.net === 'online' ? [['PLAYERS', 'st:players']] : [])];   // credits live on the main menu
+  // (FRIENDS here too: join a friend's room straight from a mission, without going back to the start menu)
+  U.menuButtons = () => [...(S.net === 'online' ? [['PLAYERS', 'st:players']] : []), ...(store ? [['FRIENDS' + (social.requests.length ? '  (' + social.requests.length + ' NEW)' : ''), 'st:mfl']] : [])];   // credits live on the main menu
 
   const nameOf = id => (S.officers.get(id) || {}).name || 'PLAYER';
   const isStranger = id => (U.mmIds.includes(id) || U.mmIds.includes(S.me.id)) && U.rel[id] !== 'friend';
@@ -63,7 +64,9 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     btns.push(['BACK', 'st:players']);
     panel.draw('PLAYER', 'Room ' + S.room, lines, btns);
   }
-  const redrawPlayers = () => { if (!S.menu || !U.pview) return; if (U.pview === 'players') showPlayers(); else showPlayer(+U.pview.slice(3)); };
+  // the MENU itself is showing again: no sub-page (PLAYERS, FRIENDS) to redraw over it when the room's news comes in
+  U.menuOpened = () => { U.pview = ''; U.inMenu = false; };
+  const redrawPlayers = () => { if (!S.menu || !U.pview) return; if (U.pview === 'friends') showFriends(); else if (U.pview === 'friend1') showFriend1(); else if (U.pview === 'players') showPlayers(); else showPlayer(+U.pview.slice(3)); };
 
   function showCredits(p) {
     const pages = Math.ceil(CREDITS.length / PER_PAGE); U.page = (p + pages) % pages;
@@ -164,7 +167,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
   const PERF = 4;   // friends per page
   const entries = () => [...social.requests.map(r => ({ ...r, kind: 'req' })), ...social.friends.map(f => ({ ...f, kind: 'friend' }))];
   function showFriends(p) {
-    if (p !== undefined) U.fpage = p; S.panel = 'friends'; placeBoard(); panel.mesh.visible = true;
+    if (p !== undefined) U.fpage = p; if (U.inMenu) U.pview = 'friends'; else { S.panel = 'friends'; placeBoard(); } panel.mesh.visible = true;
     const all = entries(), pages = Math.max(1, Math.ceil(all.length / PERF)); U.fpage = ((U.fpage % pages) + pages) % pages;
     const page = all.slice(U.fpage * PERF, U.fpage * PERF + PERF), lines = [], btns = [];
     if (!social.ticket) lines.push('Friends are not available: ' + (social.err || 'signing in...'));
@@ -176,11 +179,11 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     if (U.fmsg) lines.push('', U.fmsg);
     if (pages > 1) btns.push(['NEXT PAGE', 'st:fl:' + (U.fpage + 1)]);
     if (social.ticket) btns.push([U.forget ? 'YES, DELETE IT ALL' : 'DELETE MY FRIENDS DATA', 'st:forget']);
-    btns.push(['BACK', 'st:ohome']);
+    btns.push(U.inMenu ? ['CLOSE', 'close'] : ['BACK', 'st:ohome']);
     panel.draw('FRIENDS', social.ticket ? social.friends.length + ' friend' + (social.friends.length === 1 ? '' : 's') + ', ' + social.online() + ' online' + (pages > 1 ? '   ·   page ' + (U.fpage + 1) + ' of ' + pages : '') : 'Not signed in', lines, btns);
   }
   function showFriend1() {
-    const e = U.fsel; if (!e) return showFriends(); S.panel = 'friend1'; placeBoard(); panel.mesh.visible = true;
+    const e = U.fsel; if (!e) return showFriends(); if (U.inMenu) U.pview = 'friend1'; else { S.panel = 'friend1'; placeBoard(); } panel.mesh.visible = true;
     const fresh = entries().find(x => x.id === e.id && x.kind === e.kind) || e; U.fsel = fresh;
     if (fresh.kind === 'req') return panel.draw('FRIEND REQUEST', fresh.call, [fresh.call + ' wants to be friends.', 'Friends see when each other are online', 'and can join each other\'s rooms without a code.', ...(U.fmsg ? ['', U.fmsg] : [])], [['ACCEPT', 'st:facc'], ['DECLINE', 'st:fdec'], ['BLOCK', 'st:fblk'], ['BACK', 'st:fl']]);
     const state = fresh.canJoin ? 'In a room with a free place.' : fresh.inRoom ? 'In a room, but it is full.' : fresh.online ? 'Online, not in a room.' : 'Offline.';
@@ -205,7 +208,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
   }
   // presence: every 20 s, and when a menu that shows friends opens
   const hello = () => social.hello(call, U.room()).catch(() => { });
-  social.onChange = more => { if (more) notify('FRIEND REQUEST: PLAY ONLINE > FRIENDS'); if (['online', 'friends', 'friend1', 'start'].includes(S.panel)) U.redraw(); };
+  social.onChange = more => { if (more) notify('FRIEND REQUEST: PLAY ONLINE > FRIENDS'); if (['online', 'friends', 'friend1', 'start'].includes(S.panel)) U.redraw(); else if (U.inMenu && S.menu) redrawPlayers(); };
   social.ready.then(hello); setInterval(hello, 20000);
 
   // quest-store: a friend's shared map, by its 8-digit code (mission board > FRIEND'S MAP). U.friendMap(code) is set by game.js:
@@ -270,7 +273,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     else if (what === 'tut') go(true, true);
     else if (what === 'mode') showMode();
     else if (what === 'fmain') { if (!unlock.full()) return showBuy('editor', 'start'), true; U.fromMain = true; U.fcode = ''; showFriendPad(''); }
-    else if (what === 'online') { U.omsg = ''; showOnline(); hello(); }
+    else if (what === 'online') { U.inMenu = false; U.omsg = ''; showOnline(); hello(); }
     else if (what === 'ohome') { clearTimeout(U.mmTimer); U.fmsg = ''; showOnline(''); }
     else if (what === 'code') { U.msg = ''; try { const c = localStorage.getItem('bl_room') || ''; U.code = isRoomCode(c) ? c : ''; } catch (e) { U.code = ''; } showKeypad(); }
     else if (what === 'oback') showOnline('');
@@ -289,6 +292,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     else if (what === 'join') { if (isRoomCode(U.code)) go(false, false); else showKeypad('The room code has six characters.'); }
     else if (what === 'qm') { clearTimeout(U.mmTimer); U.mmMsg = ''; U.mmStart = Date.now(); showMatch(); matchStep(); }
     else if (what === 'mmstop') { clearTimeout(U.mmTimer); showMode(); }
+    else if (what === 'mfl') { U.inMenu = true; U.fmsg = ''; U.forget = false; showFriends(0); hello(); }
     else if (what === 'fl') { U.fmsg = ''; U.forget = false; showFriends(arg === undefined ? U.fpage : +arg); hello(); }
     else if (what === 'forget') { if (!U.forget) { U.forget = true; U.fmsg = 'Deletes your friends, requests and blocks on our server. Press again.'; return showFriends(), true; }
       U.forget = false; social.api('forget').then(j => { social.friends = []; social.requests = []; U.fmsg = j.error || 'Deleted. Your friends list is empty now.'; showFriends(0); }); }
@@ -309,7 +313,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
         if (U.fromMain) { U.fromMain = false; playMine(); let n = 0; const t = setInterval(() => { if (U.started() || ++n > 40) { clearInterval(t); if (U.started()) U.friendMap(c); } }, 300); return; }   // from START MISSION: your own room, with that map picked
         S.panel = null; back2(); }); }
     else if (what === 'freport') { U.reportMap && U.reportMap(); }
-    else if (what === 'players') showPlayers();
+    else if (what === 'players') { U.inMenu = false; showPlayers(); }
     else if (what === 'pl') showPlayer(+arg);
     else if (what === 'open') { if (U.owner === S.me.id) { U.open = !U.open; net.send({ t: 'open', v: U.open }); } showPlayers(); }
     else if (what === 'addf') { net.send({ t: 'friend', p: +arg }); status('Asking ' + nameOf(+arg) + '...'); }

@@ -97,7 +97,8 @@ export const SUSPECT_SPOTS = [
 export const CIV_SPOTS = [[FS, 11, 22], [FS, 21, 15], [FS, 31, 17], [FS, 41, 22], [FS, 51, 15], [FS, 2.5, 24],
   [FC, 12, 19], [FC, 26, 24.5], [FC, 34, 13], [FC, 9, 13], [FC, 48, 12.5], [FC, 2.5, 19], [FC, 46, 25]];
 export const CIV_MUST = [[FS, 31, 25.5]];                       // a guest kept at the owners' suite's glass, in view of the pitch
-export const BOMB_SPOTS = [[FS, 3.5, 11.05, 1.05], [FS, 13.5, 11.05, 1.05], [FS, 43.5, 11.05, 1.05], [FS, 2, 22, 0.95], [FC, 24, 16.5, 1.1], [FC, 49, 14.8, 0.95], [FC, 38, 6.6, 1.05], [FC, 52, 25.6, 0.9]];
+// (the suites' corridor spots sit on its counters: one used to hang over the stair's flight, two inside tall cabinets)
+export const BOMB_SPOTS = [[FS, 9.5, 10.7, 1.05], [FS, 19.5, 10.7, 1.05], [FS, 39.5, 10.7, 1.05], [FS, 2, 22, 0.95], [FC, 24, 16.5, 1.1], [FC, 49, 14.8, 0.95], [FC, 38, 6.6, 1.05], [FC, 52, 25.6, 0.9]];
 export const BOMB_MUST = [FS, 31.5, 16, 0.76];                  // one always on the owners' suite's dining table
 export const HVTS = [{ at: [FS, 30, 14], guards: [[FS, 27.5, 22], [FS, 34.5, 22]], flee: null, name: 'LEADER' }];
 // ropes: the fast rope from the helicopter's door to the catwalk, and one from a davit at the catwalk's front for each suite window:
