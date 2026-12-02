@@ -137,14 +137,14 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     if (msg !== undefined) U.msg = msg; msg = U.msg;
     S.panel = 'keypad'; placeBoard(); panel.mesh.visible = true;
     if (panel.key === 'keypad' + U.code + (msg || '')) return;
-    const g = panel.c.getContext('2d'); g.fillStyle = '#0c1118'; g.fillRect(0, 0, 1024, 768); g.strokeStyle = '#3a6ea5'; g.lineWidth = 6; g.strokeRect(6, 6, 1012, 756);
-    g.textAlign = 'center'; g.fillStyle = '#e8eef5'; g.font = 'bold 56px sans-serif'; g.fillText('ROOM CODE', 512, 80);
-    g.fillStyle = '#8fb4dc'; g.font = '28px sans-serif'; g.fillText(msg || 'Type a 6-character code: JOIN to play, WATCH to spectate, NEW to share.', 512, 126);
+    const g = panel.c.getContext('2d'); g.fillStyle = '#030c06'; g.fillRect(0, 0, 1024, 768); g.strokeStyle = '#59ff8f'; g.lineWidth = 6; g.strokeRect(6, 6, 1012, 756);
+    g.textAlign = 'center'; g.fillStyle = '#59ff8f'; g.font = 'bold 56px sans-serif'; g.fillText('ROOM CODE', 512, 80);
+    g.fillStyle = '#5fd88a'; g.font = '28px sans-serif'; g.fillText(msg || 'Type a 6-character code: JOIN to play, WATCH to spectate, NEW to share.', 512, 126);
     g.fillStyle = '#7dffa0'; g.font = 'bold 72px monospace'; g.fillText((U.code + '______').slice(0, 6).split('').join(' '), 512, 222);
     const B = [], key = (text, act, x, y, w, col) => B.push({ x, y, w, h: 74, text, act, col });
-    [...CODE_CHARS].forEach((k, i) => key(k, 'st:key:' + k, 59 + (i % 8) * 114, 262 + Math.floor(i / 8) * 84, 108, '#1f4a8a'));
+    [...CODE_CHARS].forEach((k, i) => key(k, 'st:key:' + k, 59 + (i % 8) * 114, 262 + Math.floor(i / 8) * 84, 108, '#0b2a15'));
     const ok = isRoomCode(U.code);
-    key('BACK', 'st:oback', 60, 676, 160, '#39424e'); key('DEL', 'st:del', 230, 676, 150, '#39424e'); key('NEW', 'st:new', 390, 676, 150, '#39424e'); key('WATCH', 'st:watch', 550, 676, 170, ok ? '#1f4a8a' : '#2a3038'); key(ok ? 'JOIN ' + U.code : 'JOIN', 'st:join', 730, 676, 234, ok ? '#1f7a3d' : '#2a3038');
+    key('BACK', 'st:oback', 60, 676, 160, '#08160d'); key('DEL', 'st:del', 230, 676, 150, '#08160d'); key('NEW', 'st:new', 390, 676, 150, '#08160d'); key('WATCH', 'st:watch', 550, 676, 170, ok ? '#0b2a15' : '#06100a'); key(ok ? 'JOIN ' + U.code : 'JOIN', 'st:join', 730, 676, 234, ok ? '#145a2a' : '#06100a');
     for (const b of B) { g.fillStyle = b.col; g.fillRect(b.x, b.y, b.w, b.h); g.fillStyle = '#fff'; g.font = 'bold ' + (b.text.length > 8 ? 30 : 38) + 'px sans-serif'; g.fillText(b.text, b.x + b.w / 2, b.y + 51); }
     panel.btns = B; panel.key = 'keypad' + U.code + (msg || ''); panel.tex.needsUpdate = true;
   }
@@ -243,13 +243,13 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     if (msg !== undefined) U.fmsg = msg; msg = U.fmsg;
     S.panel = 'friend'; placeBoard(); panel.mesh.visible = true;
     if (panel.key === 'friend' + U.fcode + msg) return;
-    const g = panel.c.getContext('2d'); g.fillStyle = '#0c1118'; g.fillRect(0, 0, 1024, 768); g.strokeStyle = '#3a6ea5'; g.lineWidth = 6; g.strokeRect(6, 6, 1012, 756);
-    g.textAlign = 'center'; g.fillStyle = '#e8eef5'; g.font = 'bold 56px sans-serif'; g.fillText("FRIEND'S MAP", 512, 80);
-    g.fillStyle = '#8fb4dc'; g.font = '28px sans-serif'; g.fillText(msg || 'Type the 8-digit code your friend got with SHARE in the map editor.', 512, 126);
+    const g = panel.c.getContext('2d'); g.fillStyle = '#030c06'; g.fillRect(0, 0, 1024, 768); g.strokeStyle = '#59ff8f'; g.lineWidth = 6; g.strokeRect(6, 6, 1012, 756);
+    g.textAlign = 'center'; g.fillStyle = '#59ff8f'; g.font = 'bold 56px sans-serif'; g.fillText("FRIEND'S MAP", 512, 80);
+    g.fillStyle = '#5fd88a'; g.font = '28px sans-serif'; g.fillText(msg || 'Type the 8-digit code your friend got with SHARE in the map editor.', 512, 126);
     const d = (U.fcode + '________').slice(0, 8); g.fillStyle = '#7dffa0'; g.font = 'bold 72px monospace'; g.fillText(d.slice(0, 4).split('').join(' ') + '   ' + d.slice(4).split('').join(' '), 512, 222);
     const B = [], key = (text, act, x, y, w, col) => B.push({ x, y, w, h: 74, text, act, col });
-    ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'DEL', '0', 'CLEAR'].forEach((k, i) => key(k, k === 'DEL' ? 'st:fdel' : k === 'CLEAR' ? 'st:fclr' : 'st:fkey:' + k, 222 + (i % 3) * 200, 262 + Math.floor(i / 3) * 86, 180, k.length > 1 ? '#39424e' : '#1f4a8a'));
-    const ok = U.fcode.length === 8; key('BACK', 'st:fback', 60, 676, 300, '#39424e'); key(ok ? 'LOAD THIS MAP' : 'LOAD', 'st:fgo', 380, 676, 584, ok ? '#1f7a3d' : '#2a3038');
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'DEL', '0', 'CLEAR'].forEach((k, i) => key(k, k === 'DEL' ? 'st:fdel' : k === 'CLEAR' ? 'st:fclr' : 'st:fkey:' + k, 222 + (i % 3) * 200, 262 + Math.floor(i / 3) * 86, 180, k.length > 1 ? '#08160d' : '#0b2a15'));
+    const ok = U.fcode.length === 8; key('BACK', 'st:fback', 60, 676, 300, '#08160d'); key(ok ? 'LOAD THIS MAP' : 'LOAD', 'st:fgo', 380, 676, 584, ok ? '#145a2a' : '#06100a');
     for (const b of B) { g.fillStyle = b.col; g.fillRect(b.x, b.y, b.w, b.h); g.fillStyle = '#fff'; g.font = 'bold 38px sans-serif'; g.fillText(b.text, b.x + b.w / 2, b.y + 51); }
     panel.btns = B; panel.key = 'friend' + U.fcode + msg; panel.tex.needsUpdate = true;
   }
@@ -257,13 +257,13 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
   function showTestPad(msg) {
     if (msg !== undefined) U.tmsg = msg; msg = U.tmsg || '';
     S.panel = 'tpad'; placeBoard(); panel.mesh.visible = true; if (panel.key === 'tpad' + U.tcode + msg) return;
-    const g = panel.c.getContext('2d'); g.fillStyle = '#0c1118'; g.fillRect(0, 0, 1024, 768); g.strokeStyle = '#a5823a'; g.lineWidth = 6; g.strokeRect(6, 6, 1012, 756);
-    g.textAlign = 'center'; g.fillStyle = '#e8eef5'; g.font = 'bold 56px sans-serif'; g.fillText('TEST MODE', 512, 80);
+    const g = panel.c.getContext('2d'); g.fillStyle = '#030c06'; g.fillRect(0, 0, 1024, 768); g.strokeStyle = '#a5823a'; g.lineWidth = 6; g.strokeRect(6, 6, 1012, 756);
+    g.textAlign = 'center'; g.fillStyle = '#59ff8f'; g.font = 'bold 56px sans-serif'; g.fillText('TEST MODE', 512, 80);
     g.fillStyle = '#dcc48f'; g.font = '28px sans-serif'; g.fillText(msg || 'Type the test code to see maps that are not released yet.', 512, 126);
     g.fillStyle = '#ffd27d'; g.font = 'bold 64px monospace'; g.fillText(U.tcode.replace(/./g, '•') || '_', 512, 222);
     const B = [], key = (text, act, x, y, w, col) => B.push({ x, y, w, h: 74, text, act, col });
-    ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'DEL', '0', 'CLEAR'].forEach((k, i) => key(k, k === 'DEL' ? 'st:tdel' : k === 'CLEAR' ? 'st:tclr' : 'st:tkey:' + k, 222 + (i % 3) * 200, 262 + Math.floor(i / 3) * 86, 180, k.length > 1 ? '#39424e' : '#5a4a1f'));
-    key('BACK', 'st:tback', 60, 676, 300, '#39424e'); key('ENTER', 'st:tgo', 380, 676, 584, U.tcode.length >= 6 ? '#1f7a3d' : '#2a3038');
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'DEL', '0', 'CLEAR'].forEach((k, i) => key(k, k === 'DEL' ? 'st:tdel' : k === 'CLEAR' ? 'st:tclr' : 'st:tkey:' + k, 222 + (i % 3) * 200, 262 + Math.floor(i / 3) * 86, 180, k.length > 1 ? '#08160d' : '#5a4a1f'));
+    key('BACK', 'st:tback', 60, 676, 300, '#08160d'); key('ENTER', 'st:tgo', 380, 676, 584, U.tcode.length >= 6 ? '#145a2a' : '#06100a');
     for (const b of B) { g.fillStyle = b.col; g.fillRect(b.x, b.y, b.w, b.h); g.fillStyle = '#fff'; g.font = 'bold 38px sans-serif'; g.fillText(b.text, b.x + b.w / 2, b.y + 51); }
     panel.btns = B; panel.key = 'tpad' + U.tcode + msg; panel.tex.needsUpdate = true;
   }

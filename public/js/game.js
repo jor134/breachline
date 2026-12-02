@@ -598,26 +598,74 @@ botSay.t = {};
 
 // ---------- panels ----------
 const BOARD_K = 1.3;   // quest-store: the start menu and mission board on the wall are drawn 30% larger (easier to read in the headset)
+// the tactical look (2 Dec, from the radar reference): every board and menu
+const TAC = { bg: '#030c06', grid: 'rgba(80,255,130,0.06)', dim: '#1f6a38', mid: '#5fd88a', hi: '#59ff8f', text: '#b8f5c9' };
+// where each mission sits on the world map (the mission selector): city, longitude, latitude, and where its label goes
+const GEO = { mansion: ['LOS ANGELES', -118.2, 34.1, 100, 300], terminal: ['ROTTERDAM', 4.5, 51.9, 610, 196], grandprix: ['SPA', 5.9, 50.5, 610, 286], airport: ['FRANKFURT', 8.7, 50.1, 610, 241],
+  casino: ['MACAU', 113.5, 22.2, 770, 330], stadium: ['LONDON', -0.1, 51.5, 360, 156], club: ['BERLIN', 13.4, 52.5, 610, 151], winery: ['MENDOZA', -68.8, -32.9, 380, 420], bank: ['NEW YORK', -74.0, 40.7, 120, 200] };
+const MAPBOX = { x: 40, y: 150, w: 944, h: 357 }, geoXY = (lon, lat) => [MAPBOX.x + (lon + 180) / 360 * MAPBOX.w, MAPBOX.y + (78 - lat) / 136 * MAPBOX.h];
+const WORLD_IMG = new Image(); WORLD_IMG.src = 'img/worldmap.png';
 class Panel {
   constructor() {
     this.c = document.createElement('canvas'); this.c.width = 1024; this.c.height = 768; this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace;
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.2), new THREE.MeshBasicMaterial({ map: this.tex, fog: false, toneMapped: false })); scene.add(this.mesh);
     this.cursor = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), new THREE.MeshBasicMaterial({ color: 0x40ff80, depthTest: false })); this.cursor.renderOrder = 999; this.cursor.visible = false; scene.add(this.cursor);
     this.btns = []; this.key = '';
+    // the mission map's scan line: a soft bright band sweeping across the map, its own layer over the board (no redraw of the board)
+    { const c = document.createElement('canvas'); c.width = 64; c.height = 4; const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 64, 0); gr.addColorStop(0, 'rgba(90,255,140,0)'); gr.addColorStop(0.85, 'rgba(90,255,140,0.28)'); gr.addColorStop(1, 'rgba(180,255,200,0.9)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 4);
+      const t = new THREE.CanvasTexture(c); this.scan = new THREE.Mesh(new THREE.PlaneGeometry(64 / 1024 * 1.6, MAPBOX.h / 768 * 1.2), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false }));
+      this.scan.position.set(0, (0.5 - (MAPBOX.y + MAPBOX.h / 2) / 768) * 1.2, 0.003); this.scan.visible = false; this.mesh.add(this.scan); }
+  }
+  // the scan line crosses the map every 4 s while the map is up
+  tickScan(t) { const on = this.mesh.visible && this.mapOn; this.scan.visible = on; if (on) this.scan.position.x = ((MAPBOX.x + ((t % 4) / 4) * MAPBOX.w - 32) / 1024 - 0.5) * 1.6; }
+  // the tactical screen (2 Dec): dark green glass, a faint grid, bright green frame with corner brackets, monospace headings
+  frame(g, title, sub) {
+    g.fillStyle = TAC.bg; g.fillRect(0, 0, 1024, 768); g.strokeStyle = TAC.grid; g.lineWidth = 1;
+    for (let x = 32; x < 1024; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 768); g.stroke(); } for (let y = 32; y < 768; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(1024, y); g.stroke(); }
+    g.strokeStyle = TAC.dim; g.lineWidth = 2; g.strokeRect(10, 10, 1004, 748); g.strokeStyle = TAC.hi; g.lineWidth = 5;
+    for (const [x, y, sx, sy] of [[10, 10, 1, 1], [1014, 10, -1, 1], [10, 758, 1, -1], [1014, 758, -1, -1]]) { g.beginPath(); g.moveTo(x + sx * 46, y); g.lineTo(x, y); g.lineTo(x, y + sy * 46); g.stroke(); }
+    g.fillStyle = TAC.hi; let tf = 58; g.font = 'bold 58px monospace'; while (tf > 28 && g.measureText(title).width > 940) { tf -= 2; g.font = 'bold ' + tf + 'px monospace'; } g.textAlign = 'center'; g.fillText(title, 512, 84);
+    g.font = '26px monospace'; g.fillStyle = TAC.mid; let sf = 26; while (sf > 16 && g.measureText(sub).width > 960) { sf -= 1; g.font = sf + 'px monospace'; } g.fillText(sub, 512, 128);
+    g.strokeStyle = TAC.dim; g.lineWidth = 2; g.beginPath(); g.moveTo(60, 146); g.lineTo(964, 146); g.stroke();
+  }
+  button(g, b) {
+    const back = b.act === 'close' || b.act === 'wx' || b.act === 'gfx' || b.act === 'tod' || b.act === 'kh' || b.act === 'role' || b.act === 'home' || /back$|menu$/.test(b.act), red = b.act === 'team' && S.me.team === 'tango', gold = b.locked;
+    g.fillStyle = red ? '#2a0c0a' : back ? '#08160d' : '#0b2a15'; g.fillRect(b.x, b.y, b.w, b.h); g.strokeStyle = red ? '#ff5a4a' : gold ? '#e0b040' : back ? TAC.dim : TAC.hi; g.lineWidth = 3; g.strokeRect(b.x + 1.5, b.y + 1.5, b.w - 3, b.h - 3);
+    g.fillStyle = red ? '#ffb0a8' : gold ? '#ffe0a0' : back ? TAC.mid : '#d8ffe2'; let f = 34; g.font = 'bold ' + f + 'px monospace'; g.textAlign = 'center'; while (f > 16 && g.measureText(b.text).width > b.w - 18) { f -= 2; g.font = 'bold ' + f + 'px monospace'; } g.fillText(b.text, b.x + b.w / 2, b.y + b.h / 2 + f * 0.36);
   }
   // btns: [[label, action], ...] stacked upward from the bottom edge
   draw(title, sub, lines, btns) {
-    const key = title + sub + lines.join('|') + btns.join('|'); if (key === this.key) return; this.key = key;
-    const g = this.c.getContext('2d'); g.fillStyle = '#0c1118'; g.fillRect(0, 0, 1024, 768); g.strokeStyle = '#3a6ea5'; g.lineWidth = 6; g.strokeRect(6, 6, 1012, 756);
-    g.fillStyle = '#e8eef5'; let tf = 64; g.font = 'bold 64px sans-serif'; while (tf > 30 && g.measureText(title).width > 960) { tf -= 2; g.font = 'bold ' + tf + 'px sans-serif'; } g.textAlign = 'center'; g.fillText(title, 512, 86); g.font = '30px sans-serif'; g.fillStyle = '#8fb4dc'; g.fillText(sub, 512, 134);
+    const key = title + sub + lines.join('|') + btns.join('|'); if (key === this.key) return; this.key = key; this.mapOn = false;
+    const g = this.c.getContext('2d'); this.frame(g, title, sub);
     // quest-store: the text lines squeeze (closer, then smaller) to fit above the buttons instead of running under them
     const nb = btns.length, rowsB = nb <= 3 ? nb : Math.ceil((nb - 1) / (nb - 1 > 8 ? 3 : 2)) + 1, topB = 676 - (rowsB - 1) * 86, room = topB - 18 - 190, step = lines.length > 1 ? Math.min(39, room / (lines.length - 1)) : 39, fs = Math.max(17, Math.min(28, Math.round(step * 0.74)));
     g.textAlign = 'left'; g.font = fs + 'px sans-serif';
-    lines.forEach((l, i) => { const [a, b] = Array.isArray(l) ? l : [l, null]; g.fillStyle = b != null && b < 0 ? '#ff8a8a' : '#d5dde6'; g.fillText(a, 60, 190 + i * step); if (b != null) { g.textAlign = 'right'; g.fillText((b > 0 ? '+' : '') + b, 964, 190 + i * step); g.textAlign = 'left'; } });
+    lines.forEach((l, i) => { const [a, b] = Array.isArray(l) ? l : [l, null]; g.fillStyle = b != null && b < 0 ? '#ff8a8a' : TAC.text; g.fillText(a, 60, 190 + i * step); if (b != null) { g.textAlign = 'right'; g.fillText((b > 0 ? '+' : '') + b, 964, 190 + i * step); g.textAlign = 'left'; } });
     // up to three buttons stack full width; more than that, the settings go two to a row and the last (START) runs full width
     if (btns.length <= 3) this.btns = btns.map(([text, act], i) => ({ x: 232, y: 676 - (btns.length - 1 - i) * 86, w: 560, h: 74, text, act }));
     else { const n = btns.length - 1, cols = n > 8 ? 3 : 2, rows = Math.ceil(n / cols), bw = cols === 3 ? 292 : 447; this.btns = btns.slice(0, n).map(([text, act], i) => ({ x: 60 + (i % cols) * (bw + (cols === 3 ? 14 : 10)), y: 676 - 86 * (rows - Math.floor(i / cols)), w: bw, h: 74, text, act })); const [t, a] = btns[n]; this.btns.push({ x: 60, y: 676, w: 904, h: 74, text: t, act: a }); }   // more than 8 settings: three to a row
-    for (const b of this.btns) { g.fillStyle = b.act === 'close' || b.act === 'wx' || b.act === 'gfx' || b.act === 'tod' || b.act === 'kh' || b.act === 'role' || b.act === 'home' || /back$/.test(b.act) ? '#39424e' : b.act === 'team' ? (S.me.team === 'tango' ? '#8a2a1f' : '#1f4a8a') : '#1f7a3d'; g.fillRect(b.x, b.y, b.w, b.h); g.fillStyle = '#fff'; let f = 38; g.font = 'bold ' + f + 'px sans-serif'; while (f > 18 && g.measureText(b.text).width > b.w - 24) { f -= 2; g.font = 'bold ' + f + 'px sans-serif'; } g.textAlign = 'center'; g.fillText(b.text, b.x + b.w / 2, b.y + 51); }
+    for (const b of this.btns) this.button(g, b);
+    this.tex.needsUpdate = true;
+  }
+  // the mission selector: the world map with a blip and a labelled box for each mission (the box is its button), buttons below
+  drawMap(sub, items, btns, info) {
+    const key = 'map' + sub + items.map(m => m.id + m.locked).join() + btns.join('|') + info + (WORLD_IMG.complete ? 1 : 0); if (key === this.key) return; this.key = key; this.mapOn = true;
+    const g = this.c.getContext('2d'); this.frame(g, 'SELECT MISSION', sub); const M0 = MAPBOX;
+    g.strokeStyle = TAC.dim; g.lineWidth = 1; for (let lon = -150; lon < 180; lon += 30) { const [x] = geoXY(lon, 0); g.beginPath(); g.moveTo(x, M0.y); g.lineTo(x, M0.y + M0.h); g.stroke(); } for (let lat = 60; lat > -60; lat -= 30) { const [, y] = geoXY(0, lat); g.beginPath(); g.moveTo(M0.x, y); g.lineTo(M0.x + M0.w, y); g.stroke(); }
+    if (WORLD_IMG.complete && WORLD_IMG.naturalWidth) { g.globalAlpha = 0.55; g.drawImage(WORLD_IMG, M0.x, M0.y, M0.w, M0.h); g.globalAlpha = 1; } else WORLD_IMG.onload = () => { this.key = ''; showLobbyPanel(); };
+    g.strokeStyle = TAC.dim; g.lineWidth = 2; g.strokeRect(M0.x, M0.y, M0.w, M0.h);
+    this.btns = [];
+    for (const m of items) {
+      const col = m.locked ? '#e0b040' : TAC.hi, bw = 176, bh = 44, [bx, by] = [m.bx, m.by];
+      g.strokeStyle = col; g.globalAlpha = 0.7; g.lineWidth = 2; g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(bx + (bx > m.x ? 0 : bw), by + bh / 2); g.stroke(); g.globalAlpha = 1;
+      g.fillStyle = col; g.beginPath(); g.arc(m.x, m.y, 6, 0, 6.283); g.fill(); g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.arc(m.x, m.y, 12, 0, 6.283); g.stroke();
+      g.fillStyle = 'rgba(3,14,7,0.88)'; g.fillRect(bx, by, bw, bh); g.strokeStyle = col; g.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+      g.textAlign = 'left'; g.fillStyle = m.locked ? '#ffe0a0' : '#d8ffe2'; g.font = 'bold 19px monospace'; g.fillText((m.name + (m.test ? ' (TEST)' : '')).slice(0, 15), bx + 8, by + 19); g.fillStyle = m.locked ? '#c09040' : TAC.mid; g.font = '14px monospace'; g.fillText(m.city + (m.locked ? '  [FULL]' : ''), bx + 8, by + 37);
+      this.btns.push({ x: bx, y: by, w: bw, h: bh, text: m.name, act: 'pick:' + m.id }, { x: m.x - 14, y: m.y - 14, w: 28, h: 28, text: '', act: 'pick:' + m.id });
+    }
+    g.textAlign = 'center'; g.fillStyle = TAC.text; g.font = '24px sans-serif'; g.fillText(info, 512, 548);
+    const n = btns.length, bw = n > 3 ? 292 : 300, per = n > 3 ? 3 : n, rows = Math.ceil(n / per);
+    btns.forEach(([text, act], i) => { const r = Math.floor(i / per), c = i % per, inRow = Math.min(per, n - r * per), x0 = 512 - (inRow * bw + (inRow - 1) * 14) / 2; const b = { x: x0 + c * (bw + 14), y: 676 - (rows - 1 - r) * 86, w: bw, h: 74, text, act }; this.btns.push(b); this.button(g, b); });
     this.tex.needsUpdate = true;
   }
   place(x, y, z, tx, tz, k) { if (k) this.mesh.scale.setScalar(k); this.mesh.position.set(x, y, z); this.mesh.lookAt(tx, y, tz); this.mesh.updateMatrixWorld(true); }
@@ -669,10 +717,16 @@ function showBoard() {
       [['LAUNCH MISSION', 'bmaps'], ['FRIENDS & PLAYERS' + (req ? '  (' + req + ' NEW)' : ''), 'st:online'], ['SETTINGS', 'set:open']]);
   }
   if (!storeUI.isOwner()) return panel.draw('MISSION BOARD', sub, [squadLine(), 'Next: ' + nx.op + '  (' + nx.name + ')', ...(nx.story || []).map(l => '  ' + l), 'Weather ' + S.wxPick.toUpperCase() + (nx.tods ? ', time ' + S.todPick.toUpperCase() : '') + (S.khPick ? ',  KILL HOUSE' : ''), '', 'The room owner picks the mission and starts it.', range], [teamBtn(), ...(rolesOn() ? [roleBtn()] : []), ['MAP EDITOR', 'edit'], ['BACK', 'bmenu']]);
-  if (S.bstep !== 'opts') {   // step 1: which mission
-    const ids = [...missions(), ...S.customList.map(c => c.id).filter(id => !MISSION_IDS.includes(id))], pages = Math.max(1, Math.ceil(ids.length / BOARD_PAGE)); S.bpage = ((S.bpage | 0) % pages + pages) % pages;
+  if (S.bstep === 'maps') {   // step 1: which mission, on the world map (player-made and unplaced maps: PLAYER MAPS)
+    const geo = missions().filter(id => GEO[id]), items = geo.map(id => { const [city, lon, lat, bx, by] = GEO[id], [x, y] = geoXY(lon, lat), m = MAPS[id]; return { id, name: m.name, city, x, y, bx, by, locked: !!storeUI.lockTag(id), test: !!m.test }; });
+    const others = [...missions().filter(id => !GEO[id]), ...S.customList.map(c => c.id).filter(id => !MISSION_IDS.includes(id))];
+    return panel.drawMap(sub, items, [...(others.length ? [['PLAYER MAPS (' + others.length + ')', 'blist']] : []), ["FRIEND'S MAP", 'st:friend'], ...(S.mode === 'vr' ? [['MAP EDITOR', 'edit']] : []), ...(storeUI.unlock && !storeUI.unlock.full() ? [['BUY THE FULL GAME', 'st:buyopen']] : []), ['BACK', 'bmenu']],
+      'Point at a mission and pull the trigger.' + (storeUI.unlock && !storeUI.unlock.full() ? '  Gold: full game.' : ''));
+  }
+  if (S.bstep !== 'opts') {   // the list: player-made maps and any mission not on the world map
+    const ids = [...missions().filter(id => !GEO[id]), ...S.customList.map(c => c.id).filter(id => !MISSION_IDS.includes(id))], pages = Math.max(1, Math.ceil(ids.length / BOARD_PAGE)); S.bpage = ((S.bpage | 0) % pages + pages) % pages;
     const page = ids.slice(S.bpage * BOARD_PAGE, S.bpage * BOARD_PAGE + BOARD_PAGE).map(id => [label(id, MAPS[id] || (S.customList.find(c => c.id === id) || {})), 'pick:' + id]);
-    return panel.draw('PICK A MISSION', sub + (pages > 1 ? '   ·   page ' + (S.bpage + 1) + ' of ' + pages : ''), [squadLine(), range], [...page, ["FRIEND'S MAP", 'st:friend'], ...(pages > 1 ? [['MORE MISSIONS', 'bpage']] : []), ...(S.mode === 'vr' ? [['MAP EDITOR', 'edit']] : []), ...(storeUI.unlock && !storeUI.unlock.full() ? [['BUY THE FULL GAME', 'st:buyopen']] : []), ['BACK', 'bmenu']]);
+    return panel.draw('PLAYER MAPS', sub + (pages > 1 ? '   ·   page ' + (S.bpage + 1) + ' of ' + pages : ''), [squadLine(), ids.length ? 'Maps made with the map editor, yours and published ones.' : 'No player maps yet: make one with the MAP EDITOR.'], [...page, ...(pages > 1 ? [['MORE MAPS', 'bpage']] : []), ['BACK', 'bmaps']]);
   }
   // step 2: its options, then go
   panel.draw('MISSION OPTIONS', sub, [squadLine(), 'Mission: ' + nx.op + '  (' + nx.name + ')' + storeUI.lockTag(S.nextMap), ...(rolesOn() ? [ROLE_INFO[S.role]] : []), ...(S.net === 'online' && storeUI.isOpen() ? ['Open: players looking for a game are sent to your squad.'] : []), ...(S.khPick ? [] : (nx.story || []).map(l => '  ' + l)), ...(nx.test ? ['Test map  ·  test mode ' + (TEST.ok ? (TEST.off ? 'OFF' : 'ON') : 'NOT SET') + '  ·  build ' + BUILD] : []), ...(S.khPick ? ['KILL HOUSE: kill every suspect, fastest time wins.', 'No AI officers, no bombs, no surrenders. +10 s per hostage shot.', ...(nx.test || S.nextMap.includes('_') ? ['(No leaderboard on test or player-made maps.)'] : khBoard(S.nextMap, 3))] : [range])],
@@ -757,6 +811,7 @@ function tryPanel(o, d) {
   if (act === 'map') { cycleMap(); return true; }
   if (act.startsWith('pick:')) { pickMission(act.slice(5)); return true; }
   if (act === 'bmaps') { sfx.click(); S.bstep = 'maps'; showLobbyPanel(); return true; }
+  if (act === 'blist') { sfx.click(); S.bstep = 'list'; S.bpage = 0; showLobbyPanel(); return true; }
   if (act === 'bmenu') { sfx.click(); S.bstep = 'menu'; showLobbyPanel(); return true; }
   if (act === 'set:open') { sfx.click(); showSettings(); return true; }
   if (act === 'set:back') { sfx.click(); if (S.menu) toggleMenu(true); else { S.panel = 'lobby'; S.bstep = 'menu'; showLobbyPanel(); } return true; }
@@ -1457,7 +1512,7 @@ function frame(t) {
   if (S.mode === 'vr' && S.watch) watchHands(); else if (S.mode === 'vr' && !holding()) { handVR(hands[0], hands[1], dt); handVR(hands[1], hands[0], dt); }
   else if (S.mode === 'desktop' && !S.watch && !holding()) { const h = hands[1], G = gunIn(h); if (G && !S.reloading) fire(h, G, hands[0]); mouseLPrev = mouseL; }
   if (S.deskPick) { const P = S.deskPick, d = level.doors[P.id]; if (S.doorOpen[P.id] && (P.lock || P.trap) || !(P.lock ? !S.doorLocked[P.id] : P.trap ? !S.doorTrap[P.id] : P.disarm ? S.doorTrap[P.id] : S.doorLocked[P.id]) || Math.hypot(d.cx - head.pos.x, d.cz - head.pos.z) > 2.2) S.deskPick = null; else if ((P.t += dt) >= 4) { net.send({ t: P.lock ? 'lockdoor' : P.trap ? 'trapdoor' : P.disarm ? 'disarm' : P.snip ? 'snip' : 'pick', d: P.id }); S.deskPick = null; } else if (Math.floor(P.t * 3) !== Math.floor((P.t - dt) * 3)) sfx.click(); }
-  vestHints(); tech.tick(dt); doorCam(dt); smokeDraw();
+  vestHints(); tech.tick(dt); doorCam(dt); smokeDraw(); panel.tickScan(S.now);
   if (SG.rl > 0 && (SG.rl -= dt) <= 0) { SG.rl = 0; SG.shells = 2; SG.spare--; sfx.rack('rifle'); }
   if (smokeFog > 0.01 || smokeFogCur > 0.01) { if (!lookFog.on) { lookFog.on = true; lookFog.c.copy(scene.fog.color); lookFog.d = scene.fog.density; if (scene.background && scene.background.isColor) lookFog.bg.copy(scene.background); }
     smokeFogCur += (smokeFog - smokeFogCur) * Math.min(1, dt * 4); scene.fog.color.copy(lookFog.c); scene.fog.density = lookFog.d; if (scene.background && scene.background.isColor) scene.background.copy(lookFog.bg); if (smokeFogCur > 0.01) { scene.fog.density += smokeFogCur * 0.6; scene.fog.color.lerp(smokeCol.setRGB(S.nvg ? 0.2 : 0.5, S.nvg ? 0.5 : 0.51, S.nvg ? 0.25 : 0.53), smokeFogCur * 0.8); scene.background.copy(scene.fog.color); } else lookFog.on = false; }
@@ -1578,7 +1633,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q178';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q179';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
