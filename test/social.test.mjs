@@ -66,6 +66,18 @@ const more = []; for (let i = 0; i < 4; i++) more.push(await join('/ws/SWAT33?na
 for (const r of [sp, ...more]) r.ws.close(); await sleep(80); assert.deepEqual(rc.last('owner').specs, []);
 for (const r of [rc, ma, rb2, solo]) r.ws.close(); await sleep(80);
 assert.equal(soc.all('SELECT * FROM room').length, 0, 'empty rooms leave the list');
+// QUICK PLAY: strangers as SWAT into an open room in its training room with an officer's place free; a demo player only into a room set for the mansion
+const E = await post('/api/me', { token: 'purchase-token-erin-0005' }), qo = await join('/ws/QPLAY7?name=WOLF-40&open=1&t=' + E.ticket); await sleep(80);
+rooms.get('QPLAY7').host.sim.nextMap = 'casino'; rooms.get('QPLAY7').report(true); await sleep(50);
+assert.equal((await post('/api/social/qp', { demo: true }, B.ticket)).wait, true, 'a demo player is not put in a room set for a paid mission');
+const q1 = await post('/api/social/qp', {}, B.ticket); assert.equal(q1.room, 'QPLAY7', 'a full-game player is');
+const qa = await join('/ws/QPLAY7?name=HAWK-11&qp=1&t=' + B.ticket); await sleep(150);
+assert.ok(!(qa.last('s').P.find(p => p[0] === qa.id)[9] & 2048), 'quick play joins as SWAT'); assert.ok(qo.last('owner').mm.includes(qa.id), 'and counts as a stranger (muted)');
+rooms.get('QPLAY7').host.sim.nextMap = 'mansion'; rooms.get('QPLAY7').report(true); await sleep(50);
+const F = await post('/api/me', { token: 'purchase-token-fred-0006' }); assert.equal((await post('/api/social/qp', { demo: true }, F.ticket)).room, 'QPLAY7', 'a room set for the mansion takes a demo player');
+qo.ws.send(JSON.stringify({ t: 'open', v: false })); await sleep(80);
+const qc = await join('/ws/QPLAY7?name=VIPER-27&qp=1&t=' + F.ticket); assert.equal(qc.ws.open, false, 'a closed room turns quick play away'); assert.equal(qc.ws.code, 4002);
+qa.ws.close(); qo.ws.close(); await sleep(80);
 // test mode: maps marked test are for testers only (TEST_CODE -> token -> ?tt=)
 const { MAPS, registerMap } = await import('../public/js/core/level.js'); registerMap({ ...MAPS.mansion, id: 'tstmap', name: 'TEST MAP', test: true });
 assert.equal((await post('/api/tester', { code: '111' })).error, 'Wrong code');

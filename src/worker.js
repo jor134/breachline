@@ -12,7 +12,7 @@ const ASSET_LINKS = [{ relation: ['delegate_permission/common.handle_all_urls'],
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const library = env => env.LIBRARY.get(env.LIBRARY.idFromName('library'));
 const social = env => env.SOCIAL && env.SOCIAL.get(env.SOCIAL.idFromName('social'));
-const SOCIAL_API = ['hello', 'accept', 'decline', 'remove', 'block', 'join', 'match', 'forget'];
+const SOCIAL_API = ['hello', 'accept', 'decline', 'remove', 'block', 'join', 'match', 'qp', 'forget'];
 
 export default {
   async fetch(req, env) {
@@ -162,7 +162,7 @@ export class Room {
   constructor(state, env) {
     this.env = env; this.socks = new Map(); this.next = 1; this.timer = null; this.queue = Promise.resolve();
     // quest-store: who each player is (account, from the ticket the Worker checked) and who came in through QUICK MATCH
-    this.acct = new Map(); this.mm = new Set(); this.specs = new Map(); this.testers = new Set(); this.full = new Set(); this.gate = false;   // testers: may pick maps marked test (test mode). specs: spectators (up to 4, on top of the 4 players; not in the mission)
+    this.acct = new Map(); this.mm = new Set(); this.qp = new Set(); this.specs = new Map(); this.testers = new Set(); this.full = new Set(); this.gate = false;   // testers: may pick maps marked test (test mode). specs: spectators (up to 4, on top of the 4 players; not in the mission)
     this.open = false; this.code = ''; this.reportT = 0; this.lastRep = '';
     this.host = new RoomHost((id, obj) => {
       const s = JSON.stringify(obj);
@@ -184,14 +184,15 @@ export class Room {
   // with someone abusive in a lobby). Everyone is told who the owner is whenever it can change.
   owner() { for (const id of this.socks.keys()) return id; return 0; }
   bcast(o) { const s = JSON.stringify(o); for (const ws of this.socks.values()) try { ws.send(s); } catch {} for (const ws of this.specs.values()) try { ws.send(s); } catch {} }
-  announceOwner() { this.bcast({ t: 'owner', id: this.owner(), open: this.open, mm: [...this.mm], specs: [...this.specs.keys()] }); }
+  // mm: the strangers (quick match and quick play), muted until unmuted
+  announceOwner() { this.bcast({ t: 'owner', id: this.owner(), open: this.open, mm: [...this.mm, ...this.qp], specs: [...this.specs.keys()] }); }
   boot(from, target) {
     if (from !== this.owner() || target === from) return; const ws = this.socks.get(target); if (!ws) return;
     try { ws.send(JSON.stringify({ t: 'booted' })); } catch {}
     try { ws.close(4001, 'Removed by the room owner'); } catch {}
     this.gone(target);
   }
-  gone(id) { if (this.specs.delete(id)) { this.announceOwner(); return; } if (!this.socks.delete(id)) return; this.acct.delete(id); this.testers.delete(id); this.full.delete(id); this.mm.delete(id); this.host.leave(id); this.announceOwner(); this.refresh(); if (!this.socks.size && this.timer) { clearInterval(this.timer); this.timer = null; } }
+  gone(id) { if (this.specs.delete(id)) { this.announceOwner(); return; } if (!this.socks.delete(id)) return; this.acct.delete(id); this.testers.delete(id); this.full.delete(id); this.mm.delete(id); this.qp.delete(id); this.host.leave(id); this.announceOwner(); this.refresh(); if (!this.socks.size && this.timer) { clearInterval(this.timer); this.timer = null; } }
   // QUICK MATCH may put a stranger in only while the owner has the room open and the squad is in the lobby
   testing() { const s = this.host.sim, t = id => !!(MAPS[id] && MAPS[id].test); return t(s.M.id) || t(s.nextMap); }   // a room on a test map takes no strangers
   lobby() { const s = this.host.sim; return s.phase !== 'active' || !!s.M.training; }
@@ -203,7 +204,7 @@ export class Room {
     this.report(true);
   }
   report(force) {
-    if (!this.code) return; const { swat, tango } = this.teams(), rep = { code: this.code, open: this.open && !this.testing(), swat, tango, n: this.socks.size, lobby: this.lobby(), accts: [...this.acct.values()] }, k = JSON.stringify(rep);
+    if (!this.code) return; const { swat, tango } = this.teams(), rep = { code: this.code, open: this.open && !this.testing(), swat, tango, n: this.socks.size, lobby: this.lobby(), accts: [...this.acct.values()], map: this.host.sim.M.training ? this.host.sim.nextMap : this.host.sim.M.id }, k = JSON.stringify(rep);
     if (!force && k === this.lastRep && Date.now() - this.reportT < 15000) return; this.lastRep = k; this.reportT = Date.now(); this.social('/internal/room', rep);
   }
   async fetch(req) {
@@ -224,6 +225,9 @@ export class Room {
       const bye = () => this.gone(id); server.addEventListener('close', bye); server.addEventListener('error', bye);
       return new Response(null, { status: 101, webSocket: client });
     }
+    // quick play: a stranger joins as SWAT while the room is open, in its training room, with an officer's place free
+    const qp = q.get('qp') === '1', qpBack = q.get('qp') === '2';
+    if (qp && (!this.open || !this.lobby() || this.testing() || this.teams().swat >= 4)) { try { server.send(JSON.stringify({ t: 'qpgone' })); } catch {} server.close(4002, 'That game is no longer open'); return new Response(null, { status: 101, webSocket: client }); }
     if (mm && (!this.open || !this.lobby() || this.teams().swat < 1)) { try { server.send(JSON.stringify({ t: 'mmgone' })); } catch {} server.close(4002, 'That game is no longer open'); return new Response(null, { status: 101, webSocket: client }); }
     if (!this.socks.size) this.open = q.get('open') === '1';   // the first one in decides whether strangers may come
     const id = this.next++; this.socks.set(id, server);
@@ -232,6 +236,8 @@ export class Room {
     if (q.get('tester') === '1') this.testers.add(id);
     if (q.get('full') === '1' || q.get('tester') === '1') this.full.add(id); this.gate = q.get('gate') === '1';
     if (mm || mmBack) { this.mm.add(id); this.host.sim.setTeam(id, 'tango'); }   // strangers play the terrorists
+    // (quick play: SWAT, like the owner)
+    else if (qp || qpBack) this.qp.add(id);
     const bye = () => this.gone(id);
     this.announceOwner(); this.refresh();
     const onMsg = e => {

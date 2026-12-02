@@ -1,18 +1,17 @@
-// quest-store: START MISSION and JOIN A SQUAD panels (quick match, friends, 6-character room codes), PLAYERS detail, the suppressor and the pistol's
+// quest-store: START MISSION (quick play, quick match, friends; no room codes), the in-mission MENU's FRIENDS, PLAYERS detail, the suppressor and the pistol's
 // spare magazine. Runs without the Worker: friends show as unavailable.
 (async () => {
   const B = window.__bl, U = B.storeUI, out = {}, wait = ms => new Promise(r => setTimeout(r, ms)), P = B.panel;
   U.showStart(); U.act('st:mode'); out.modeBtns = P.btns.map(b => b.act).join(','); out.noSolo = !P.btns.some(b => b.act === 'st:solo'); out.openDefault = U.hostOpen;
-  U.act('st:online'); out.online = P.btns.map(b => b.act).join(',');
-  U.act('st:code'); out.keys = P.btns.filter(b => b.act.startsWith('st:key:')).length;
-  for (const k of 'AB2') U.act('st:key:' + k); U.act('st:join'); out.shortCode = U.msg;
-  U.act('st:new'); out.newCode = U.code; out.newOk = /^[A-HJ-NP-Z2-9]{6}$/.test(U.code);
-  U.act('st:oback'); U.act('st:fl:0'); await wait(300); out.friends = P.key.slice(0, 120);
-  U.act('st:ohome'); U.act('st:hostopen'); out.hostOpen = U.hostOpen; U.act('st:hostopen');
+  out.noCodes = !P.btns.some(b => /CODE|SQUAD/.test(b.text));
+  U.act('st:qp'); await wait(600); out.qp = P.key.slice(0, 160); out.qpBtns = P.btns.map(b => b.act).join(','); U.act('st:qpstop'); out.qpBack = B.S.panel;
+  U.act('st:fl:0'); await wait(300); out.friends = P.key.slice(0, 120); out.friendsBack = P.btns.at(-1).act;
+  U.act('st:ohome'); out.ohome = B.S.panel; U.act('st:hostopen'); out.hostOpen = U.hostOpen; U.act('st:hostopen');
   U.act('st:qm'); await wait(400); out.qm = P.key.slice(0, 140); U.act('st:mmstop');
-  out.wsExtra = U.wsExtra('ABCDEF', false);
+  out.wsExtra = U.wsExtra('ABCDEF', false); U.qpJoin = 1; U.qpCode = 'ABCDEF'; out.wsQp = U.wsExtra('ABCDEF', false); out.wsQpBack = U.wsExtra('ABCDEF', true); U.qpJoin = 0; U.qpCode = '';
   U.act('st:back');
-  B.toggleMenu(true); out.menuSupp = P.btns.some(b => b.act === 'supp');
+  B.toggleMenu(true); out.menuSupp = P.btns.some(b => b.act === 'supp'); out.menuFriends = P.btns.some(b => b.act === 'st:mfl');
+  U.act('st:mfl'); await wait(200); out.menuFriendsPanel = P.key.slice(0, 60); out.menuFriendsClose = P.btns.at(-1).act; out.menuStill = B.S.menu; B.toggleMenu(true); out.menuTitle = P.key.slice(0, 20);
   const { SUPP } = await import('/js/actors.js'); const before = SUPP.on; B.panelAct ? 0 : 0;
   out.suppBefore = before;
   B.toggleMenu(false);

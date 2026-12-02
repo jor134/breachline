@@ -5,8 +5,8 @@
 // salted SHA-256 of it (acct) and hands back a signed ticket. A development-unlocked headset sends a random device id instead.
 // Nothing here is free text: callsigns are the preset ones, friends are made between two people who were in the same room.
 //
-// Rooms report themselves here (open to strangers or not, how many SWAT and terrorist players, lobby or mission) so QUICK MATCH can
-// put a stranger, as a TERRORIST, into a SWAT room whose owner opened it. Room codes are only ever given to friends and matchmade
+// Rooms report themselves here (open to strangers or not, how many SWAT and terrorist players, lobby or mission, which mission) so
+// QUICK MATCH can put a stranger, as a TERRORIST, into a SWAT room whose owner opened it, and QUICK PLAY one as SWAT. Room codes are only ever given to friends and matchmade
 // players, never listed.
 import { cleanCallsign } from '../public/js/store/callsigns.js';
 
@@ -67,6 +67,8 @@ export class Social {
     q.exec('CREATE TABLE IF NOT EXISTS block (a TEXT, b TEXT, PRIMARY KEY (a, b))');                 // a blocked b
     q.exec('CREATE TABLE IF NOT EXISTS tries (ip TEXT, day INTEGER, n INTEGER, PRIMARY KEY (ip, day))');   // tester-code attempts
     q.exec('CREATE TABLE IF NOT EXISTS room (code TEXT PRIMARY KEY, open INTEGER, swat INTEGER, tango INTEGER, n INTEGER, lobby INTEGER, accts TEXT, at INTEGER)');
+    // the mission the room is set for (QUICK PLAY: demo players only into the mansion)
+    try { q.exec('ALTER TABLE room ADD COLUMN map TEXT'); } catch (e) { }
   }
   all(q, ...a) { return [...this.sql.exec(q, ...a)]; }
   one(q, ...a) { return this.all(q, ...a)[0]; }
@@ -102,7 +104,7 @@ export class Social {
       if (p === '/internal/room') {
         if (!ROOM_RE.test(b.code || '')) return json({ ok: false });
         if (!b.n) { this.sql.exec('DELETE FROM room WHERE code = ?', b.code); return json({ ok: true }); }
-        this.sql.exec('INSERT OR REPLACE INTO room (code, open, swat, tango, n, lobby, accts, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', b.code, b.open ? 1 : 0, b.swat | 0, b.tango | 0, b.n | 0, b.lobby ? 1 : 0, JSON.stringify((b.accts || []).filter(Boolean).slice(0, 8)), now);
+        this.sql.exec('INSERT OR REPLACE INTO room (code, open, swat, tango, n, lobby, accts, at, map) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', b.code, b.open ? 1 : 0, b.swat | 0, b.tango | 0, b.n | 0, b.lobby ? 1 : 0, JSON.stringify((b.accts || []).filter(Boolean).slice(0, 8)), now, String(b.map || '').slice(0, 24));
         return json({ ok: true });
       }
       if (p === '/internal/rels') {   // [[playerId, acct], ...] -> for each player: what each other player is to them
@@ -155,6 +157,15 @@ export class Social {
           return json({ room: r.code });
         }
         return json({ wait: true, open: this.one('SELECT COUNT(*) AS n FROM room WHERE open = 1 AND at > ?', now - ROOM_FRESH).n });
+      }
+      if (p === '/qp') {   // QUICK PLAY: a stranger, as SWAT, into an open room in its training room with an officer's place free (a demo player: only a room set for the mansion)
+        const rooms = this.all('SELECT * FROM room WHERE open = 1 AND lobby = 1 AND swat >= 1 AND swat < 4 AND n < 8 AND at > ?' + (b.demo ? " AND map = 'mansion'" : '') + ' ORDER BY swat DESC, at DESC', now - ROOM_FRESH);
+        for (const r of rooms) {
+          const accts = JSON.parse(r.accts || '[]'); if (accts.includes(me) || accts.some(a => this.blocked(me, a))) continue;
+          this.sql.exec('UPDATE room SET n = n + 1, swat = swat + 1 WHERE code = ?', r.code);   // hold the place until the room reports again
+          return json({ room: r.code });
+        }
+        return json({ wait: true });
       }
       return json({ error: 'Not found' }, 404);
     } catch (e) { return json({ error: 'Bad request: ' + (e && e.message) }, 400); }
