@@ -34,8 +34,11 @@ jobs:
           if [ ! -e "$ANDROID_HOME/bin" ]; then SDKBIN="$(dirname "$(command -v sdkmanager)")"; ln -s "$SDKBIN" "$ANDROID_HOME/bin" 2>/dev/null || sudo ln -s "$SDKBIN" "$ANDROID_HOME/bin"; fi
           ls -la "$ANDROID_HOME" "$ANDROID_HOME/build-tools"
           echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
-      - name: Wait for the site (Bubblewrap downloads the icon from it)
-        run: for i in $(seq 1 40); do curl -sfo /dev/null https://youcanthidegame.com/icon-512.png && exit 0; sleep 15; done; echo "youcanthidegame.com is not serving yet"; exit 1
+      - name: Wait for the site (Bubblewrap downloads the icon from it, so wait until it serves this commit's icon)
+        run: |
+          want=$(sha256sum public/icon-512.png | cut -d' ' -f1)
+          for i in $(seq 1 40); do got=$(curl -sf "https://youcanthidegame.com/icon-512.png?b=$GITHUB_SHA" | sha256sum | cut -d' ' -f1); [ "$got" = "$want" ] && exit 0; sleep 15; done
+          echo "youcanthidegame.com is not serving this commit's icon yet"; exit 1
       - name: Restore the signing key
         run: |
           if [ -z "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then echo "Add the ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD repository secrets first"; exit 1; fi
