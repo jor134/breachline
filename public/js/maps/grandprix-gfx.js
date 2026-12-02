@@ -4,7 +4,7 @@
 // motorhomes in the paddock. Two looks: an afternoon race and a floodlit night race.
 import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid, dedupeTris } from '../mats.js';
-import { TEAMS, FURNITURE, TRUCKS, PITWALL, FOOT, H, YARD, STAIR } from '../core/maps/grandprix.js';
+import { TEAMS, FURNITURE, TRUCKS, PITWALL, FOOT, H, YARD, STAIR, BACKWALL } from '../core/maps/grandprix.js';
 import { TRACK } from '../core/maps/circuit.js';
 import { POLES, LINE } from '../core/maps/spa-path.js';
 import { ObfLoader } from '../store/obf.js';
@@ -85,7 +85,7 @@ export default {
       facade: S(tex('#c8ccd2', 600, grid(2, 1, 'rgba(40,44,50,0.35)')), 'metal'), facadeLow: S(tex('#2b2f35', 600, grid(2, 1, 'rgba(0,0,0,0.4)')), 'metal'),
       clubwall: S(tex('#e6e1d8', 800), 'satin'), barrier: S(tex('#d8d8d2', 400, stripes('#d8d8d2', '#c43028', 8)), 'paint'), pitwallM: S(tex('#e4e4de', 300, grid(2, 1, 'rgba(0,0,0,0.12)')), 'paint'),
       stand: S(tex('#7d848c', 800, grid(1, 4, 'rgba(0,0,0,0.3)')), 'satin'), seatR: S(tex('#2a4d9a', 400, grid(8, 1, 'rgba(0,0,0,0.35)')), 'satin'), tyreM: S(tex('#151515', 300, grid(1, 3, 'rgba(80,80,80,0.6)')), 'matte'),
-      mast: S(tex('#8e949a', 300), 'metal'), gantry: S(tex('#1d2024', 300), 'metal'),
+      mast: S(tex('#8e949a', 300), 'metal'), gpwall: S(tex('#a7aaa6', 900, grid(1, 1, 'rgba(40,40,40,0.35)')), 'matte'), gantry: S(tex('#1d2024', 300), 'metal'),
     });
     TEAMS.forEach((c, i) => { M['team' + i] = S(tex(c, 900, grid(1, 2, 'rgba(0,0,0,0.12)')), 'paint'); M['mh' + i] = S(tex('#1b1d21', 300, (g, s) => { g.fillStyle = c; g.fillRect(0, s * 0.12, s, s * 0.6); g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillRect(0, s * 0.74, s, s * 0.04); }), 'paint'); });
     floodMat = M.flood = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }); gantryMat = M.gantry;
@@ -113,6 +113,11 @@ export default {
     // the pit wall is the circuit's own guard rail and catch fence, mirrored over from the far side of the track (load()); here, a
     // concrete kerb along the garage fronts, over the seam where the circuit's pit-lane surface meets the paddock and garage floors
     b('pitwallM').box(YARD.x0, YARD.x1, 0, 0.07, -4.3, -3.88, 'xXYzZ', 0.5);
+    // the paddock's perimeter wall (core BACKWALL): 3 m precast panels, sunk below the ground in case the model's terrain dips,
+    // a dark coping along the top
+    { const W = BACKWALL, x0 = YARD.x0 - W.t, x1 = YARD.x1 + W.t;
+      b('gpwall').box(x0, x1, -2, W.h, W.z, W.z + W.t, 'xXzZ', 1 / 3); b('gpwall').box(x0, YARD.x0, -2, W.h, W.z0, W.z, 'xXzZ', 1 / 3); b('gpwall').box(YARD.x1, x1, -2, W.h, W.z0, W.z, 'xXzZ', 1 / 3);
+      b('facadeLow').box(x0 - 0.05, x1 + 0.05, W.h, W.h + 0.15, W.z - 0.05, W.z + W.t + 0.05, 'xXYzZ', 1); b('facadeLow').box(x0 - 0.05, YARD.x0 + 0.05, W.h, W.h + 0.15, W.z0, W.z, 'xXYzZ', 1); b('facadeLow').box(YARD.x1 - 0.05, x1 + 0.05, W.h, W.h + 0.15, W.z0, W.z, 'xXYzZ', 1); }
     // the circuit's own light poles (POLES, from the model): a lamp head on each, turned to the nearest tarmac; at night each throws
     // a soft beam down onto it
     for (const [x, y, z] of POLES) {

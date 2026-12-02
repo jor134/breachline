@@ -15,6 +15,9 @@ export const FAR_BOMB = [0, 29.8, -29.55, 0.9];   // always one bomb here, on a 
 export const BREAKER = { x: 33, y: 1.4, z: 15.87 };
 export const SPAWN = [[24.2, 29.9], [25.4, 29.9], [26.6, 29.9], [27.8, 29.9]];   // beside the exit box (on the building's side), not in it
 export const EXIT = { x0: 20, x1: 32, z0: 31.5, z1: 42 };
+// the paddock's perimeter wall (2 Dec): precast concrete along the back edge (z) and down both sides to the pit building's back line
+// (z0), so the circuit model behind the car park is hidden; the race is still heard over it
+export const BACKWALL = { z: 42, t: 0.4, h: 6, z0: 16 };
 const G = [0, 1, 2, 3, 4, 5];
 export const TEAMS = ['#b8234f', '#3846a8', '#16b3b0', '#8cc63f', '#7a2db8', '#e6c229'];   // garage colours (generic, invented teams)
 
@@ -132,6 +135,9 @@ function extra({ boxes }) {
   for (const c of PARKED) { const b = carBox(c); box('pcar', b.x0, b.x1, 0, b.h, b.z0, b.z1); }
   box('fence', YARD.x0, EXIT.x0, 0, 2.4, 40, 40.08); box('fence', EXIT.x1, YARD.x1, 0, 2.4, 40, 40.08);
   box('fence', YARD.x0, YARD.x0 + 0.08, 0, 2.4, TRACK.z0, 40); box('fence', YARD.x1 - 0.08, YARD.x1, 0, 2.4, TRACK.z0, 40);
+  const W = BACKWALL;
+  box('gpwall', YARD.x0 - W.t, YARD.x1 + W.t, 0, W.h, W.z, W.z + W.t);
+  box('gpwall', YARD.x0 - W.t, YARD.x0, 0, W.h, W.z0, W.z); box('gpwall', YARD.x1, YARD.x1 + W.t, 0, W.h, W.z0, W.z);
 }
 export default {
   id: 'grandprix', name: 'GRAND PRIX', op: 'Operation CHEQUERED FLAG', H, DOOR_H, YARD, layers: 2, layerFloor: [0, 1], tods: ['day', 'night'],
