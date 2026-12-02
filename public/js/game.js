@@ -632,7 +632,7 @@ class Panel {
   }
 }
 const panel = new Panel();
-const storeUI = makeStoreUI({ panel, S, voice, net, sfx, status, notify: t => hint(head.pos.x + head.fwd.x * 1.2, head.pos.y - 0.1, head.pos.z + head.fwd.z * 1.2, t), back: Object.assign(() => toggleMenu(true), { lobby: () => showLobbyPanel() }), placeBoard: () => { const P = M.lobby; panel.place(P.x, P.y, P.z, P.tx, P.tz, BOARD_K); },
+const storeUI = makeStoreUI({ panel, S, voice, net, sfx, status, notify: t => hint(head.pos.x + head.fwd.x * 1.2, head.pos.y - 0.1, head.pos.z + head.fwd.z * 1.2, t), back: Object.assign(() => toggleMenu(true), { lobby: () => showLobbyPanel(), settings: () => showSettings() }), placeBoard: () => { const P = M.lobby; panel.place(P.x, P.y, P.z, P.tx, P.tz, BOARD_K); },
   play: (solo, name, room, tut) => { nameIn.value = name; roomIn.value = room; if (tut) TUT = true; initAudio(); return connect(solo); } });
 const coach = new Panel(); coach.mesh.scale.setScalar(0.7); coach.mesh.visible = false;   // the tutorial's own panel (VR)
 const tut = window.__tut = createTutorial({ THREE, scene, S, M: () => M, head, coach, sfx,
@@ -649,7 +649,7 @@ const squadLine = () => { const q = S.squad || [], T = S.squadT || [], cut = n =
 function showLobbyPanel() {
   if (S.menu) return;
   if (S.watch) { if (storeUI.holdsPanel()) return storeUI.redraw(); panel.mesh.visible = false; S.panel = null; return; }   // spectators get no boards: B or Y opens their menu
-  if (storeUI.holdsPanel()) return storeUI.redraw(); if (S.panel === 'fit' && M.training) return showFit(false); if (M.training) return showBoard(); S.panel = 'lobby'; panel.mesh.visible = true; const P = M.lobby; panel.place(P.x, P.y, P.z, P.tx, P.tz, BOARD_K);
+  if (storeUI.holdsPanel()) return storeUI.redraw(); if (S.panel === 'fit' && M.training) return showFit(false); if (S.panel === 'settings' && M.training) return showSettings(); if (M.training) return showBoard(); S.panel = 'lobby'; panel.mesh.visible = true; const P = M.lobby; panel.place(P.x, P.y, P.z, P.tx, P.tz, BOARD_K);
   panel.draw("YOU CAN'T HIDE", M.op + '  -  ' + (S.net === 'online' ? roomTag() : S.net === 'solo' ? 'Offline (no connection)' : 'connecting'),
     [squadLine(), ...M.brief, 'Free hand: grip/trigger = doors, stick click = KICK,', 'HOLD A/X = TOOL WHEEL, tap = light, tap B/Y = SHOUT, hold = SQUAD. Helmet = NVG.',
       'Gun hand A/X: drop mag  B/Y: bolt  stick: semi/auto. Radio: MENU', M.hint ? M.hint : M.id === 'mansion' ? 'Lights out: MAIN BREAKER in the basement plant room.' : M.id === 'grandprix' ? 'Lights out: MAIN BREAKER in the electrical room behind the garages.' : M.id === 'airport' ? 'Lights out: MAIN BREAKER in the electrical room behind airport police.' : 'Lights out: MAIN BREAKER in the operations building.'], [['MAP: ' + M.name + (M.test ? ' (TEST)' : ''), 'map'], ['WEATHER: ' + S.wxPick.toUpperCase(), 'wx'], ...(M.tods ? [['TIME: ' + S.todPick.toUpperCase(), 'tod']] : []), khBtn(), ...(rolesOn() ? [roleBtn()] : []), teamBtn(), ...(storeUI.store ? [['MAIN MENU', 'home']] : []), ['START ' + (pvpOn() ? 'PVP ' : '') + 'MISSION', 'start']]);
@@ -662,15 +662,29 @@ function showBoard() {
   S.panel = 'lobby'; panel.mesh.visible = true; const P = M.lobby; panel.place(P.x, P.y, P.z, P.tx, P.tz, BOARD_K); const T = trainLine(), cu = S.customList.find(c => c.id === S.nextMap), nx = MAPS[S.nextMap] || (cu ? { name: cu.name + ' (LOADING)', op: cu.name + '  (by ' + cu.creator + ')' } : MAPS[MISSION_IDS[0]]);
   const sub = 'Training facility  -  ' + (S.net === 'online' ? roomTag() : S.net === 'solo' ? (TUT ? 'Tutorial' : 'Offline') : 'connecting'), range = 'Range: hits ' + T.hits + '/' + T.shots + ' (' + T.acc + '%)   kill house ' + T.run + ' (best ' + T.best + ')';
   const label = (id, m) => (m ? m.name + (m.test ? ' (TEST)' : '') : id) + storeUI.lockTag(id).replace('   [FULL GAME]', ' [FULL]');
-  if (!storeUI.isOwner()) return panel.draw('MISSION BOARD', sub, [squadLine(), 'Next: ' + nx.op + '  (' + nx.name + ')', ...(nx.story || []).map(l => '  ' + l), 'Weather ' + S.wxPick.toUpperCase() + (nx.tods ? ', time ' + S.todPick.toUpperCase() : '') + (S.khPick ? ',  KILL HOUSE' : ''), '', 'The room owner picks the mission and starts it.', range], [teamBtn(), ['MAP EDITOR', 'edit']]);
+  // the menu (quest-store, 2 Dec): SETTINGS, FRIENDS & PLAYERS, LAUNCH MISSION; offline, it says so at the top
+  if (S.bstep === 'menu' || !S.bstep) {
+    const req = storeUI.requests ? storeUI.requests() : 0, off = S.net !== 'online';
+    return panel.draw(off ? 'OFFLINE MODE' : "YOU CAN'T HIDE", off ? 'No connection: you play alone, with AI officers' : sub, [squadLine(), ...(off ? ['Friends and other players come back when the connection does.'] : ['Friends can join you here. LAUNCH MISSION picks the job;', 'its settings open your squad to other players.']), range],
+      [['LAUNCH MISSION', 'bmaps'], ['FRIENDS & PLAYERS' + (req ? '  (' + req + ' NEW)' : ''), 'st:online'], ['SETTINGS', 'set:open']]);
+  }
+  if (!storeUI.isOwner()) return panel.draw('MISSION BOARD', sub, [squadLine(), 'Next: ' + nx.op + '  (' + nx.name + ')', ...(nx.story || []).map(l => '  ' + l), 'Weather ' + S.wxPick.toUpperCase() + (nx.tods ? ', time ' + S.todPick.toUpperCase() : '') + (S.khPick ? ',  KILL HOUSE' : ''), '', 'The room owner picks the mission and starts it.', range], [teamBtn(), ...(rolesOn() ? [roleBtn()] : []), ['MAP EDITOR', 'edit'], ['BACK', 'bmenu']]);
   if (S.bstep !== 'opts') {   // step 1: which mission
     const ids = [...missions(), ...S.customList.map(c => c.id).filter(id => !MISSION_IDS.includes(id))], pages = Math.max(1, Math.ceil(ids.length / BOARD_PAGE)); S.bpage = ((S.bpage | 0) % pages + pages) % pages;
     const page = ids.slice(S.bpage * BOARD_PAGE, S.bpage * BOARD_PAGE + BOARD_PAGE).map(id => [label(id, MAPS[id] || (S.customList.find(c => c.id === id) || {})), 'pick:' + id]);
-    return panel.draw('PICK A MISSION', sub + (pages > 1 ? '   ·   page ' + (S.bpage + 1) + ' of ' + pages : ''), [squadLine(), range], [...page, ["FRIEND'S MAP", 'st:friend'], ...(pages > 1 ? [['MORE MISSIONS', 'bpage']] : []), ...(S.mode === 'vr' ? [['MAP EDITOR', 'edit']] : [])]);
+    return panel.draw('PICK A MISSION', sub + (pages > 1 ? '   ·   page ' + (S.bpage + 1) + ' of ' + pages : ''), [squadLine(), range], [...page, ["FRIEND'S MAP", 'st:friend'], ...(pages > 1 ? [['MORE MISSIONS', 'bpage']] : []), ...(S.mode === 'vr' ? [['MAP EDITOR', 'edit']] : []), ...(storeUI.unlock && !storeUI.unlock.full() ? [['BUY THE FULL GAME', 'st:buyopen']] : []), ['BACK', 'bmenu']]);
   }
   // step 2: its options, then go
-  panel.draw('MISSION OPTIONS', sub, [squadLine(), 'Mission: ' + nx.op + '  (' + nx.name + ')' + storeUI.lockTag(S.nextMap), ...(rolesOn() ? [ROLE_INFO[S.role]] : []), ...(S.khPick ? [] : (nx.story || []).map(l => '  ' + l)), ...(nx.test ? ['Test map  ·  test mode ' + (TEST.ok ? (TEST.off ? 'OFF' : 'ON') : 'NOT SET') + '  ·  build ' + BUILD] : []), ...(S.khPick ? ['KILL HOUSE: kill every suspect, fastest time wins.', 'No AI officers, no bombs, no surrenders. +10 s per hostage shot.', ...(nx.test || S.nextMap.includes('_') ? ['(No leaderboard on test or player-made maps.)'] : khBoard(S.nextMap, 3))] : [range])],
-    [['WEATHER: ' + S.wxPick.toUpperCase(), 'wx'], ...(nx.tods ? [['TIME: ' + S.todPick.toUpperCase(), 'tod']] : []), khBtn(), ...(rolesOn() ? [roleBtn()] : []), teamBtn(), ['CHANGE MISSION', 'bmaps'], ...(S.nextMap.startsWith('s_') ? [['REPORT THIS MAP', 'st:freport']] : []), ['START ' + (pvpOn() ? 'PVP ' : '') + 'MISSION', 'start']]);
+  panel.draw('MISSION OPTIONS', sub, [squadLine(), 'Mission: ' + nx.op + '  (' + nx.name + ')' + storeUI.lockTag(S.nextMap), ...(rolesOn() ? [ROLE_INFO[S.role]] : []), ...(S.net === 'online' && storeUI.isOpen() ? ['Open: players looking for a game are sent to your squad.'] : []), ...(S.khPick ? [] : (nx.story || []).map(l => '  ' + l)), ...(nx.test ? ['Test map  ·  test mode ' + (TEST.ok ? (TEST.off ? 'OFF' : 'ON') : 'NOT SET') + '  ·  build ' + BUILD] : []), ...(S.khPick ? ['KILL HOUSE: kill every suspect, fastest time wins.', 'No AI officers, no bombs, no surrenders. +10 s per hostage shot.', ...(nx.test || S.nextMap.includes('_') ? ['(No leaderboard on test or player-made maps.)'] : khBoard(S.nextMap, 3))] : [range])],
+    [['WEATHER: ' + S.wxPick.toUpperCase(), 'wx'], ...(nx.tods ? [['TIME: ' + S.todPick.toUpperCase(), 'tod']] : []), khBtn(), ...(rolesOn() ? [roleBtn()] : []), teamBtn(), ...(S.net === 'online' ? [['OTHER PLAYERS: ' + (storeUI.isOpen() ? 'WELCOME' : 'FRIENDS ONLY'), 'st:hostopen']] : []), ['CHANGE MISSION', 'bmaps'], ...(S.nextMap.startsWith('s_') ? [['REPORT THIS MAP', 'st:freport']] : []), ['START ' + (pvpOn() ? 'PVP ' : '') + 'MISSION', 'start']]);
+}
+// SETTINGS: on the board in the training room, or from the radio menu (then in front of you); BODY FIT only on the board
+function showSettings() {
+  const inMenu = S.menu; S.panel = 'settings'; panel.mesh.visible = true; if (inMenu) frontOfHead(1.3); else { const P = M.lobby; panel.place(P.x, P.y, P.z, P.tx, P.tz, BOARD_K); }
+  const c = storeUI.callsign ? storeUI.callsign() : nameIn.value;
+  panel.draw('SETTINGS', 'Callsign ' + c + (storeUI.edition ? '   ·   ' + storeUI.edition() : ''), ['Your callsign is what other players see.', 'Voice chat: ' + (voice.on ? (voice.mic ? 'on' : 'on, the microphone is not allowed yet') : 'off') + '.', 'Point at a button and pull the trigger.'],
+    [['CALLSIGN: ' + String(c).split('-')[0], 'st:word'], ['NUMBER: ' + (String(c).split('-')[1] || ''), 'st:num'], [voice.on && !voice.mic ? 'VOICE CHAT: ALLOW MIC' : 'VOICE CHAT: ' + (voice.on ? 'ON' : 'OFF'), 'st:voice'], ['MUSIC: ' + (S.music === false ? 'OFF' : 'ON'), 'st:music'],
+      ['SUPPRESSOR: ' + (SUPP.on ? 'ON' : 'OFF'), 'supp'], [gfxLabel(), 'gfx'], ...(S.mode === 'vr' && !inMenu ? [['BODY FIT', 'fit:open']] : []), ...(!inMenu ? [['TUTORIAL', 'st:tut']] : []), ['CREDITS', 'st:credits:0'], ['BACK', 'set:back']]);
 }
 function pickMission(id) {
   sfx.click(); S.nextMap = id; S.bstep = 'opts'; if (S.khPick) khFetch(id); showLobbyPanel();
@@ -707,18 +721,19 @@ function frontOfHead(d) { const f = v1.copy(head.fwd).setY(0).normalize(); panel
 // training facility, the microphone is kept (asking for it again would take the headset out of VR).
 function backToStart() {
   sfx.click(); try { voice.stop(true); } catch (e) { } try { tut.stop(); } catch (e) { } TUT = false;
-  net.leave(); connecting = null; S.net = 'offline'; S.watch = false; S.bstep = 'maps'; S.bpage = 0; voice.listenOnly = false; S.phase = 'lobby'; S.rope = null; S.fly = null; S.tmenu = false; S.me.down = false; S.me.hp = 100;
+  net.leave(); connecting = null; S.net = 'offline'; S.watch = false; S.bstep = 'menu'; S.bpage = 0; voice.listenOnly = false; S.phase = 'lobby'; S.rope = null; S.fly = null; S.tmenu = false; S.me.down = false; S.me.hp = 100;
   for (const o of S.officers.values()) scene.remove(o.g); S.officers.clear();
   applyInit({ map: 'training', npcs: [], bombs: [], ph: 'lobby' });
-  begin('vr'); storeUI.showStart(); status('Back at the start menu.');
+  begin('vr'); storeUI.showStart(); status('Back in your own training room.');
 }
 function goHome() { if (renderer.xr.isPresenting && !DRAFT) return backToStart(); const to = DRAFT ? 'editor.html' : 'play.html'; sfx.click(); try { voice.stop(); } catch (e) { } const s = renderer.xr.getSession && renderer.xr.getSession(); if (s) s.end().catch(() => { }).finally(() => { location.href = to; }); else location.href = to; }
 function toggleMenu(open = !S.menu) {
   S.menu = open; sfx.beep(null, open ? 900 : 600);
   if (open && S.watch) { panel.mesh.visible = true; frontOfHead(1.3); panel.draw('SPECTATING', roomTag(), ['You are watching: nobody sees or hears you.', 'Left stick: fly where you look (push all the way: faster).', 'Right stick: up / down, and turn.', 'Point at a button and pull the trigger.'], [[gfxLabel(), 'gfx'], ['MAIN MENU', 'home'], ['CLOSE', 'close']]); return; }
-  if (open) { if (storeUI.menuOpened) storeUI.menuOpened(); panel.mesh.visible = true; frontOfHead(1.3); const mb = [['SUPPRESSOR: ' + (SUPP.on ? 'ON' : 'OFF'), 'supp'], ...(S.net === 'online' && voice.on && DBG.on ? [[voice.mic ? (voice.muted ? 'MIC: MUTED' : 'MIC: ON') : 'MIC: NONE', 'mic']] : []), ...(S.phase === 'active' ? [['END MISSION', 'end']] : []), ...storeUI.menuButtons(), ['RESTART MISSION', 'start'], [gfxLabel(), 'gfx'], ...(S.edTest && S.mode === 'vr' ? [['BACK TO THE MAP EDITOR', 'edit']] : []), [DRAFT ? 'BACK TO EDITOR' : storeUI.store ? 'MAIN MENU' : 'HOME SCREEN', 'home'], ['CLOSE', 'close']];
-    const ml = ['Restart deals a new mission for the whole squad:', 'new suspect, hostage and bomb positions.', 'End Mission scores what is done now. Or walk out the gate.'];
-    panel.draw('MENU', (S.net === 'online' ? roomTag() : TUT ? 'Tutorial' : 'Offline') + (DBG.on ? '   ·   ' + perf.report() : ''), ml, mb); }
+  if (open) { if (storeUI.menuOpened) storeUI.menuOpened(); panel.mesh.visible = true; frontOfHead(1.3); // the radio menu (2 Dec): RETURN TO TRAINING (the score first) and RESTART in a mission, then FRIENDS & PLAYERS and SETTINGS
+    const live = S.phase === 'active' && !M.training, mb = [...(live ? [['RETURN TO TRAINING', 'end'], ['RESTART MISSION', 'start']] : []), ...storeUI.menuButtons(), ['SETTINGS', 'set:open'], ...(S.net === 'online' && voice.on && DBG.on ? [[voice.mic ? (voice.muted ? 'MIC: MUTED' : 'MIC: ON') : 'MIC: NONE', 'mic']] : []), ...(S.edTest && S.mode === 'vr' ? [['BACK TO THE MAP EDITOR', 'edit']] : []), ...(DRAFT || !storeUI.store ? [[DRAFT ? 'BACK TO EDITOR' : 'HOME SCREEN', 'home']] : []), ['CLOSE', 'close']];
+    const ml = live ? ['Return to Training: the score for what is done now,', 'then back to the training room.', 'Restart: a new mission here (new suspect, hostage and bomb positions).'] : ['FRIENDS & PLAYERS: join friends, find other players,', 'and the players in this room.'];
+    panel.draw(S.net === 'online' || TUT ? 'MENU' : 'MENU  -  OFFLINE MODE', (S.net === 'online' ? roomTag() : TUT ? 'Tutorial' : 'No connection: playing alone') + (DBG.on ? '   ·   ' + perf.report() : ''), ml, mb); }
   else if (S.phase === 'ended') showEndPanel(); else if (S.phase === 'lobby' || M.training) showLobbyPanel(); else { panel.mesh.visible = false; S.panel = null; }
 }
 function tryPanel(o, d) {
@@ -730,17 +745,20 @@ function tryPanel(o, d) {
   if (act === 'mic') { toggleMic(); toggleMenu(true); return true; }
   if (storeUI.act(act)) return true;
   if (act === 'home') { goHome(); return true; }
-  if (act === 'gfx') { toggleGfx(); perf.fov = gfxMode() === 'quality' ? 0.35 : 1; applyGfx(world, renderer); toggleMenu(true); return true; }
+  if (act === 'gfx') { toggleGfx(); perf.fov = gfxMode() === 'quality' ? 0.35 : 1; applyGfx(world, renderer); if (S.panel === 'settings') showSettings(); else toggleMenu(true); return true; }
   if (act === 'wx') { cycleWx(); if (S.menu) toggleMenu(true); else showLobbyPanel(); return true; }
   if (act === 'tod') { cycleTod(); showLobbyPanel(); return true; }
   if (act === 'kh') { cycleKh(); showLobbyPanel(); return true; }
   if (act === 'role') { cycleRole(); showLobbyPanel(); return true; }
-  if (act.startsWith('fit:')) { const k = act.slice(4); if (k === 'done') { sfx.click(); if (storeUI.store && !storeUI.started()) storeUI.showStart(); else { S.panel = 'lobby'; showLobbyPanel(); } } else { if (k !== 'open') fitStep(k); showFit(k === 'open'); } return true; }
+  if (act.startsWith('fit:')) { const k = act.slice(4); if (k === 'done') { sfx.click(); if (storeUI.store && !storeUI.started()) storeUI.showStart(); else if (M.training) showSettings(); else { S.panel = 'lobby'; showLobbyPanel(); } } else { if (k !== 'open') fitStep(k); showFit(k === 'open'); } return true; }
   if (act === 'team') { pickTeam(); return true; }
-  if (act === 'supp') { setSuppressor(!SUPP.on); sfx.click(); toggleMenu(true); return true; }   // quest-store: the pistol's suppressor
+  if (act === 'supp') { setSuppressor(!SUPP.on); sfx.click(); if (S.panel === 'settings') showSettings(); else toggleMenu(true); return true; }   // quest-store: the pistol's suppressor
   if (act === 'map') { cycleMap(); return true; }
   if (act.startsWith('pick:')) { pickMission(act.slice(5)); return true; }
   if (act === 'bmaps') { sfx.click(); S.bstep = 'maps'; showLobbyPanel(); return true; }
+  if (act === 'bmenu') { sfx.click(); S.bstep = 'menu'; showLobbyPanel(); return true; }
+  if (act === 'set:open') { sfx.click(); showSettings(); return true; }
+  if (act === 'set:back') { sfx.click(); if (S.menu) toggleMenu(true); else { S.panel = 'lobby'; S.bstep = 'menu'; showLobbyPanel(); } return true; }
   if (act === 'bpage') { sfx.click(); S.bpage = (S.bpage | 0) + 1; showLobbyPanel(); return true; }
   if (act === 'end') { net.send({ t: 'end' }); toggleMenu(false); return true; }
   if (act === 'train') { net.send({ t: 'restart', wx: S.wxPick, map: 'training' }); sfx.beep(null, 900); return true; }
@@ -821,7 +839,7 @@ function onMsg2(m) {
   if (m.t === 'sig') { voice.signal(m.from, m.data); return; }
   if (storeUI.onMsg(m)) return;
   if (m.t === 'welcome' && m.spec) { S.watch = true; S.me.id = m.id; applyInit(m.init); placeWatch(); showLobbyPanel(); status('Spectating ' + (storeUI.store ? 'your friend' : 'room ' + S.room) + '. Left stick flies, right stick up and down; B or Y: menu.'); return; }   // quest-store: spectate
-  if (m.t === 'welcome') { S.watch = false; S.bstep = 'maps'; S.bpage = 0; const want = M.id; S.me.id = m.id; S.me.slot = m.slot; net.send({ t: 'role', r: myRole() }); applyInit(m.init); placeAtSpawn(); resetLoadout(); if (m.n === 1 && (m.ph !== 'active' || m.init.map === 'training') && want !== m.init.map) net.send({ t: 'map', m: want }); }   // first in an empty room: it loads the map you picked
+  if (m.t === 'welcome') { S.watch = false; S.bstep = 'menu'; S.bpage = 0; const want = M.id; S.me.id = m.id; S.me.slot = m.slot; net.send({ t: 'role', r: myRole() }); applyInit(m.init); placeAtSpawn(); resetLoadout(); if (m.n === 1 && (m.ph !== 'active' || m.init.map === 'training') && want !== m.init.map) net.send({ t: 'map', m: want }); }   // first in an empty room: it loads the map you picked
   else if (m.t === 'init') { applyInit(m.init); if (S.phase !== 'active' || M.training) showLobbyPanel(); }
   else if (m.t === 'full') status('That room is full (4 SWAT and 4 terrorists, or the mission has started). Try another code.');
   else if (m.t === 's') applySnap(m);
@@ -1559,7 +1577,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q175';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q176';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
