@@ -247,6 +247,11 @@ export class Room {
     if (q.get('tester') === '1') this.testers.add(id);
     if (q.get('full') === '1' || q.get('tester') === '1') this.full.add(id); this.gate = q.get('gate') === '1';
     if (mm || mmBack) { this.mm.add(id); this.host.sim.setTeam(id, 'tango'); }   // strangers play the terrorists
+    // quest-store: a free player only plays a full-game mission as a terrorist; mid-mission he would arrive as SWAT, so he waits
+    // for the lobby
+    else if (this.gate && !this.full.has(id) && this.host.sim.phase === 'active' && !this.host.sim.M.training && !STORE.demoMaps.includes(this.host.sim.M.id)) {
+      this.host.leave(id); this.socks.delete(id); try { server.send(JSON.stringify({ t: 'swatlocked', map: this.host.sim.M.id, mid: true })); } catch {} server.close(4003, 'Full-game mission in progress'); return new Response(null, { status: 101, webSocket: client });
+    }
     // (quick play: SWAT, like the owner)
     else if (qp || qpBack) this.qp.add(id);
     const bye = () => this.gone(id);
@@ -263,6 +268,11 @@ export class Room {
       // test mode reached the headset after it joined (its check was still out when the socket opened, or the code was typed in the room)
       if (m && m.t === 'tester') { if (this.env) readTesterToken(this.env, m.tt).then(ok => { if (!ok) return; this.testers.add(id); this.full.add(id); try { server.send(JSON.stringify({ t: 'testerok' })); } catch {} }); return; }
       if (m && m.t === 'team' && this.mm.has(id)) return;
+      // quest-store: free players lead as SWAT only on the demo's missions; on any other they play the terrorists
+      if (this.gate && m && (m.t === 'start' || m.t === 'restart')) { const sim = this.host.sim, tm = MAPS[m.map] ? m.map : sim.M.training ? sim.nextMap : sim.M.id;
+        if (tm && !STORE.demoMaps.includes(tm) && MAPS[tm] && !MAPS[tm].training) for (const p of sim.players.values()) if (!p.bot && p.team !== 'tango' && !this.full.has(p.id) && this.socks.has(p.id)) { p.team = 'tango'; try { this.socks.get(p.id).send(JSON.stringify({ t: 'swatlocked', map: tm })); } catch {} } }
+      if (this.gate && m && m.t === 'team' && m.team === 'swat' && !this.full.has(id)) { const sim = this.host.sim, tm = sim.M.training ? sim.nextMap : sim.M.id;
+        if (tm && !STORE.demoMaps.includes(tm)) { try { server.send(JSON.stringify({ t: 'swatlocked', map: tm })); } catch {} return; } }
       { const tm = m && (m.t === 'choose' || m.t === 'map' || m.t === 'restart' || m.t === 'start') && (m.m || m.map); if (tm && MAPS[tm] && MAPS[tm].test && !this.testers.has(id)) {
           const no = why => { try { server.send(JSON.stringify({ t: 'testonly', map: String(tm).slice(0, 24), why })); } catch {} };   // (said, not dropped silently: the board went on to the mansion)
           if (typeof m.tt === 'string' && this.env) readTesterToken(this.env, m.tt).then(ok => { if (!ok || !this.socks.has(id)) return testerWhy(this.env, m.tt).then(w => no('token refused: ' + (w || 'room closed'))); this.testers.add(id); this.full.add(id); onMsg(e); }); else no(this.env ? 'no token sent' : 'room has no env');   // the pick carries the token: check it, then take the pick

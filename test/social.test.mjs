@@ -111,4 +111,19 @@ plain.ws.close(); tst.ws.close(); await sleep(80);
     assert.equal((await get('terminal')).top.length, 1); k1.ws.close(); await sleep(50);
   }
 }
+// quest-store: a free player leads SWAT only on the demo's missions; on a full-game mission he is moved to the terrorists, and he
+// cannot join one already under way
+{
+  env.META_APP_SECRET = 'x'; const room = 'PAYD34';
+  const own = await join('/ws/' + room + '?name=OWN'); const rm = rooms.get(room); rm.full.add(own.id);
+  const fr = await join('/ws/' + room + '?name=FREE'); const sim = rm.host.sim;
+  fr.ws.send(JSON.stringify({ t: 'team', team: 'swat' })); await sleep(50);
+  own.ws.send(JSON.stringify({ t: 'start', map: 'mansion' })); await sleep(80); assert.equal(sim.players.get(fr.id).team, 'swat', 'the mansion: free as SWAT');
+  own.ws.send(JSON.stringify({ t: 'end' })); await sleep(50); sim.phase = 'ended';
+  own.ws.send(JSON.stringify({ t: 'restart', map: 'terminal' })); await sleep(80);
+  assert.equal(sim.M.id, 'terminal'); assert.equal(sim.players.get(fr.id).team, 'tango', 'full-game mission: the free player plays a terrorist'); assert.ok(fr.last('swatlocked'));
+  assert.equal(sim.players.get(own.id).team, 'swat');
+  const late = await join('/ws/' + room + '?name=LATE'); assert.ok(late.last('swatlocked') && late.last('swatlocked').mid, 'no joining a full-game mission under way as SWAT'); assert.ok(![...sim.players.values()].some(p => p.name === 'LATE'));
+  for (const c of [own, fr]) c.ws.close(); await sleep(50); delete env.META_APP_SECRET;
+}
 console.log('social tests passed'); process.exit(0);

@@ -107,8 +107,9 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
   function showBuy(why, from) {
     U.buyWhy = why; U.buyFrom = from; S.panel = 'buy'; placeBoard(); panel.mesh.visible = true;
     if (U.bought) return panel.draw('FULL GAME UNLOCKED', 'Thank you!', ['Every mission, online co-op and PvP, and the map editor', 'are yours on this account, on every headset.'], [['CONTINUE', 'st:nobuy']]);
-    const what = { editor: 'The map editor is part of the full game.', map: 'This mission is part of the full game.' }[why] || '';
-    const lines = [what, '', 'The demo: the mansion online, with friends and AI officers,', '   and any mission as a terrorist in someone else\'s room.', 'The full game adds:', '   the container terminal, Grand Prix, airport, casino tower,', '   stadium, club and winery to lead as SWAT, and the map editor.'];
+    const what = { editor: 'The map editor is part of the full game.', map: 'This mission is part of the full game.', swat: 'Leading this mission as SWAT is part of the full game.', swatmid: 'Your friend is on a full-game mission: join again when' }[why] || '';
+    const what2 = { swat: 'You are on the terrorist side for it.', swatmid: 'they are back in the lobby, and play it as a terrorist.' }[why];
+    const lines = [what, ...(what2 ? [what2] : []), '', 'The demo: the mansion online, with friends and AI officers,', '   and any mission as a terrorist in someone else\'s room.', 'The full game adds:', '   the container terminal, Grand Prix, airport, casino tower,', '   stadium, club and winery to lead as SWAT, and the map editor.'];
     if (U.buyErr) lines.push('', /CANCEL/i.test(U.buyErr) ? 'The purchase was cancelled or is not available yet.' : 'The purchase did not go through: ' + clip(U.buyErr, 44));   // Meta answers RESULT_CANCELED both when you back out and when the item can't be sold yet
     if (!unlock.store) { lines.push('', 'Get You Can\'t Hide on the Meta Horizon Store to unlock it.'); return panel.draw('FULL GAME', 'Meta Horizon Store', lines, [['OK', 'st:nobuy']]); }
     panel.draw('FULL GAME', unlock.price ? 'One purchase, ' + unlock.price : 'One purchase', lines, [['BUY THE FULL GAME' + (unlock.price ? '  ' + unlock.price : ''), 'st:buy'], ['NOT NOW', 'st:nobuy']]);
@@ -352,6 +353,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
       TEST.recheck().then(j => notify('TEST MAP REFUSED. Room: ' + room + '. Server check: ' + (j.ok ? 'OK' : (j.why || j.error || 'no')) + '. Token ' + tok + (j.ok === false ? '. Type the test code again.' : ''))); status(TEST.ok ? 'Confirming test mode with the room... pick the mission again in a moment.' : 'That mission is in test mode: CREDITS > DEBUG ON > TEST MODE to play it.'); if (TEST.ok) { U.testAsk = true; sendTester(); } return true; }
     if (m.t === 'testerok') { if (U.testAsk) status('Test mode confirmed in this room: pick the test mission again.'); U.testAsk = false; return true; }
     // the room refused a mission pick: leading it needs the full game, and the server did not see a confirmed purchase
+    if (m.t === 'swatlocked') { if (!unlock.full()) showBuy(m.mid ? 'swatmid' : 'swat', 'board'); return true; }
     if (m.t === 'locked') { if (!unlock.full()) { showBuy('map', 'board'); return true; }
       status('Your purchase could not be confirmed (' + (social.check || 'not checked') + '). Checking again...'); sendPass(); return true; }
     if (m.t === 'owner') { if (U.testWs !== net.ws) { U.testWs = net.ws; sendTester(); } U.owner = m.id; U.open = !!m.open; U.mmIds = m.mm || []; U.specs = m.specs || []; for (const id of U.specs) voice.mutePeer(id, true); applyMutes(); redrawPlayers(); if (m.id === S.me.id && U.created === S.room && (U.hostOpen || U.qpOpen) && !m.open && !U.sentOpen) { U.sentOpen = true; net.send({ t: 'open', v: true }); } return true; }
