@@ -2,7 +2,7 @@
 import { Sim, MAP_IDS } from './sim.js';
 export const TICK = 1 / 15;
 // what nobody can do while the squad waits for everyone to load the map
-const HOLD = new Set(['shot', 'shout', 'cuff', 'heal', 'throw', 'disarm', 'breaker', 'revive', 'door', 'pick', 'kick', 'cut', 'snip', 'hold', 'lockdoor', 'trapdoor', 'order']);
+const HOLD = new Set(['shot', 'shout', 'cuff', 'heal', 'medheal', 'hack', 'throw', 'disarm', 'breaker', 'revive', 'door', 'pick', 'kick', 'cut', 'snip', 'hold', 'lockdoor', 'trapdoor', 'order']);
 export class RoomHost {
   constructor(send) { this.send = send; this.sim = new Sim('training'); }   // send(idOrNull, object)
   get count() { let n = 0; for (const p of this.sim.players.values()) if (!p.bot) n++; return n; }   // humans: bots give their place up
@@ -23,6 +23,9 @@ export class RoomHost {
       case 'shout': s.shout(id); break;
       case 'cuff': s.cuff(id, m.n); break;
       case 'heal': s.heal(id); break;
+      case 'role': s.setRole(id, m.r); break;
+      case 'medheal': s.medheal(id, m.p); break;
+      case 'hack': s.hack(id, m.b); break;
       case 'end': s.endMission(id, 'radio'); break;
       case 'throw': s.throw(id, m); break;
       case 'disarm': s.disarm(id, m.d); break;

@@ -11,6 +11,10 @@ const r2 = v => Math.round(v * 100) / 100;
 export const PARTS = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'];   // wound bits 1,2,4,8,16,32
 export const WEATHER = ['clear', 'rain', 'fog', 'storm'];
 const SIGHT = { clear: 1, rain: 0.8, fog: 0.4, storm: 0.7 }, HEAR = { clear: 1, rain: 0.7, fog: 1, storm: 0.5 };   // weather hides you and covers noise
+// SWAT roles (picked in the lobby; AI officers take the ones nobody picked): the Breacher, the Technician (security cameras,
+// the drone, the door cam, instant defuse), Assault (extra mags, body armour, the less-lethal shotgun) and the Medic (heals
+// officers who have used their own med kit, carries the riot shield)
+export const ROLES = ['breacher', 'tech', 'assault', 'medic'];
 // 83.4 -> '1:23.4'
 export const fmtT = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
 const KNEEL = { k: 1, y: 1, u: 1, w: 1, h: 1 }, DONE = { d: 1, u: 1, i: 1, j: 1 }, SECURED = { d: 1, u: 1, j: 1 };
@@ -113,7 +117,7 @@ export class Sim {
     // last suspect down and each hostage shot adds KH_PENALTY seconds. Online rooms post the time to the map's leaderboard.
     this.kh = !!this.khPick && !M.training;
     if (this.kh) { this.bombs = []; for (const p of this.players.values()) if (p.team === 'tango') p.team = 'swat'; }
-    this.runT = 0; for (const p of this.players.values()) { p.entered = false; p.has = false; p.hp = 100; p.down = false; p.y = 0; p.lastShot = -9; p.lastShout = -9; p.w = 0; p.med = false; p.fl = 2; p.sm = 1; p.spawn = null; p.hold = 0; p.locks = 2; p.traps = 2; }
+    this.runT = 0; for (const p of this.players.values()) { p.entered = false; p.bag = Sim.MEDIC_BAG; p.has = false; p.hp = 100; p.down = false; p.y = 0; p.lastShot = -9; p.lastShout = -9; p.w = 0; p.med = false; p.fl = 2; p.sm = 1; p.spawn = null; p.hold = 0; p.locks = 2; p.traps = 2; }
     // PvP: as soon as one player has picked the terrorist side. Terrorist players start inside, at suspect posts far from the squad's way in.
     const tangos = [...this.players.values()].filter(p => p.team === 'tango'); this.pvp = !M.training && tangos.length > 0;
     if (this.pvp) {
@@ -139,6 +143,8 @@ export class Sim {
     const [x, z] = this.M.spawn[slot % 4];
     const p = { id, name: String(name || 'Officer').slice(0, 14), slot, hp: 100, down: false, hx: x, hy: 1.65, hz: z, y: 0, h: [x, 1.65, z, 0, 0, 0, 1], l: null, r: null, g: [0, 0], lastShot: -9, lastShout: -9, lastKick: -9, lastBrk: -9, has: false, w: 0, med: false, fl: 2, sm: 1, team: this.humans('swat') >= Sim.TEAM_MAX ? 'tango' : 'swat' };
     if (this.M.training) p.tr = { hits: 0, shots: 0, ns: 0 };
+    // no role until the player picks one (roles are behind the tester switch for now)
+    p.role = null;
     this.players.set(id, p); return p;
   }
   removePlayer(id) { this.players.delete(id); }
@@ -188,7 +194,8 @@ export class Sim {
     if (n.exec && n.st === 'c' && this.rnd() < 0.5) n.exec = null;   // a wounded suspect may lose his nerve
     this.ev({ e: 'hit', n: n.id, dead });
   }
-  hurt(p, dmg, part = 'torso') { if (p.down || !(dmg > 0)) return; if (!Number.isFinite(p.hp)) p.hp = 100; p.hp -= dmg; p.w |= 1 << PARTS.indexOf(part); this.ev({ e: 'hurt', p: p.id, part }); if (p.hp <= 0) { p.hp = 0; p.down = true; this.log.downs++; this.ev({ e: 'down', p: p.id }); } }
+  // Assault's body armour takes ARMOUR of the hit on the torso
+  hurt(p, dmg, part = 'torso') { if (p.down || !(dmg > 0)) return; if (p.role === 'assault' && part === 'torso') dmg *= 1 - Sim.ARMOUR; if (!Number.isFinite(p.hp)) p.hp = 100; p.hp -= dmg; p.w |= 1 << PARTS.indexOf(part); this.ev({ e: 'hurt', p: p.id, part }); if (p.hp <= 0) { p.hp = 0; p.down = true; this.log.downs++; this.ev({ e: 'down', p: p.id }); } }
   // quest-store: heard through floors too, but each storey between muffles it (about 10 m of distance per storey). Measured on the
   // ground plan alone, the casino's breach windows woke every suspect on the casino floor 60 m below, and all of them pathfinding
   // up to the suites in the same tick froze the game for a moment just as you came through the glass.
@@ -221,6 +228,18 @@ export class Sim {
   cuff(id, nid) {
     const p = this.players.get(id), n = this.npcs.find(q => q.id === nid); if (!p || p.down || !n || this.phase !== 'active' || p.team === 'tango' || n.held) return;
     if ((n.st === 's' || n.st === 'k' || n.st === 'y' || n.st === 'i') && this.near(p, n.x, n.y, n.z, 1.9)) { n.st = n.st === 'i' ? 'j' : 'u'; n.fake = false; this.ev({ e: 'cuff', n: n.id, p: id }); }
+  }
+  setRole(id, r) { const p = this.players.get(id); if (p && (r === null || ROLES.includes(r)) && (this.phase !== 'active' || this.M.training)) p.role = r; }
+  // the Medic's bag: patches up another officer, even one who has used his own med kit (MEDIC_BAG a mission)
+  medheal(id, tid) {
+    const p = this.players.get(id), q = this.players.get(tid); if (!p || !q || p === q || p.role !== 'medic' || p.down || q.down || p.team !== q.team || this.phase !== 'active') return;
+    if ((p.bag ?? Sim.MEDIC_BAG) <= 0 || q.hp >= 100 && !q.w || !this.near(p, q.hx, q.y, q.hz, 2)) return;
+    p.bag = (p.bag ?? Sim.MEDIC_BAG) - 1; q.hp = Math.min(100, q.hp + 60); q.w = 0; this.ev({ e: 'heal', p: tid, by: id });
+  }
+  // the Technician: a bomb defused on the spot, no wires
+  hack(id, bi) {
+    const p = this.players.get(id), b = this.bombs[bi]; if (!p || p.down || p.role !== 'tech' || p.team === 'tango' || !b || b.defused || b.failed || this.phase !== 'active' || !this.near(p, b.x, b.y - 0.8, b.z, 2)) return;
+    b.defused = true; b.n = b.order.length; this.ev({ e: 'hack', b: bi, p: id });
   }
   heal(id) { const p = this.players.get(id); if (!p || p.down || p.med || this.phase !== 'active') return; p.med = true; p.hp = Math.min(100, p.hp + 60); p.w = 0; this.ev({ e: 'heal', p: id }); }   // one med kit per officer per mission
   revive(id, tid) { const p = this.players.get(id), q = this.players.get(tid); if (p && q && !p.down && q.down && p.team === q.team && this.near(p, q.hx, q.y, q.hz, 1.8)) { q.down = false; q.hp = 40; this.ev({ e: 'revive', p: tid }); } }
@@ -718,7 +737,7 @@ export class Sim {
     return { result, lines, total, grade, time: Math.round(this.M.time - this.timer) };
   }
   snapshot() {
-    const P = [...this.players.values()].map(p => [p.id, p.name, p.slot, Math.round(p.hp), p.down ? 1 : 0, p.h, p.l, p.r, p.g, p.w | (p.med ? 64 : 0) | (p.fl << 7) | (p.sm << 9) | (p.team === 'tango' ? 2048 : 0) | (p.hold ? 4096 : 0) | ((p.locks || 0) & 3) << 13 | ((p.traps || 0) & 3) << 15 | (p.bot ? 1 << 17 | p.bot.st << 18 : 0), p.bot ? Math.round(this.t * 1000) : p.ts]);
+    const P = [...this.players.values()].map(p => [p.id, p.name, p.slot, Math.round(p.hp), p.down ? 1 : 0, p.h, p.l, p.r, p.g, p.w | (p.med ? 64 : 0) | (p.fl << 7) | (p.sm << 9) | (p.team === 'tango' ? 2048 : 0) | (p.hold ? 4096 : 0) | ((p.locks || 0) & 3) << 13 | ((p.traps || 0) & 3) << 15 | (p.bot ? 1 << 17 | p.bot.st << 18 : 0) | (ROLES.indexOf(p.role) + 1) << 22 | Math.min(7, p.bag ?? Sim.MEDIC_BAG) << 25, p.bot ? Math.round(this.t * 1000) : p.ts]);
     const N = this.npcs.map(n => [n.id, r2(n.x), r2(n.y), r2(n.z), r2(n.yaw), n.stun > 0 && (n.st === 'a' || n.st === 'g' || n.st === 'c') ? 'z' : n.st === 'c' && n.crouch ? 'h' : n.st, (n.kind === 's' && n.armed ? 1 : 0) | (n.crouch && n.st !== 'c' ? 2 : 0) | (n.rl > 0 ? 4 : 0) | (n.medic && n.medT > 0 ? 8 : 0)]);   // flags: armed, crouched, reloading, working on someone
     const E = this.events; this.events = [];
     const s = { t: 's', X: this.extractT > 0 ? Math.ceil(5 - this.extractT) : 0, ph: this.phase, tm: Math.ceil(this.timer), P, N, D: this.doorOpen.map(o => o ? 1 : 0).join(''), L: this.doorLocked.map(o => o ? 1 : 0).join(''), pw: this.night ? 0 : 1, T: this.doorTrap.join(''), G: this.gren.map(g => [g.k === 'flash' ? 0 : 1, r2(g.x), r2(g.y), r2(g.z)]), SM: this.smokes.map(s => [r2(s.x), r2(s.y), r2(s.z), Math.round(s.t * 10) / 10]), B: this.bombs.map(b => [b.cut.map(c => c ? 1 : 0).join(''), b.defused ? 1 : 0, b.n, b.fuse === undefined ? -1 : b.lit ? Math.ceil(b.fuse) : -2]), E };
@@ -732,6 +751,6 @@ export class Sim {
   }
 }
 Object.assign(Sim.prototype, BotMixin);   // SWAT bots: core/bots.js
-Sim.KH_PENALTY = 10;
+Sim.KH_PENALTY = 10; Sim.MEDIC_BAG = 4; Sim.ARMOUR = 0.4;
 Sim.MEDIC_MAX = 3; Sim.MEDIC_TIME = 4;   // PvP: AI suspects revive a downed human terrorist up to 3 times a mission, 4 s each
 Sim.RUN_FOR_COVER = 0.25;   // the share of suspects who run for cover when a fight starts (or when flanked); the rest stand and fight

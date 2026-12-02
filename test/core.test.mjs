@@ -809,4 +809,22 @@ await t('kill house: no bots, no bombs, no surrender, a clear posts a time with 
   host.message(1, { t: 'choose', kh: false }); host.message(1, { t: 'restart', map: 'mansion' }); assert.ok(!host.sim.kh);
   Sim.BOTS = was;
 });
+await t('SWAT roles: AI fill the rest, armour, the medic bag, instant defuse', () => {
+  const was = Sim.BOTS; Sim.BOTS = true;
+  const host = new RoomHost(() => { }); host.join(1, 'A'); host.join(2, 'B');
+  host.message(1, { t: 'role', r: 'medic' }); host.message(2, { t: 'role', r: 'assault' }); host.message(1, { t: 'start', map: 'mansion' }); const s = host.sim;
+  const bots = [...s.players.values()].filter(p => p.bot); assert.deepEqual(bots.map(b => b.role).sort(), ['breacher', 'tech'], 'bots take the free roles');
+  host.message(2, { t: 'role', r: 'tech' }); assert.equal(s.players.get(2).role, 'assault', 'no switching mid-mission');
+  const A = s.players.get(1), B = s.players.get(2);
+  B.hp = 100; s.hurt(B, 50, 'torso'); assert.equal(B.hp, 70, 'armour: 40% off a torso hit'); s.hurt(B, 20, 'legL'); assert.equal(B.hp, 50, 'not on the legs');
+  B.med = true; B.hx = A.hx + 1; B.hz = A.hz; B.y = A.y;
+  host.message(1, { t: 'medheal', p: 2 }); assert.equal(B.hp, 100, 'the medic heals an officer who used his kit'); assert.equal(A.bag, Sim.MEDIC_BAG - 1);
+  host.message(2, { t: 'medheal', p: 1 }); assert.equal(A.hp, 100); A.hp = 50; host.message(2, { t: 'medheal', p: 1 }); assert.equal(A.hp, 50, 'only the medic has the bag');
+  for (let i = 0; i < 9; i++) { B.hp = 10; host.message(1, { t: 'medheal', p: 2 }); } assert.equal(A.bag, 0); assert.equal(B.hp, 10, 'the bag runs out');
+  const b = s.bombs[0], tech = bots.find(q => q.role === 'tech'); assert.ok(b);
+  Object.assign(A, { hx: b.x, hz: b.z, y: b.y - 0.8 }); host.message(1, { t: 'hack', b: 0 }); assert.ok(!b.defused, 'only the technician');
+  s.hack(tech.id, 0); assert.ok(!b.defused, 'out of reach'); Object.assign(tech, { hx: b.x, hz: b.z, y: b.y - 0.8 }); s.hack(tech.id, 0); assert.ok(b.defused, 'instant');
+  const snap = s.snapshot(); const row = snap.P.find(r => r[0] === 1); assert.equal([null, 'breacher', 'tech', 'assault', 'medic'][row[9] >> 22 & 7], 'medic');
+  Sim.BOTS = was;
+});
 console.log(n + ' tests passed');
