@@ -20,6 +20,7 @@ import { createRopes } from './rope.js';
 import { createVREditor } from './vredit.js';
 import { createGun, pullTrigger, ejectMag, insertMag, release, rack, toggleMode, GUNS } from './core/weapon.js';
 import { RoomHost, TICK } from './core/host.js';
+import { fmtT } from './core/sim.js';
 import { makeStoreUI } from './store/ui.js';
 import { isRoomCode, randomRoomCode } from './store/roomcode.js';
 import { TEST } from './store/tester.js';
@@ -204,6 +205,8 @@ if (DRAFT) { $('solo').checked = true; setTimeout(() => { status('Testing your d
 const S = { hvtIds: [], rope: null, fly: null, fadeT: 0, ropeHint: '', mode: null, me: { id: 0, slot: 0, hp: 100, down: false, w: 0, med: false, fl: 2, sm: 1 }, doorTrap: level.doors.map(() => 0), deskCam: null, touch: false, tmove: { x: 0, y: 0 }, tmenu: false, figT: 0, lastPart: '', phase: 'lobby', timer: 600, doorOpen: level.doors.map(() => false), actors: new Map(), officers: new Map(), bombs: [], feetY: 0,
   net: 'offline', room: '', report: null, doorLocked: level.doors.map(() => false), bodyYaw: 0, panel: 'lobby', menu: false, deskPick: null, night: false, nvg: false, tool: 'hands', hintT: 0, wx: 'clear', wxPick: 'random', squad: [], secured: 0, civs: 5, defused: 0, light: false, now: 0, eye: 1.66, crouch: false, yaw: 0, pitch: 0, ads: false, reloading: false, tilt: +(localStorage.getItem('bl_tilt') || 0) };
 S.nextMap = MISSION_IDS[0]; S.todPick = 'random'; S.raceT = 0;
+// KILL HOUSE mode (lobby option): khPick the choice, kh this mission, khTop the boards fetched per map, khRank the last run's place
+S.khPick = false; S.kh = false; S.khLeft = 0; S.khTop = {}; S.khRank = null;
 const head = { pos: V(), quat: new THREE.Quaternion(), fwd: V(), yaw: 0 };
 const status = t => { $('status').textContent = t; };
 const lostHint = n => { if (n % 2 === 0) hint(head.pos.x + head.fwd.x * 1.2, head.pos.y - 0.1, head.pos.z + head.fwd.z * 1.2, 'CONNECTION LOST - REJOINING...'); };
@@ -441,6 +444,11 @@ const irLamp = new THREE.PointLight(0x58ff68, 0, 34, 1.1); camera.add(irLamp);  
 const weather = makeWeather(scene, () => level), WXS = ['random', 'clear', 'rain', 'fog', 'storm'];
 const pickTeam = () => { const t = S.me.team === 'tango' ? 'swat' : 'tango'; S.me.team = t; myBody.setTeam(t); sfx.click(); net.send({ t: 'team', team: t }); showLobbyPanel(); };
 const TODS = ['random', 'day', 'night'], cycleTod = () => { S.todPick = TODS[(TODS.indexOf(S.todPick) + 1) % TODS.length]; sfx.click(); if (M.training) net.send({ t: 'choose', tod: S.todPick }); };
+const cycleKh = () => { S.khPick = !S.khPick; sfx.click(); net.send({ t: 'choose', kh: S.khPick }); if (S.khPick) khFetch(M.training ? S.nextMap : M.id); };
+const khFetch = id => { if (!id || id.includes('_')) return; fetch('/api/kh?map=' + encodeURIComponent(id)).then(r => r.json()).then(j => { S.khTop[id] = j.top || []; if (S.panel === 'lobby' || S.panel === 'end') (S.panel === 'end' ? showEndPanel() : showLobbyPanel()); }).catch(() => { S.khTop[id] = 'off'; if (S.panel === 'lobby') showLobbyPanel(); }); };
+const khRow = (r, i) => (i + 1) + '.  ' + fmtT(r.ms / 1000) + '   ' + r.names;
+const khBoard = (id, k = 5) => { const t = S.khTop[id]; return !t ? ['Kill House board: loading...'] : t === 'off' ? ['Kill House board: needs the server (online rooms).'] : !t.length ? ['Kill House board: no times yet. Be the first.'] : ['KILL HOUSE BOARD', ...t.slice(0, k).map(khRow)]; };
+const khBtn = () => ['KILL HOUSE: ' + (S.khPick ? 'ON' : 'OFF'), 'kh'];
 const cycleWx = () => { S.wxPick = WXS[(WXS.indexOf(S.wxPick) + 1) % WXS.length]; sfx.click(); if (M.training) net.send({ t: 'choose', wx: S.wxPick }); };
 // main breaker in the plant room: throw the lever to cut every light in the house
 const breaker = (() => { const g = new THREE.Group(); const box = (w, h, d, c, x, y, z, basic) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), basic ? new THREE.MeshBasicMaterial({ color: c }) : new THREE.MeshLambertMaterial({ color: c })); m.position.set(x, y, z); return m; };
@@ -579,7 +587,7 @@ class Panel {
     // up to three buttons stack full width; more than that, the settings go two to a row and the last (START) runs full width
     if (btns.length <= 3) this.btns = btns.map(([text, act], i) => ({ x: 232, y: 676 - (btns.length - 1 - i) * 86, w: 560, h: 74, text, act }));
     else { const n = btns.length - 1, cols = n > 8 ? 3 : 2, rows = Math.ceil(n / cols), bw = cols === 3 ? 292 : 447; this.btns = btns.slice(0, n).map(([text, act], i) => ({ x: 60 + (i % cols) * (bw + (cols === 3 ? 14 : 10)), y: 676 - 86 * (rows - Math.floor(i / cols)), w: bw, h: 74, text, act })); const [t, a] = btns[n]; this.btns.push({ x: 60, y: 676, w: 904, h: 74, text: t, act: a }); }   // more than 8 settings: three to a row
-    for (const b of this.btns) { g.fillStyle = b.act === 'close' || b.act === 'wx' || b.act === 'gfx' || b.act === 'tod' || b.act === 'home' || /back$/.test(b.act) ? '#39424e' : b.act === 'team' ? (S.me.team === 'tango' ? '#8a2a1f' : '#1f4a8a') : '#1f7a3d'; g.fillRect(b.x, b.y, b.w, b.h); g.fillStyle = '#fff'; let f = 38; g.font = 'bold ' + f + 'px sans-serif'; while (f > 18 && g.measureText(b.text).width > b.w - 24) { f -= 2; g.font = 'bold ' + f + 'px sans-serif'; } g.textAlign = 'center'; g.fillText(b.text, b.x + b.w / 2, b.y + 51); }
+    for (const b of this.btns) { g.fillStyle = b.act === 'close' || b.act === 'wx' || b.act === 'gfx' || b.act === 'tod' || b.act === 'kh' || b.act === 'home' || /back$/.test(b.act) ? '#39424e' : b.act === 'team' ? (S.me.team === 'tango' ? '#8a2a1f' : '#1f4a8a') : '#1f7a3d'; g.fillRect(b.x, b.y, b.w, b.h); g.fillStyle = '#fff'; let f = 38; g.font = 'bold ' + f + 'px sans-serif'; while (f > 18 && g.measureText(b.text).width > b.w - 24) { f -= 2; g.font = 'bold ' + f + 'px sans-serif'; } g.textAlign = 'center'; g.fillText(b.text, b.x + b.w / 2, b.y + 51); }
     this.tex.needsUpdate = true;
   }
   place(x, y, z, tx, tz, k) { if (k) this.mesh.scale.setScalar(k); this.mesh.position.set(x, y, z); this.mesh.lookAt(tx, y, tz); this.mesh.updateMatrixWorld(true); }
@@ -614,7 +622,7 @@ function showLobbyPanel() {
   if (storeUI.holdsPanel()) return storeUI.redraw(); if (S.panel === 'fit' && M.training) return showFit(false); if (M.training) return showBoard(); S.panel = 'lobby'; panel.mesh.visible = true; const P = M.lobby; panel.place(P.x, P.y, P.z, P.tx, P.tz, BOARD_K);
   panel.draw("YOU CAN'T HIDE", M.op + '  -  ' + (S.net === 'online' ? roomTag() : S.net === 'solo' ? 'Offline (no connection)' : 'connecting'),
     [squadLine(), ...M.brief, 'Free hand: grip/trigger = doors, stick click = KICK,', 'HOLD A/X = TOOL WHEEL, tap = light, tap B/Y = SHOUT, hold = SQUAD. Helmet = NVG.',
-      'Gun hand A/X: drop mag  B/Y: bolt  stick: semi/auto. Radio: MENU', M.hint ? M.hint : M.id === 'mansion' ? 'Lights out: MAIN BREAKER in the basement plant room.' : M.id === 'grandprix' ? 'Lights out: MAIN BREAKER in the electrical room behind the garages.' : M.id === 'airport' ? 'Lights out: MAIN BREAKER in the electrical room behind airport police.' : 'Lights out: MAIN BREAKER in the operations building.'], [['MAP: ' + M.name + (M.test ? ' (TEST)' : ''), 'map'], ['WEATHER: ' + S.wxPick.toUpperCase(), 'wx'], ...(M.tods ? [['TIME: ' + S.todPick.toUpperCase(), 'tod']] : []), teamBtn(), ...(storeUI.store ? [['MAIN MENU', 'home']] : []), ['START ' + (pvpOn() ? 'PVP ' : '') + 'MISSION', 'start']]);
+      'Gun hand A/X: drop mag  B/Y: bolt  stick: semi/auto. Radio: MENU', M.hint ? M.hint : M.id === 'mansion' ? 'Lights out: MAIN BREAKER in the basement plant room.' : M.id === 'grandprix' ? 'Lights out: MAIN BREAKER in the electrical room behind the garages.' : M.id === 'airport' ? 'Lights out: MAIN BREAKER in the electrical room behind airport police.' : 'Lights out: MAIN BREAKER in the operations building.'], [['MAP: ' + M.name + (M.test ? ' (TEST)' : ''), 'map'], ['WEATHER: ' + S.wxPick.toUpperCase(), 'wx'], ...(M.tods ? [['TIME: ' + S.todPick.toUpperCase(), 'tod']] : []), khBtn(), teamBtn(), ...(storeUI.store ? [['MAIN MENU', 'home']] : []), ['START ' + (pvpOn() ? 'PVP ' : '') + 'MISSION', 'start']]);
 }
 // the mission board in the training room, in two steps (quest-store, 22 Nov): 1. pick the mission (built-in, published, a friend's
 // map, or the map editor); 2. its options (weather, time where the map has it, team) and START MISSION. Online, the room owner picks;
@@ -624,18 +632,18 @@ function showBoard() {
   S.panel = 'lobby'; panel.mesh.visible = true; const P = M.lobby; panel.place(P.x, P.y, P.z, P.tx, P.tz, BOARD_K); const T = trainLine(), cu = S.customList.find(c => c.id === S.nextMap), nx = MAPS[S.nextMap] || (cu ? { name: cu.name + ' (LOADING)', op: cu.name + '  (by ' + cu.creator + ')' } : MAPS[MISSION_IDS[0]]);
   const sub = 'Training facility  -  ' + (S.net === 'online' ? roomTag() : S.net === 'solo' ? (TUT ? 'Tutorial' : 'Offline') : 'connecting'), range = 'Range: hits ' + T.hits + '/' + T.shots + ' (' + T.acc + '%)   kill house ' + T.run + ' (best ' + T.best + ')';
   const label = (id, m) => (m ? m.name + (m.test ? ' (TEST)' : '') : id) + storeUI.lockTag(id).replace('   [FULL GAME]', ' [FULL]');
-  if (!storeUI.isOwner()) return panel.draw('MISSION BOARD', sub, [squadLine(), 'Next: ' + nx.op + '  (' + nx.name + ')', ...(nx.story || []).map(l => '  ' + l), 'Weather ' + S.wxPick.toUpperCase() + (nx.tods ? ', time ' + S.todPick.toUpperCase() : ''), '', 'The room owner picks the mission and starts it.', range], [teamBtn(), ['MAP EDITOR', 'edit']]);
+  if (!storeUI.isOwner()) return panel.draw('MISSION BOARD', sub, [squadLine(), 'Next: ' + nx.op + '  (' + nx.name + ')', ...(nx.story || []).map(l => '  ' + l), 'Weather ' + S.wxPick.toUpperCase() + (nx.tods ? ', time ' + S.todPick.toUpperCase() : '') + (S.khPick ? ',  KILL HOUSE' : ''), '', 'The room owner picks the mission and starts it.', range], [teamBtn(), ['MAP EDITOR', 'edit']]);
   if (S.bstep !== 'opts') {   // step 1: which mission
     const ids = [...missions(), ...S.customList.map(c => c.id).filter(id => !MISSION_IDS.includes(id))], pages = Math.max(1, Math.ceil(ids.length / BOARD_PAGE)); S.bpage = ((S.bpage | 0) % pages + pages) % pages;
     const page = ids.slice(S.bpage * BOARD_PAGE, S.bpage * BOARD_PAGE + BOARD_PAGE).map(id => [label(id, MAPS[id] || (S.customList.find(c => c.id === id) || {})), 'pick:' + id]);
     return panel.draw('PICK A MISSION', sub + (pages > 1 ? '   ·   page ' + (S.bpage + 1) + ' of ' + pages : ''), [squadLine(), range], [...page, ["FRIEND'S MAP", 'st:friend'], ...(pages > 1 ? [['MORE MISSIONS', 'bpage']] : []), ...(S.mode === 'vr' ? [['MAP EDITOR', 'edit']] : [])]);
   }
   // step 2: its options, then go
-  panel.draw('MISSION OPTIONS', sub, [squadLine(), 'Mission: ' + nx.op + '  (' + nx.name + ')' + storeUI.lockTag(S.nextMap), ...(nx.story || []).map(l => '  ' + l), ...(nx.test ? ['Test map  ·  test mode ' + (TEST.ok ? (TEST.off ? 'OFF' : 'ON') : 'NOT SET') + '  ·  build ' + BUILD] : []), range],
-    [['WEATHER: ' + S.wxPick.toUpperCase(), 'wx'], ...(nx.tods ? [['TIME: ' + S.todPick.toUpperCase(), 'tod']] : []), teamBtn(), ['CHANGE MISSION', 'bmaps'], ...(S.nextMap.startsWith('s_') ? [['REPORT THIS MAP', 'st:freport']] : []), ['START ' + (pvpOn() ? 'PVP ' : '') + 'MISSION', 'start']]);
+  panel.draw('MISSION OPTIONS', sub, [squadLine(), 'Mission: ' + nx.op + '  (' + nx.name + ')' + storeUI.lockTag(S.nextMap), ...(S.khPick ? [] : (nx.story || []).map(l => '  ' + l)), ...(nx.test ? ['Test map  ·  test mode ' + (TEST.ok ? (TEST.off ? 'OFF' : 'ON') : 'NOT SET') + '  ·  build ' + BUILD] : []), ...(S.khPick ? ['KILL HOUSE: kill every suspect, fastest time wins.', 'No AI officers, no bombs, no surrenders. +10 s per hostage shot.', ...(nx.test || S.nextMap.includes('_') ? ['(No leaderboard on test or player-made maps.)'] : khBoard(S.nextMap, 3))] : [range])],
+    [['WEATHER: ' + S.wxPick.toUpperCase(), 'wx'], ...(nx.tods ? [['TIME: ' + S.todPick.toUpperCase(), 'tod']] : []), khBtn(), teamBtn(), ['CHANGE MISSION', 'bmaps'], ...(S.nextMap.startsWith('s_') ? [['REPORT THIS MAP', 'st:freport']] : []), ['START ' + (pvpOn() ? 'PVP ' : '') + 'MISSION', 'start']]);
 }
 function pickMission(id) {
-  sfx.click(); S.nextMap = id; S.bstep = 'opts'; showLobbyPanel();
+  sfx.click(); S.nextMap = id; S.bstep = 'opts'; if (S.khPick) khFetch(id); showLobbyPanel();
   ensureCustom(id).then(ok => { if (ok && S.nextMap === id) { net.send({ t: 'choose', m: id }); showLobbyPanel(); } });
 }
 // BODY FIT (training board, VR): slide your own body forward/back and up/down under the headset; kept on this device
@@ -655,6 +663,11 @@ function showFit(place = true) {
 function showEndPanel() {
   const R = S.report; if (!R || S.menu) return; S.panel = 'end'; panel.mesh.visible = true; frontOfHead(1.9);
   const tm = Math.floor(R.time / 60) + ':' + String(R.time % 60).padStart(2, '0');
+  if (R.kh) {
+    const k = S.khRank && S.khRank.ms === R.ms ? S.khRank : null, posted = R.ms && S.net === 'online' && !(MAPS[R.map] || {}).test && !String(R.map).includes('_');
+    const extra = !R.ms ? [] : !posted ? ['Practice run: only online rooms post to the leaderboard.'] : k ? ['Leaderboard place: #' + k.rank + (k.best ? '  (your squad\'s best)' : ''), ...k.top.slice(0, 5).map(khRow)] : ['Posting your time...'];
+    return panel.draw(R.result, R.ms ? 'KILL HOUSE   Time ' + fmtT(R.ms / 1000) : 'KILL HOUSE', [...R.lines.map(l => l[0]), ...extra], [...(S.edTest ? [['BACK TO THE EDITOR', 'edit']] : []), ['RESTART', 'start'], ['TRAINING', 'train']]);
+  }
   panel.draw(R.result, R.pvp ? (R.winner === S.me.team ? 'YOUR SIDE WON' : 'YOUR SIDE LOST') + '   Time ' + tm : 'Grade ' + R.grade + '   Score ' + R.total + '/100   Time ' + tm, R.lines, [...(S.edTest ? [['BACK TO THE EDITOR', 'edit']] : []), ['RESTART', 'start'], ['TRAINING', 'train']]);
 }
 function frontOfHead(d) { const f = v1.copy(head.fwd).setY(0).normalize(); panel.place(head.pos.x + f.x * d, Math.max(head.pos.y, S.feetY + 1.2), head.pos.z + f.z * d, head.pos.x, head.pos.z, 1); }
@@ -690,6 +703,7 @@ function tryPanel(o, d) {
   if (act === 'gfx') { toggleGfx(); perf.fov = gfxMode() === 'quality' ? 0.35 : 1; applyGfx(world, renderer); toggleMenu(true); return true; }
   if (act === 'wx') { cycleWx(); if (S.menu) toggleMenu(true); else showLobbyPanel(); return true; }
   if (act === 'tod') { cycleTod(); showLobbyPanel(); return true; }
+  if (act === 'kh') { cycleKh(); showLobbyPanel(); return true; }
   if (act.startsWith('fit:')) { const k = act.slice(4); if (k === 'done') { sfx.click(); if (storeUI.store && !storeUI.started()) storeUI.showStart(); else { S.panel = 'lobby'; showLobbyPanel(); } } else { if (k !== 'open') fitStep(k); showFit(k === 'open'); } return true; }
   if (act === 'team') { pickTeam(); return true; }
   if (act === 'supp') { setSuppressor(!SUPP.on); sfx.click(); toggleMenu(true); return true; }   // quest-store: the pistol's suppressor
@@ -713,6 +727,7 @@ function hudText() {
   if (M.training) { const T = trainLine(); return { mm: 'RANGE', hp: S.me.hp, err: ERRS[ERRS.length - 1] || '', obj: 'HITS ' + T.hits + '/' + T.shots + '  NO-SHOOT ' + T.ns + '  HOUSE ' + T.run + ' (best ' + T.best + ')', mags: 'MAGS R' + guns.rifle.mags + ' P' + guns.pistol.mags + ' ' + guns.rifle.st.mode.toUpperCase() }; }
   if (S.spec) return { mm, hp: S.me.hp, err: '', obj: 'DOWN - SPECTATING ' + S.spec, mags: S.me.team === 'tango' ? 'TERRORIST' : 'SWAT' };
   if (S.pvp && S.me.team === 'tango') return { mm, hp: S.me.hp, err: ERRS[ERRS.length - 1] || '', obj: 'TERRORIST  HOSTAGES RESCUED ' + S.secured + '/' + S.civs + '  BOMBS LIVE ' + (S.bombs.length - S.defused) + (S.fuse != null ? '  VAULT ' + Math.floor(S.fuse / 60) + ':' + String(S.fuse % 60).padStart(2, '0') : '') + '  LOCKS ' + (S.me.locks || 0) + '  TRAPS ' + (S.me.traps || 0), mags: 'MAGS R' + guns.rifle.mags + ' P' + guns.pistol.mags + ' ' + guns.rifle.st.mode.toUpperCase() };
+  if (S.kh) { const el = Math.max(0, M.time - S.timer); return { mm: Math.floor(el / 60) + ':' + String(el % 60).padStart(2, '0'), hp: S.me.hp, err: ERRS[ERRS.length - 1] || '', obj: (voiceLine() ? voiceLine() + '  ' : '') + 'KILL HOUSE  SUSPECTS LEFT ' + S.khLeft, mags: 'MAGS R' + guns.rifle.mags + ' P' + guns.pistol.mags + ' ' + guns.rifle.st.mode.toUpperCase() }; }
   for (const [id, o] of S.officers) { const talk = !o.bot && voice.level(id) > 0.12; if (talk && !o.talk) { o.talk = new THREE.Sprite(TALK_MAT); o.talk.scale.set(0.14, 0.14, 1); o.talk.position.y = 0.48; o.talk.renderOrder = 998; o.head.add(o.talk); } if (o.talk) o.talk.visible = talk; }
   const squad = [...S.officers.values()].filter(o => o.bot).map(o => o.name + ' ' + (o.down ? 'DOWN' : BOT_ST[o.bst] || '')).join('  ');
   return { mm, hp: S.me.hp, err: ERRS[ERRS.length - 1] || '', obj: (voiceLine() ? voiceLine() + '  ' : '') + (S.pvp ? 'SWAT  ' : '') + (squad ? squad + '  ' : '') + 'HOSTAGES ' + S.secured + '/' + S.civs + '  BOMBS ' + S.defused + '/' + S.bombs.length + (S.fuse != null ? '  VAULT ' + Math.floor(S.fuse / 60) + ':' + String(S.fuse % 60).padStart(2, '0') : '') + (S.hvt ? '  HVT ' + S.hvt : '') + (S.wx !== 'clear' ? '  ' + S.wx.toUpperCase() : ''), mags: 'MAGS R' + guns.rifle.mags + ' P' + guns.pistol.mags + ' ' + guns.rifle.st.mode.toUpperCase() + '  ' + ({ hands: 'HANDS', pick: 'PICK', cutters: 'CUTTERS', cam: 'CAM' })[S.tool] + (S.nvg ? ' NVG' : '') + ' F' + S.me.fl + ' S' + S.me.sm };
@@ -734,7 +749,7 @@ function drawHud() {
   } else if (S.mode === 'desktop') {
     const G = gunIn(hands[1]);
     $('hud').textContent = (S.phase === 'active' ? h.mm : S.phase.toUpperCase()) + '   HP ' + h.hp + '   ' + h.obj + '   ' + h.mags + (G ? (G.st.mag === null ? '   NO MAG' : G.st.locked ? '   BOLT OPEN' : !G.st.chamber ? '   CHAMBER EMPTY' : '') : '') + (S.me.down ? '   ** DOWN **' : '') + (S.me.w ? '   HIT: ' + PARTS.filter((p, i) => S.me.w & (1 << i)).join(',') : '') + (S.me.med ? '' : '   MED 1');
-    if (S.touch) { $('bMic').style.display = S.net === 'online' && voice.on ? '' : 'none'; $('bMic').textContent = voice.mic ? (voice.muted ? 'MIC OFF' : 'MIC ON') : 'NO MIC'; $('bOrd').style.display = botsUp() ? '' : 'none'; $('tstart').style.display = S.phase !== 'active' || S.tmenu || M.training ? 'flex' : 'none'; $('tstart').classList.toggle('tr', !!M.training && !S.tmenu); $('bMap').textContent = M.training ? 'MISSION: ' + (MAPS[S.nextMap] || MAPS[MISSION_IDS[0]]).name : 'MAP: ' + M.name; $('bEnd').style.display = S.phase === 'active' && !M.training ? 'flex' : 'none'; $('bTool').textContent = tangoTools() && (S.tool === 'pick' || S.tool === 'cutters') ? toolLabel(S.tool, '') : ({ hands: 'HANDS', pick: 'PICK', cutters: 'CUTTER', cam: 'CAM' })[S.tool]; $('bFlash').textContent = 'FLASH ' + S.me.fl; $('bSmoke').textContent = 'SMOKE ' + S.me.sm; $('bMed').style.opacity = S.me.med ? 0.3 : 1; $('bWx').textContent = 'WEATHER: ' + S.wxPick.toUpperCase(); { const nx = M.training ? MAPS[S.nextMap] : M; $('bTod').style.display = $('tstart').style.display !== 'none' && nx && nx.tods ? 'flex' : 'none'; $('bTod').textContent = 'TIME: ' + S.todPick.toUpperCase(); } $('bTeam').style.display = $('tstart').style.display; $('bTeam').textContent = 'TEAM: ' + (S.me.team === 'tango' ? 'TERRORIST' : 'SWAT');  $('bMap').style.display = S.phase !== 'active' || M.training ? 'flex' : 'none'; $('bAim').classList.toggle('on', S.ads); }
+    if (S.touch) { $('bMic').style.display = S.net === 'online' && voice.on ? '' : 'none'; $('bMic').textContent = voice.mic ? (voice.muted ? 'MIC OFF' : 'MIC ON') : 'NO MIC'; $('bOrd').style.display = botsUp() ? '' : 'none'; $('tstart').style.display = S.phase !== 'active' || S.tmenu || M.training ? 'flex' : 'none'; $('tstart').classList.toggle('tr', !!M.training && !S.tmenu); $('bMap').textContent = M.training ? 'MISSION: ' + (MAPS[S.nextMap] || MAPS[MISSION_IDS[0]]).name : 'MAP: ' + M.name; $('bEnd').style.display = S.phase === 'active' && !M.training ? 'flex' : 'none'; $('bTool').textContent = tangoTools() && (S.tool === 'pick' || S.tool === 'cutters') ? toolLabel(S.tool, '') : ({ hands: 'HANDS', pick: 'PICK', cutters: 'CUTTER', cam: 'CAM' })[S.tool]; $('bFlash').textContent = 'FLASH ' + S.me.fl; $('bSmoke').textContent = 'SMOKE ' + S.me.sm; $('bMed').style.opacity = S.me.med ? 0.3 : 1; $('bWx').textContent = 'WEATHER: ' + S.wxPick.toUpperCase(); { const nx = M.training ? MAPS[S.nextMap] : M; $('bTod').style.display = $('tstart').style.display !== 'none' && nx && nx.tods ? 'flex' : 'none'; $('bTod').textContent = 'TIME: ' + S.todPick.toUpperCase(); } $('bKh').style.display = $('tstart').style.display; $('bKh').textContent = 'KILL HOUSE: ' + (S.khPick ? 'ON' : 'OFF'); $('bTeam').style.display = $('tstart').style.display; $('bTeam').textContent = 'TEAM: ' + (S.me.team === 'tango' ? 'TERRORIST' : 'SWAT');  $('bMap').style.display = S.phase !== 'active' || M.training ? 'flex' : 'none'; $('bAim').classList.toggle('on', S.ads); }
   }
 }
 
@@ -779,6 +794,7 @@ function onMsg2(m) {
   else if (m.t === 'init') { applyInit(m.init); if (S.phase !== 'active' || M.training) showLobbyPanel(); }
   else if (m.t === 'full') status('That room is full (4 SWAT and 4 terrorists, or the mission has started). Try another code.');
   else if (m.t === 's') applySnap(m);
+  else if (m.t === 'kh') { S.khRank = m; S.khTop[m.map] = m.top || []; if (S.panel === 'end') showEndPanel(); }
 }
 function applySnap(m) {
   loading.wait = m.W || null;
@@ -787,6 +803,7 @@ function applySnap(m) {
   S.hvt = ''; for (const [id, x, y, z, yaw, st, armed] of m.N) { const a = S.actors.get(id); if (a) a.target(x, y, z, yaw, st, armed); if (id > 100 && st === 'u') sec++; if (S.hvtIds.length === 1 && id === S.hvtId) S.hvt = st === 'u' || st === 'j' ? 'ARRESTED' : st === 'd' ? 'DOWN' : 'AT LARGE'; }
   if (S.hvtIds.length > 1) { const done = m.N.filter(r => S.hvtIds.includes(r[0]) && (r[5] === 'u' || r[5] === 'j' || r[5] === 'd')).length; S.hvt = done + '/' + S.hvtIds.length; }
   for (const a of S.actors.values()) a.g.visible = a.blob.visible = m.ph !== 'lobby'; for (const b of S.bombs) b.g.visible = m.ph !== 'lobby';
+  S.kh = !!m.K; if (S.kh) S.khLeft = m.N.filter(r => r[0] <= 100 && r[5] !== 'd').length;
   S.secured = sec; for (let i = 0; i < S.doorOpen.length; i++) { S.doorOpen[i] = m.D[i] === '1'; S.doorLocked[i] = m.L[i] === '1'; }
   S.defused = 0; S.fuse = null; S.fuseBomb = null; m.B.forEach((b, i) => { const o = S.bombs[i]; if (o) { o.set(b[0], b[1]); o.n = b[2]; o.timer(b[3]); } if (b[1]) S.defused++; else if (b[3] >= 0) { S.fuse = b[3]; S.fuseBomb = o; } });
   const seen = new Set(); S.squad = m.P.map(p => p[1]); S.squadT = m.P.map(p => p[9] & 2048 ? 'tango' : 'swat');
@@ -803,7 +820,7 @@ function applySnap(m) {
   if (m.R) S.report = m.R;
   if (m.RT != null) { const d = m.RT - S.raceT; S.raceT = Math.abs(d) > 0.6 ? m.RT : S.raceT + d * 0.25; }
   if (m.TP && S.net !== 'offline') S.todPick = m.TP;
-  if (m.TG) { m.TG.forEach((r, i) => { const t = targets[i]; if (!t) return; t.up = r[0]; t.tx = r[1]; if (t.hostile !== r[2]) { t.hostile = r[2]; t.board.material = r[2] ? tgTex.h : tgTex.n; } }); S.house = m.HS; S.tstats = m.TS; if (m.NM) { S.nextMap = m.NM; ensureCustom(m.NM); } if (m.WP && S.net !== 'offline') S.wxPick = m.WP; }
+  if (m.TG) { m.TG.forEach((r, i) => { const t = targets[i]; if (!t) return; t.up = r[0]; t.tx = r[1]; if (t.hostile !== r[2]) { t.hostile = r[2]; t.board.material = r[2] ? tgTex.h : tgTex.n; } }); S.house = m.HS; S.tstats = m.TS; if (m.NM) { S.nextMap = m.NM; ensureCustom(m.NM); } if (m.WP && S.net !== 'offline') S.wxPick = m.WP; if (m.KH != null && S.net !== 'offline' && S.khPick !== !!m.KH) { S.khPick = !!m.KH; if (S.khPick) khFetch(S.nextMap); } }
   for (const e of m.E) onEvent(e);
   if (S.phase !== prev) { S.menu = false; if (S.phase === 'ended') showEndPanel(); else if (S.phase === 'active' && !M.training) { panel.mesh.visible = false; S.panel = null; } else showLobbyPanel(); }
 }
@@ -1300,7 +1317,7 @@ function exitPrompt(dt) {
 let last = performance.now(), poseT = 0, lobbyT = 0;
 const arr7 = (p, q) => [+p.x.toFixed(3), +p.y.toFixed(3), +p.z.toFixed(3), +q.x.toFixed(4), +q.y.toFixed(4), +q.z.toFixed(4), +q.w.toFixed(4)];
 const code = h => h.item === 'rifle' ? 1 : h.item === 'pistol' ? 2 : h.item === 'mag' ? 3 : 0;
-// (Until q166 people behind walls stopped being drawn to save frame time: it made suspects and hostages pop in and out, so
+// (Until q167 people behind walls stopped being drawn to save frame time: it made suspects and hostages pop in and out, so
 // everyone is always drawn now.)
 function frame(t) {
   const c0 = performance.now();
@@ -1430,7 +1447,7 @@ function initTouch() {
   const bind = (id, down, up) => { const el = $(id); el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); initAudio(); el.classList.add('on'); down(); }); const end = () => { el.classList.remove('on'); if (up) up(); }; el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); el.addEventListener('pointerleave', end); };
   bind('bFire', () => { mouseL = true; }, () => { mouseL = false; }); bind('bAim', () => { S.ads = !S.ads; }); bind('bReload', () => deskKey('KeyR')); bind('bUse', () => deskKey('KeyE')); bind('bShout', () => deskKey('KeyF')); bind('bKick', () => deskKey('KeyQ'));
   bind('bMic', () => toggleMic()); bind('bOrd', () => { if (OW.open) closeOW(false); else openOW(); }); bind('bSwap', () => deskKey(hands[1].item === 'rifle' ? 'Digit2' : 'Digit1')); bind('bTool', () => deskKey({ hands: 'Digit4', pick: 'Digit5', cutters: 'Digit8', cam: 'Digit3' }[S.tool])); bind('bFlash', () => deskKey('Digit6')); bind('bSmoke', () => deskKey('Digit7')); bind('bMed', () => deskKey('KeyH')); bind('bNvg', () => deskKey('KeyN')); bind('bLight', () => deskKey('KeyT')); bind('bCrouch', () => deskKey('KeyC'));
-  bind('bMenu', () => { S.tmenu = !S.tmenu; hudT = 0; }); bind('bDusk', () => { net.send({ t: 'restart', wx: S.wxPick, tod: S.todPick, map: nextMission() }); S.tmenu = false; }); bind('bMap', () => { cycleMap(); hudT = 0; }); bind('bEnd', () => { net.send({ t: 'end' }); S.tmenu = false; }); bind('bHome', () => goHome()); bind('bTutT', () => { tut.showMenu(); S.tmenu = false; }); if (DRAFT) $('bHome').textContent = 'EDITOR'; bind('bWx', () => { cycleWx(); hudT = 0; }); bind('bTod', () => { cycleTod(); hudT = 0; }); bind('bTeam', () => { pickTeam(); hudT = 0; });
+  bind('bMenu', () => { S.tmenu = !S.tmenu; hudT = 0; }); bind('bDusk', () => { net.send({ t: 'restart', wx: S.wxPick, tod: S.todPick, map: nextMission() }); S.tmenu = false; }); bind('bMap', () => { cycleMap(); hudT = 0; }); bind('bEnd', () => { net.send({ t: 'end' }); S.tmenu = false; }); bind('bHome', () => goHome()); bind('bTutT', () => { tut.showMenu(); S.tmenu = false; }); if (DRAFT) $('bHome').textContent = 'EDITOR'; bind('bWx', () => { cycleWx(); hudT = 0; }); bind('bTod', () => { cycleTod(); hudT = 0; }); bind('bKh', () => { cycleKh(); hudT = 0; }); bind('bTeam', () => { pickTeam(); hudT = 0; });
   const stick = $('tstick'), knob = $('tknob'); let sid = null;
   const sMove = e => { const r = stick.getBoundingClientRect(), dx = (e.clientX - r.left - r.width / 2) / (r.width / 2), dy = (e.clientY - r.top - r.height / 2) / (r.height / 2), l = Math.max(1, Math.hypot(dx, dy)); S.tmove.x = dx / l; S.tmove.y = dy / l; knob.style.transform = `translate(${S.tmove.x * 34}px,${S.tmove.y * 34}px)`; };
   const sEnd = e => { if (e.pointerId !== sid) return; sid = null; S.tmove.x = S.tmove.y = 0; knob.style.transform = ''; };
@@ -1448,7 +1465,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q166';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q167';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

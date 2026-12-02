@@ -91,4 +91,24 @@ plain.ws.send(JSON.stringify({ t: 'open', v: true })); await sleep(80); rooms.ge
 assert.equal(soc.all("SELECT open FROM room WHERE code = 'TESTRM'")[0].open, 0, 'a room on a test map takes no strangers');
 for (let i = 0; i < 20; i++) await post('/api/tester', { code: '1' }); assert.equal((await post('/api/tester', { code: '246813579024' })).error, 'Too many tries today');
 plain.ws.close(); tst.ws.close(); await sleep(80);
+// KILL HOUSE leaderboard: rooms post cleared runs; a squad keeps its best; the board is public and sorted; junk is refused
+{
+  const kh = b => soc.fetch(new Request('https://social/internal/kh', { method: 'POST', body: JSON.stringify(b) })).then(body);
+  const get = m => worker.fetch(new Request('https://x.dev/api/kh?map=' + m), env).then(body);
+  let r = await kh({ map: 'mansion', ms: 95000, names: ['VIPER-27'], accts: ['a'.repeat(24)] }); assert.ok(r.ok && r.rank === 1 && r.best);
+  r = await kh({ map: 'mansion', ms: 80000, names: ['HAWK-11', 'VIPER-27'], accts: [] }); assert.equal(r.rank, 1);
+  r = await kh({ map: 'mansion', ms: 99000, names: ['VIPER-27'], accts: ['a'.repeat(24)] }); assert.equal(r.rank, 3); assert.ok(!r.best, 'a slower run does not replace the best');
+  assert.deepEqual((await get('mansion')).top.map(x => x.ms), [80000, 95000]);
+  assert.equal((await kh({ map: 'u_abc123', ms: 60000, names: ['X'] })).ok, false, 'no boards for player-made maps');
+  assert.equal((await kh({ map: 'mansion', ms: 1000, names: ['X'] })).ok, false, 'too fast to be real');
+  assert.deepEqual((await get('nowhere')).top, []);
+  // a room: a cleared run goes up once, and everyone in the room hears their place
+  {
+    const k1 = await join('/ws/KHRM22?name=EAGLE-3&t=' + A.ticket); await sleep(50); const rm = rooms.get('KHRM22'), sim = rm.host.sim;
+    k1.ws.send(JSON.stringify({ t: 'choose', kh: true })); k1.ws.send(JSON.stringify({ t: 'start', map: 'terminal' })); await sleep(100); k1.ws.send(JSON.stringify({ t: 'loaded' })); await sleep(100);
+    assert.ok(sim.kh); sim.timer = sim.M.time - 70; for (const n of sim.npcs) if (n.kind === 's') { n.st = 'd'; n.hp = 0; } await sleep(200);
+    const m = k1.last('kh'); assert.ok(m && m.map === 'terminal' && m.rank === 1 && Math.abs(m.ms - 70000) < 500, JSON.stringify(m));
+    assert.equal((await get('terminal')).top.length, 1); k1.ws.close(); await sleep(50);
+  }
+}
 console.log('social tests passed'); process.exit(0);

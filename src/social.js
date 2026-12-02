@@ -69,6 +69,8 @@ export class Social {
     q.exec('CREATE TABLE IF NOT EXISTS room (code TEXT PRIMARY KEY, open INTEGER, swat INTEGER, tango INTEGER, n INTEGER, lobby INTEGER, accts TEXT, at INTEGER)');
     // the mission the room is set for (QUICK PLAY: demo players only into the mansion)
     try { q.exec('ALTER TABLE room ADD COLUMN map TEXT'); } catch (e) { }
+    // KILL HOUSE leaderboard: each squad's best time per map (who: the squad's accounts, else callsigns, sorted)
+    q.exec('CREATE TABLE IF NOT EXISTS kh (map TEXT, who TEXT, names TEXT, n INTEGER, ms INTEGER, at INTEGER, PRIMARY KEY (map, who))');
   }
   all(q, ...a) { return [...this.sql.exec(q, ...a)]; }
   one(q, ...a) { return this.all(q, ...a)[0]; }
@@ -94,6 +96,7 @@ export class Social {
   }
   count(a) { return this.one('SELECT COUNT(*) AS n FROM friend WHERE a = ?', a).n; }
   block(a, b) { if (!a || !b || a === b) return; this.unfriend(a, b); this.sql.exec('INSERT OR IGNORE INTO block (a, b) VALUES (?, ?)', a, b); }
+  khTop(map) { return this.all('SELECT names, n, ms FROM kh WHERE map = ? ORDER BY ms LIMIT 10', map).map(r => ({ names: r.names, n: r.n, ms: r.ms })); }
   roomOf(code) { const r = this.one('SELECT * FROM room WHERE code = ? AND at > ?', code, Date.now() - ROOM_FRESH); return r || null; }
 
   async fetch(req) {
@@ -118,6 +121,16 @@ export class Social {
         this.sql.exec('INSERT OR REPLACE INTO tries (ip, day, n) VALUES (?, ?, ?)', b.ip || '', day, n + 1); this.sql.exec('DELETE FROM tries WHERE day < ?', day - 1);
         return json({ ok: true });
       }
+      // a cleared KILL HOUSE run from a room: keep the squad's best, answer with its place and the top ten
+      if (p === '/internal/kh') {
+        const map = String(b.map || '').slice(0, 24), ms = b.ms | 0, names = (b.names || []).slice(0, 8).map(cleanCallsign), accts = (b.accts || []).filter(a => /^[0-9a-f]{24}$/.test(a)).sort();
+        if (!/^[a-z0-9]{2,24}$/.test(map) || !names.length || ms < 5000 || ms > 36e5) return json({ ok: false });
+        const who = accts.length === names.length ? accts.join(',') : names.slice().sort().join(','), old = this.one('SELECT ms FROM kh WHERE map = ? AND who = ?', map, who);
+        if (!old || ms < old.ms) this.sql.exec('INSERT OR REPLACE INTO kh (map, who, names, n, ms, at) VALUES (?, ?, ?, ?, ?, ?)', map, who, names.join(', '), names.length, ms, now);
+        const rank = this.one('SELECT COUNT(*) AS n FROM kh WHERE map = ? AND ms < ?', map, ms).n + 1;
+        return json({ ok: true, rank, best: !old || ms < old.ms, top: this.khTop(map) });
+      }
+      if (p === '/internal/khtop') return json({ top: this.khTop(String(b.map || url.searchParams.get('map') || '').slice(0, 24)) });
       if (p === '/internal/request') return json({ res: this.request(b.from, b.to) });
       if (p === '/internal/block') { this.block(b.from, b.to); return json({ ok: true }); }
 

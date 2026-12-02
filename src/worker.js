@@ -2,6 +2,7 @@
 // /api/maps and /api/tex are the published-map library (one Library Durable Object with SQLite storage).
 import { RoomHost, TICK } from '../public/js/core/host.js';
 import { buildLevel, findPath, registerMap, MAPS } from '../public/js/core/level.js';
+import { MISSION_IDS } from '../public/js/core/level.js';
 import { compile, check } from '../public/js/core/maps/custom.js';
 import { cleanCallsign } from '../public/js/store/callsigns.js';
 import { Social, makeTicket, readTicket, ROOM_RE, makeTesterToken, readTesterToken, testerWhy, socialSecret, sameCode, makePass, readPass, makeDevToken, readDevToken, metaOwns } from './social.js';
@@ -34,6 +35,8 @@ export default {
     // quest-store: Digital Asset Links, so the Quest app (a Trusted Web Activity) may open this site full screen in VR. The
     // fingerprint is the public SHA-256 of the app's signing certificate (not a secret). An immersive app will not launch without it.
     if (url.pathname === '/.well-known/assetlinks.json') return new Response(JSON.stringify(ASSET_LINKS), { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=300' } });
+    // KILL HOUSE leaderboard, public: GET /api/kh?map=mansion -> { top: [{ names, n, ms }] }
+    if (url.pathname === '/api/kh') { const mp = url.searchParams.get('map') || ''; if (!MAPS[mp] || !social(env)) return json({ top: [] }); return social(env).fetch(new Request('https://social/internal/khtop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ map: mp }) })); }
     if (url.pathname === '/api/ice') return json(await iceServers(env));   // voice chat connection servers
     if (url.pathname === '/api/unlock' && req.method === 'POST') {   // quest-store: unlocks the full game on a development device (?dev=<creator code>)
       const body = await req.json().catch(() => ({})), want = env.CREATOR_CODE || '', got = typeof body.code === 'string' ? body.code : '';
@@ -174,6 +177,14 @@ export class Room {
     const S = this.env && this.env.SOCIAL; if (!S) return Promise.resolve(null);
     return S.get(S.idFromName('social')).fetch(new Request('https://social' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).then(r => r.json()).catch(() => null);
   }
+  // KILL HOUSE: a cleared run on one of the game's own maps (not a test map, not a player-made one) goes to the leaderboard once;
+  // everyone in the room is told the squad's place
+  khPost() {
+    const r = this.host.sim.report; if (!r || !r.kh || !r.ms || r === this.khDone) return; this.khDone = r;
+    const m = MAPS[r.map]; if (!m || m.test || r.map.includes('_') || !MISSION_IDS.includes(r.map)) return;
+    const accts = [...this.host.sim.players.values()].filter(p => !p.bot).map(p => this.acct.get(p.id) || '');
+    this.social('/internal/kh', { map: r.map, ms: r.ms, names: r.names, accts }).then(res => { if (res && res.ok) this.bcast({ t: 'kh', map: r.map, ms: r.ms, rank: res.rank, best: res.best, top: res.top }); });
+  }
   // a message that names a published map loads it from the library first (once per room)
   async ensureMap(mid) {
     if (typeof mid !== 'string' || !/^(u_[a-z0-9]{6,24}|s_\d{8})$/.test(mid) || MAPS[mid] || !this.env || !this.env.LIBRARY) return;
@@ -266,7 +277,7 @@ export class Room {
     };
     server.addEventListener('message', onMsg);
     server.addEventListener('close', bye); server.addEventListener('error', bye);
-    if (!this.timer) { let last = Date.now(); this.timer = setInterval(() => { const now = Date.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; try { this.host.tick(dt); } catch (e) { if (!this.tickErr || now - this.tickErr > 10000) { this.tickErr = now; console.error('room tick failed', e && e.stack || e); } } if (now - this.reportT > 5000) this.report(false); }, TICK * 1000); }   // a bad tick is logged, it does not stop the room
+    if (!this.timer) { let last = Date.now(); this.timer = setInterval(() => { const now = Date.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; try { this.host.tick(dt); this.khPost(); } catch (e) { if (!this.tickErr || now - this.tickErr > 10000) { this.tickErr = now; console.error('room tick failed', e && e.stack || e); } } if (now - this.reportT > 5000) this.report(false); }, TICK * 1000); }   // a bad tick is logged, it does not stop the room
     return new Response(null, { status: 101, webSocket: client });
   }
 }

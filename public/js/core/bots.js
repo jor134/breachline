@@ -18,7 +18,8 @@ export const BotMixin = {
   // Fill the squad: four minus the human SWAT players, at most three bots. Called from reset().
   spawnBots() {
     for (const [id, p] of this.players) if (p.bot) this.players.delete(id);
-    if (this.M.training || this.constructor.BOTS === false) return;   // tests switch bots off
+    // tests switch bots off; KILL HOUSE is humans only
+    if (this.M.training || this.kh || this.constructor.BOTS === false) return;
     const humans = [...this.players.values()], swat = humans.filter(p => p.team !== 'tango').length, n = Math.max(0, Math.min(3, 4 - swat));
     const used = new Set(humans.map(p => p.slot));
     for (let i = 0; i < n; i++) {

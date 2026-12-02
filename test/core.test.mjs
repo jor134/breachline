@@ -795,4 +795,18 @@ await t('a mission holds, frozen, until every player has loaded the map (or the 
   const r = new Sim('mansion'); r.addPlayer(1, 'a'); r.start(7); for (let i = 0; i < 460; i++) r.tick(0.1); assert.ok(r.timer < r.M.time);
   Sim.LOAD_WAIT = 0;
 });
+await t('kill house: no bots, no bombs, no surrender, a clear posts a time with the hostage penalty', () => {
+  const was = Sim.BOTS; Sim.BOTS = true;
+  const host = new RoomHost(() => { }); host.join(1, 'A'); host.join(2, 'B'); host.message(2, { t: 'team', team: 'tango' });
+  host.message(1, { t: 'choose', kh: true }); host.message(1, { t: 'start', map: 'mansion' }); const s = host.sim;
+  assert.ok(s.kh); assert.equal(s.bombs.length, 0); assert.ok(![...s.players.values()].some(p => p.bot), 'no AI officers'); assert.ok(!s.pvp && [...s.players.values()].every(p => p.team === 'swat'));
+  const sus = s.npcs.filter(n => n.kind === 's'), civ = s.npcs.find(n => n.kind === 'c'), p = s.players.get(1);
+  sus[0].hp = 100; s.surrender(sus[0]); assert.notEqual(sus[0].st, 's', 'never surrenders');
+  s.hitNpc(sus[0], 101, p, 'torso'); assert.equal(sus[0].st, 'd', 'down is dead, never incapacitated');
+  s.hitNpc(civ, 10, p, 'torso'); s.tick(1); assert.equal(s.phase, 'active');
+  for (const n of sus) { n.st = 'd'; n.hp = 0; } s.tick(1); assert.equal(s.phase, 'ended'); const R = s.report;
+  assert.equal(R.result, 'KILL HOUSE CLEARED'); assert.ok(R.kh); assert.equal(R.map, 'mansion'); assert.ok(Math.abs(R.ms - (2 + Sim.KH_PENALTY) * 1000) < 300, 'run time + 10 s: ' + R.ms); assert.deepEqual(R.names, ['A', 'B']);
+  host.message(1, { t: 'choose', kh: false }); host.message(1, { t: 'restart', map: 'mansion' }); assert.ok(!host.sim.kh);
+  Sim.BOTS = was;
+});
 console.log(n + ' tests passed');

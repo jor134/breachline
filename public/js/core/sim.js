@@ -11,6 +11,8 @@ const r2 = v => Math.round(v * 100) / 100;
 export const PARTS = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'];   // wound bits 1,2,4,8,16,32
 export const WEATHER = ['clear', 'rain', 'fog', 'storm'];
 const SIGHT = { clear: 1, rain: 0.8, fog: 0.4, storm: 0.7 }, HEAR = { clear: 1, rain: 0.7, fog: 1, storm: 0.5 };   // weather hides you and covers noise
+// 83.4 -> '1:23.4'
+export const fmtT = t => Math.floor(t / 60) + ':' + (t % 60).toFixed(1).padStart(4, '0');
 const KNEEL = { k: 1, y: 1, u: 1, w: 1, h: 1 }, DONE = { d: 1, u: 1, i: 1, j: 1 }, SECURED = { d: 1, u: 1, j: 1 };
 const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 
@@ -18,7 +20,7 @@ const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI;
 const LOAD_WAIT = 45;
 export class Sim {
   static TEAM_MAX = 4;   // players a side
-  constructor(mapId = 'mansion') { this.setMap(mapId); this.players = new Map(); this.pfLeft = 3; this.events = []; this.night = false; this.wxPick = 'random'; this.todPick = 'random'; this.raceT = 0; this.weather = 'clear'; this.reset(1); }
+  constructor(mapId = 'mansion') { this.setMap(mapId); this.players = new Map(); this.pfLeft = 3; this.events = []; this.night = false; this.wxPick = 'random'; this.todPick = 'random'; this.khPick = false; this.raceT = 0; this.weather = 'clear'; this.reset(1); }
   // Put a bomb at the edge of whatever it sits on, on the side an officer can stand at, wires toward him, so it is in arm's reach.
   edgeSpot(x, z, top, floorY) {
     const L = this.level, b = L.boxes.find(o => o.kind === 'furn' && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && Math.abs(o.y1 - top) < 0.25);
@@ -54,7 +56,7 @@ export class Sim {
   // Up to four SWAT and four terrorists. Someone joining a room whose SWAT side is full comes in as a terrorist, but only before the
   // mission starts (terrorist players begin inside, at the suspects' posts).
   canJoin() { if (this.humans('swat') < Sim.TEAM_MAX) return true; return (this.M.training || this.phase !== 'active') && this.humans('tango') < Sim.TEAM_MAX; }   // (the lobby is the training room)
-  choose(m) { if (this.M.training && MISSION_IDS.includes(m.m)) this.nextMap = m.m; if (m.wx === 'random' || WEATHER.includes(m.wx)) this.wxPick = m.wx; if (m.tod === 'random' || m.tod === 'day' || m.tod === 'night') this.todPick = m.tod; }
+  choose(m) { if (this.M.training && MISSION_IDS.includes(m.m)) this.nextMap = m.m; if (m.wx === 'random' || WEATHER.includes(m.wx)) this.wxPick = m.wx; if (m.tod === 'random' || m.tod === 'day' || m.tod === 'night') this.todPick = m.tod; if (typeof m.kh === 'boolean') this.khPick = m.kh; }
   setMap(id) { this.level = buildLevel(MAPS[id] ? id : 'mansion'); this.M = this.level.map; this.mapId = this.level.id; this.targets = null; }
   reset(seed) {
     this.seed = seed >>> 0; this.rnd = rng32(this.seed); const rnd = this.rnd;
@@ -107,6 +109,10 @@ export class Sim {
     // a timed bomb (M.fuse, the bank's vault): the first one (bombMust) runs its own clock, started the moment the squad goes in
     if (M.fuse && this.bombs[0]) { this.bombs[0].fuse = M.fuse; this.bombs[0].lit = false; }
     if (M.training) this.setupTraining();
+    // KILL HOUSE: humans only (no AI officers), everyone on the SWAT side, no bombs, suspects never give up; the clock stops on the
+    // last suspect down and each hostage shot adds KH_PENALTY seconds. Online rooms post the time to the map's leaderboard.
+    this.kh = !!this.khPick && !M.training;
+    if (this.kh) { this.bombs = []; for (const p of this.players.values()) if (p.team === 'tango') p.team = 'swat'; }
     this.runT = 0; for (const p of this.players.values()) { p.entered = false; p.has = false; p.hp = 100; p.down = false; p.y = 0; p.lastShot = -9; p.lastShout = -9; p.w = 0; p.med = false; p.fl = 2; p.sm = 1; p.spawn = null; p.hold = 0; p.locks = 2; p.traps = 2; }
     // PvP: as soon as one player has picked the terrorist side. Terrorist players start inside, at suspect posts far from the squad's way in.
     const tangos = [...this.players.values()].filter(p => p.team === 'tango'); this.pvp = !M.training && tangos.length > 0;
@@ -176,7 +182,7 @@ export class Sim {
     if (n.shield) { n.exec = null; this.unshield(n, 'shot'); }   // hit anywhere, he lets her go
     if (!justified && !n.flagged) { n.flagged = true; if (n.st === 's' || n.st === 'k' || n.st === 'u' || wasDown) this.log.execution++; else this.log.unauth++; }
     if (wasDown) { n.st = 'd'; n.just = false; }
-    else if (dead) { n.cov = null; n.crouch = false; n.stun = 0; n.st = part === 'head' || this.rnd() < 0.25 ? 'd' : 'i'; n.just = justified; n.armed = false; n.path = null; }   // most body hits incapacitate: the suspect can still be arrested
+    else if (dead) { n.cov = null; n.crouch = false; n.stun = 0; n.st = this.kh || part === 'head' || this.rnd() < 0.25 ? 'd' : 'i'; n.just = justified; n.armed = false; n.path = null; }   // most body hits incapacitate: the suspect can still be arrested
     else if (n.st === 'g' || n.st === 'a') this.engage(n, p, 0.3);
     else if (n.st === 'c' && n.hp < 60 && this.rnd() < 0.35) this.surrender(n);
     if (n.exec && n.st === 'c' && this.rnd() < 0.5) n.exec = null;   // a wounded suspect may lose his nerve
@@ -203,11 +209,12 @@ export class Sim {
       n.shouts++;
       let pr = (n.hvt ? 0.45 : 1) * ((1 - n.resolve) * (n.st === 'g' ? 1.3 : n.st === 'c' ? 0.6 : 1) * (n.hp < 60 ? 1.6 : 1) + 0.1 * (n.shouts - 1)) * (n.stun > 0 ? 2.5 : 1);   // a stunned suspect gives up far more readily
       if (n.shield) { const close = Math.hypot(n.x - p.hx, n.z - p.hz) < 4; pr *= 0.5 * (n.hp < 60 ? 2 : 1) * (close ? 1.8 : 1); }   // with a hostage he has leverage: harder to talk down, unless hurt or cornered
-      if (this.rnd() < pr) this.surrender(n);
+      if (this.kh) { if (n.st !== 'c') this.engage(n, p, 0.5 + this.rnd() * 0.4); }
+      else if (this.rnd() < pr) this.surrender(n);
       else if (!(n.stun > 0)) { this.ev({ e: 'say', n: n.id, k: 'defy' }); if (n.st !== 'c') this.engage(n, p, 0.5 + this.rnd() * 0.4); }
     }
   }
-  surrender(n) { if (n.shield) this.unshield(n, 'surrender'); n.grab = null; n.exec = null; n.cov = null; n.crouch = false; n.stun = 0; n.st = 's'; n.tS = 0; n.path = null; n.armed = false; n.fake = n.fakeChance; n.fakeChance = false; n.fakeAt = 3.5 + this.rnd() * 4; this.ev({ e: 'say', n: n.id, k: 'surrender' }); }
+  surrender(n) { if (this.kh) return; if (n.shield) this.unshield(n, 'surrender'); n.grab = null; n.exec = null; n.cov = null; n.crouch = false; n.stun = 0; n.st = 's'; n.tS = 0; n.path = null; n.armed = false; n.fake = n.fakeChance; n.fakeChance = false; n.fakeAt = 3.5 + this.rnd() * 4; this.ev({ e: 'say', n: n.id, k: 'surrender' }); }
   engage(n, p, react) { if (n.kind === 's' && n.st !== 'c' && !n.spotSaid) { n.spotSaid = true; this.ev({ e: 'say', n: n.id, k: 'spot' }); }   // quest-store: a suspect calls out when he first goes for you
     if ((n.hvt || n.guard) && !n.rally) { n.rally = true; for (const q of this.npcs) if ((q.hvt || q.guard) && q !== n && (q.st === 'g' || q.st === 'a')) this.engage(q, p, react + 0.3); n.rally = false; }   // the boss and his guards fight together
     n.wantCover = !n.cov && this.rnd() < Sim.RUN_FOR_COVER; /* most stand their ground and fight; a quarter run for cover */ n.crouch = false; n.st = 'c'; n.react = react; n.cool = 0; n.burst = 2 + Math.floor(this.rnd() * 3); n.tgt = p.id; n.lost = 0; n.path = null; n.lk = [p.hx, p.hz, p.y]; }
@@ -606,6 +613,7 @@ export class Sim {
   endMission(id, how = 'radio') {
     if (this.phase !== 'active' || !this.players.has(id) || this.M.training) return;
     if (this.pvp) { if (this.players.get(id).team === 'tango') return; return this.endPvp('tango', how === 'exit' ? 'SWAT WALKED OUT' : 'SWAT CALLED IT OFF'); }
+    if (this.kh) { this.phase = 'ended'; this.report = this.khReport('KILL HOUSE ABANDONED'); this.ev({ e: 'end', result: this.report.result }); return; }
     const civ = this.npcs.filter(n => n.kind === 'c'), done = this.bombs.every(b => b.defused) && civ.every(n => n.st === 'u' || n.st === 'd');
     this.left = how; this.phase = 'ended'; this.report = this.score(done ? 'MISSION COMPLETE' : 'MISSION INCOMPLETE'); this.ev({ e: 'end', result: this.report.result });
   }
@@ -642,6 +650,11 @@ export class Sim {
       if (this.timer <= 0) return this.endPvp('tango', this.bombs.some(b => !b.defused) ? 'TIME UP - DETONATION' : 'TIME UP');
       return;
     }
+    if (this.kh) {
+      const kr = sus.every(n => n.st === 'd') ? 'KILL HOUSE CLEARED' : ps.length && ps.every(p => p.down) ? 'SQUAD DOWN' : this.timer <= 0 ? 'TIME UP' : null;
+      if (kr) { this.phase = 'ended'; this.report = this.khReport(kr); this.ev({ e: 'end', result: kr }); }
+      return;
+    }
     let result = null;
     if (this.timer <= 0 && this.bombs.some(b => !b.defused)) result = 'DETONATION';
     else if (ps.length && ps.every(p => p.down)) result = 'SQUAD DOWN';
@@ -663,6 +676,16 @@ export class Sim {
       ['AI crew down or arrested ' + sus.filter(n => SECURED[n.st]).length + '/' + sus.length, null],
       ['SWAT: ' + names(false), null], ['Terrorists: ' + names(true), null]] };
     this.ev({ e: 'end', result });
+  }
+  // KILL HOUSE result: the run time (from the moment everyone had loaded), plus the hostage penalty. ms is set only for a clear.
+  khReport(result) {
+    const run = Math.max(0, this.M.time - this.timer), hits = this.log.civHit, pen = hits * Sim.KH_PENALTY, clear = result === 'KILL HOUSE CLEARED';
+    const sus = this.npcs.filter(n => n.kind === 's'), humans = [...this.players.values()].filter(p => !p.bot);
+    const lines = [['Suspects killed ' + sus.filter(n => n.st === 'd').length + '/' + sus.length, null], ['Run time ' + fmtT(run), null]];
+    if (hits) lines.push(['Hostages shot x' + hits + '  (+' + pen + ' s)', null]);
+    if (clear) lines.push(['Final time ' + fmtT(run + pen), null]);
+    lines.push(['Squad: ' + humans.map(p => p.name).join(', '), null]);
+    return { result, kh: true, map: this.mapId, ms: clear ? Math.round((run + pen) * 1000) : 0, names: humans.map(p => p.name), time: Math.round(run + pen), grade: '-', total: 0, lines };
   }
   // penalties halved on 23 Nov 2026 (players were getting F more often than not)
   score(result) {
@@ -701,12 +724,14 @@ export class Sim {
     const s = { t: 's', X: this.extractT > 0 ? Math.ceil(5 - this.extractT) : 0, ph: this.phase, tm: Math.ceil(this.timer), P, N, D: this.doorOpen.map(o => o ? 1 : 0).join(''), L: this.doorLocked.map(o => o ? 1 : 0).join(''), pw: this.night ? 0 : 1, T: this.doorTrap.join(''), G: this.gren.map(g => [g.k === 'flash' ? 0 : 1, r2(g.x), r2(g.y), r2(g.z)]), SM: this.smokes.map(s => [r2(s.x), r2(s.y), r2(s.z), Math.round(s.t * 10) / 10]), B: this.bombs.map(b => [b.cut.map(c => c ? 1 : 0).join(''), b.defused ? 1 : 0, b.n, b.fuse === undefined ? -1 : b.lit ? Math.ceil(b.fuse) : -2]), E };
     if (this.report) s.R = this.report;
     if (this.wait > 0) { const hs = [...this.players.values()].filter(p => !p.bot); s.W = [hs.filter(p => p.ready).length, hs.length, Math.ceil(this.wait)]; }
+    if (this.kh) s.K = 1;
     if (this.M.race) s.RT = Math.round(this.raceT * 100) / 100;
     if (this.M.training) s.TP = this.todPick;
-    if (this.targets && this.M.training) { s.TG = this.targets.map(t => [t.up, r2(t.x), t.hostile ? 1 : 0]); const H = this.house; s.HS = [H.on ? 1 : 0, Math.round(H.t * 10) / 10, H.best, H.last, H.ns]; s.TS = [...this.players.values()].map(p => [p.id, p.tr ? p.tr.hits : 0, p.tr ? p.tr.shots : 0, p.tr ? p.tr.ns : 0]); s.NM = this.nextMap; s.WP = this.wxPick; }
+    if (this.targets && this.M.training) { s.TG = this.targets.map(t => [t.up, r2(t.x), t.hostile ? 1 : 0]); const H = this.house; s.HS = [H.on ? 1 : 0, Math.round(H.t * 10) / 10, H.best, H.last, H.ns]; s.TS = [...this.players.values()].map(p => [p.id, p.tr ? p.tr.hits : 0, p.tr ? p.tr.shots : 0, p.tr ? p.tr.ns : 0]); s.NM = this.nextMap; s.WP = this.wxPick; s.KH = this.khPick ? 1 : 0; }
     return s;
   }
 }
 Object.assign(Sim.prototype, BotMixin);   // SWAT bots: core/bots.js
+Sim.KH_PENALTY = 10;
 Sim.MEDIC_MAX = 3; Sim.MEDIC_TIME = 4;   // PvP: AI suspects revive a downed human terrorist up to 3 times a mission, 4 s each
 Sim.RUN_FOR_COVER = 0.25;   // the share of suspects who run for cover when a fight starts (or when flanked); the rest stand and fight
