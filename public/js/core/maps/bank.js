@@ -156,7 +156,11 @@ function extra({ boxes }) {
   // model stacked on them) let bullets through: their boxes only approximate the model, so shots stopped in the air round them and
   // left marks on nothing. They still stop people and block sight.
   const ov = (a, c) => Math.max(0, Math.min(a[1], c[1]) - Math.max(a[0], c[0])) * Math.max(0, Math.min(a[5], c[5]) - Math.max(a[4], c[4]));
-  for (const a of BOXES) { const [x0, x1, y0, y1, z0, z1] = a; if (underfoot(x0, x1, y1, z0, z1)) continue;
+  // (bank_kit walls in, 12 m tall, any cell with no floor beside one with a floor: right at the hall's edges, but also two strips by the
+  // grand stairs (x 12.5 and 23.75, z 7-12), where they stood as invisible walls in the open hall and took bullet marks in mid-air.
+  // Away from the side walls (x 5..35) such a strip is only a gap at floor level: a waist-high fence, which bullets pass.)
+  for (const a of BOXES) { const [x0, x1, y0, y1, z0, z1] = a; if (y0 === 0 && y1 >= 11.9 && x0 > 5 && x1 < 35 && z0 > 1.5 && z1 < 76) { box('screen', x0, x1, 0, 1.1, z0, z1); continue; } }
+  for (const a of BOXES) { const [x0, x1, y0, y1, z0, z1] = a; if (y0 === 0 && y1 >= 11.9 && x0 > 5 && x1 < 35 && z0 > 1.5 && z1 < 76) continue; if (underfoot(x0, x1, y1, z0, z1)) continue;
     const area = (x1 - x0) * (z1 - z0), base = y0 > 3 ? LAND : 0;
     const low = y1 - base < 2.6 && !BOXES.some(c => c !== a && c[2] >= y1 - 0.06 && c[2] <= y1 + 0.3 && ov(a, c) > 0.3 * Math.min(area, (c[1] - c[0]) * (c[5] - c[4])));
     box(low ? 'screen' : 'scene', x0, x1, y0, y1, z0, z1); }

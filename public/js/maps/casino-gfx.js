@@ -7,7 +7,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { makeCCTV } from './cctv.js';
 import { sheen, tex, grid, envMap, pbrMats } from '../mats.js';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
-import { setRotor } from '../audio.js';
+import { setRotor, setVenueMusic, setVenueMix } from '../audio.js';
 import { H, FOOT, WING, MAIN, F3, ROOF, POD, HELI, SHAFT, CAR, CANOPY, WINX, COLUMNS, ROPES, inHeli, FLY, LIFT, ARC, arcPt } from '../core/maps/casino.js';
 
 let MATS_SLOT = null, tod = 'dusk', signs = [], glows = [], heli = null, cctv = null, towerM = null, skyM = null, lifts = null, liftGlow = [], dark = false, inner = null;
@@ -218,11 +218,12 @@ function buildHeli(MATS) {
 const CAMS = [['CAM 01 CASINO', [58.5, 6.0, 9.5], [32, 0, 36]], ['CAM 02 CAGE', [71.2, 3.2, 19.4], [62, 0.6, 11]], ['CAM 03 LOBBY', [15, 3.3, 55.4], [44, 0, 50]],
   ['CAM 04 HIGH LIMIT', [13.4, 3.2, 8.6], [3, 0, 26]], ['CAM 05 SUITES', [16.6, F3 + 3.2, 9.5], [55, F3, 9.5]], ['CAM 06 ROOF', [55, ROOF + 3.5, 1], [30, ROOF, 15]]];
 
+const floorMix = { g: -1, c: 0 };
 export default {
   get env() { return tod === 'night' ? NIGHT : DUSK; },
   envs: { dusk: DUSK, night: NIGHT },
   setTod(t) { tod = t === 'night' ? 'night' : 'dusk'; },
-  dispose() { if (cctv) cctv.dispose(); cctv = null; },
+  dispose() { if (cctv) cctv.dispose(); cctv = null; setVenueMusic(null, false); floorMix.g = -1; },
   // The lift (models/lift/elevator.glb, "Elevator" by ART_LOLL): one copy at each stop, the cage inside the car's walls and the frame and
   // call button on the landing side. Its door panels slide with the game's lift doors (tick); the game's own door slab is hidden (liftDoors).
   liftDoors() { return !!lifts; },
@@ -468,6 +469,12 @@ export default {
   // the helicopter's rotors turn; once nobody is aboard for a few seconds in a live mission it climbs away (and comes back for anyone who spawns in it).
   // The CCTV wall refreshes one camera at a time, only while someone stands in the security office with the power on.
   tick(dt, { S, head, officers, renderer, scene, level }) {
+    // the gaming floor's din (sfx/casino_floor.blx, a pachinko-hall recording, looped): full on the casino floor and in its lobby,
+    // a muffled hum in the back of house and the floors above, faint on the roof and the fly-in. (Asked for every frame: it starts
+    // as soon as the sound system is up and does nothing once playing.)
+    { setVenueMusic('sfx/casino_floor.blx', true); const p = head.pos, onFloor = p.y < 6 && p.x > MAIN.x0 - 6 && p.x < MAIN.x1 && p.z > MAIN.z0 && p.z < MAIN.z1 + 8;
+      const g = onFloor ? 0.6 : p.y < 7 ? 0.2 : p.y < 30 ? 0.1 : 0.03, c = onFloor ? 16000 : 700;
+      if (Math.abs(g - floorMix.g) > 0.01 || Math.abs(c - floorMix.c) > 5) { floorMix.g = g; floorMix.c = c; setVenueMix(g, c); } }
     if (MATS_SLOT) MATS_SLOT.uniforms.time.value = performance.now() / 1000;
     if (inner && inner.root.userData.zones) {   // show the casino floor and the suites only from where they can be seen
       const Z = inner.root.userData.zones, p = head.pos, live = !!S.mode, inCar = p.x > CAR.x0 && p.x < CAR.x1 && p.z > CAR.z0 && p.z < CAR.z1;

@@ -35,3 +35,8 @@ a man's "help") is the same take pitch-shifted with its formants.
 
 **stadium roar** by mrmark81, from Pixabay (stadium-roar-concert-for-hire-message-me-471943), Pixabay Content License. Made into a
 seamless 24 s mono loop (its last 2 s cross-faded into its start). Shipped as .blx (tools/obf_audio.py).
+
+## Casino floor (`casino_floor.blx`)
+
+**Pachinko ambience** from freesound_community, via Pixabay (pachinko-ambience-72179), Pixabay Content License. Made into a seamless
+41 s mono loop (its last 2.5 s cross-faded into its start). Shipped as .blx (tools/obf_audio.py).

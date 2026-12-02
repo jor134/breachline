@@ -61,6 +61,18 @@ try { renderer.xr.setFoveation(1); } catch { }
 // Chrome and Edge expose it too, but over OpenXR (Virtual Desktop) they then never hand the page a single headset frame
 // ("This page isn't responding", 0 frames in the trace below). Outside the Quest browser, hide it so three.js uses the classic
 // XRWebGLLayer, which desktop Chrome renders fine (the official WebXR samples use it).
+// On the headset no model texture is bigger than 1024 px: the character atlases and some maps' sheets are 2048 (16 MB each on the
+// GPU against 4 MB), and the stadium after a few missions ran out of graphics memory (white surfaces). Every model's textures come
+// through createImageBitmap (GLTFLoader), so they are shrunk there, once, as they are decoded.
+if (/OculusBrowser|Quest|Pacific/.test(navigator.userAgent) && window.createImageBitmap) {
+  const CIB = window.createImageBitmap.bind(window), CAP = 1024;
+  window.createImageBitmap = async (src, ...a) => {
+    const bm = await CIB(src, ...a); const w = bm.width, h = bm.height, m = Math.max(w, h);
+    if (m <= CAP || a.length > 1 || !(src instanceof Blob)) return bm;
+    const k = CAP / m, o = Object.assign({}, a[0] || {}, { imageOrientation: 'none', resizeWidth: Math.max(1, Math.round(w * k)), resizeHeight: Math.max(1, Math.round(h * k)), resizeQuality: 'high' });
+    try { const r = await CIB(bm, o); bm.close(); return r; } catch (e) { return bm; }
+  };
+}
 if (!/OculusBrowser|Quest|Pacific/.test(navigator.userAgent) && typeof XRRenderState !== 'undefined' && 'layers' in XRRenderState.prototype) {
   try { Object.defineProperty(XRRenderState.prototype, 'layers', { get() { return undefined; }, configurable: true }); } catch (e) { }
 }
@@ -162,12 +174,21 @@ function loadMap(id, tod, force) {
   Promise.allSettled(jobs).then(() => charsIdle()).then(() => { if (gen !== mapGen) return; applyGfx(world, renderer); renderer.shadowMap.needsUpdate = true; return warmAll(gen); })
     .catch(e => console.warn('loading', e)).then(() => { if (gen !== mapGen) return; loading.gen = gen; console.info('[BL] map loaded in', ((performance.now() - loading.t0) / 1000).toFixed(1), 's'); });
 }
+// every texture the renderer has sent to the GPU (it asks its property store for each one as it uploads it), so the next map can
+// take back whatever it does not use: labels, panels and decals made during a mission too, not just the map's models
+const GPU_TEX = new Set();
+{ const pg = renderer.properties.get.bind(renderer.properties);
+  renderer.properties.get = o => { if (o && o.isTexture && !GPU_TEX.has(o)) { GPU_TEX.add(o); o.addEventListener('dispose', () => GPU_TEX.delete(o)); } return pg(o); }; }
 // shaders compiled and textures uploaded now, under the loading screen, rather than as each first comes into view
 function warmAll(gen) {
   prewarm(gen);
   const p = renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera));
   return Promise.resolve(p).catch(() => { }).then(() => { if (gen !== mapGen) return; const seen = new Set();
     scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k in m) { const t = m[k]; if (t && t.isTexture && !seen.has(t)) { seen.add(t); try { renderer.initTexture(t); } catch (e) { } } } });
+    // and everything uploaded for earlier maps that nothing in this one uses comes off the GPU (people, props and maps from before:
+    // they used to stay, about 100 MB after a few missions, until the headset ran out and new textures came out white). Anything
+    // drawn again later is simply sent again.
+    for (const t of [...GPU_TEX]) if (!seen.has(t) && !t.isRenderTargetTexture) t.dispose();
     return new Promise(r => setTimeout(r, 250)); });
 }
 loadMap(MAP_IDS.includes(Q.get('map')) ? Q.get('map') : 'training');
@@ -1190,7 +1211,7 @@ function smokeDraw() {
 }
 // ---------- under-door camera: a second small view rendered to a hand-held screen ----------
 const dcam = { cam: new THREE.PerspectiveCamera(105, 4 / 3, 0.03, 40), rt: new THREE.WebGLRenderTarget(256, 192), door: -1, hand: null, n: 0 };
-dcam.cam.layers.enable(5);   // (layer 5: people hidden from the headset view; nobody is any more, see q161)
+dcam.cam.layers.enable(5);   // (layer 5: people hidden from the headset view; nobody is any more, see q162)
 dcam.screen = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.15), new THREE.MeshBasicMaterial({ map: dcam.rt.texture, fog: false, toneMapped: false, depthTest: false })); dcam.screen.renderOrder = 992; dcam.screen.visible = false; scene.add(dcam.screen);
 function doorCam(dt) {
   if (S.deskCam) { if ((S.deskCam.t -= dt) <= 0 || S.doorOpen[S.deskCam.id] || S.tool !== 'cam') S.deskCam = null; else { dcam.door = S.deskCam.id; dcam.hand = null; } }
@@ -1278,7 +1299,7 @@ function exitPrompt(dt) {
 let last = performance.now(), poseT = 0, lobbyT = 0;
 const arr7 = (p, q) => [+p.x.toFixed(3), +p.y.toFixed(3), +p.z.toFixed(3), +q.x.toFixed(4), +q.y.toFixed(4), +q.z.toFixed(4), +q.w.toFixed(4)];
 const code = h => h.item === 'rifle' ? 1 : h.item === 'pistol' ? 2 : h.item === 'mag' ? 3 : 0;
-// (Until q161 people behind walls stopped being drawn to save frame time: it made suspects and hostages pop in and out, so
+// (Until q162 people behind walls stopped being drawn to save frame time: it made suspects and hostages pop in and out, so
 // everyone is always drawn now.)
 function frame(t) {
   const c0 = performance.now();
@@ -1426,7 +1447,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q161';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q162';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
