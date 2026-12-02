@@ -340,7 +340,7 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
       const side = sg => { const px = d.horiz ? d.cx : d.cx - sg * 0.15, pz = d.horiz ? d.cz + sg * 0.15 : d.cz; return G.innerAt ? MATS[G.innerAt(d.f, px, pz)] || inM : inM; };
       const posOut = d.horiz ? out === 'Z' : out === 'x', mats = [inM, inM, inM, inM, out && posOut ? outM : side(1), out && !posOut ? outM : side(-1)];
       const leaf = new THREE.Mesh(new THREE.BoxGeometry(len, h, 0.2), mats); leaf.position.set(len / 2, h / 2, 0); g.add(leaf); leaf.castShadow = leaf.receiveShadow = true;
-      if (!d.solid) for (const sg of [1, -1]) { const c = new THREE.Mesh(new THREE.PlaneGeometry(len * 0.96, h * 0.9), crackMat()); c.position.set(len / 2, h * 0.5, sg * 0.103); if (sg < 0) c.rotation.y = Math.PI; g.add(c); }
+      if (!d.solid) for (const sg of [1, -1]) { const c = new THREE.Mesh(new THREE.PlaneGeometry(len * 0.96, h * 0.9), crackMat()); c.position.set(len / 2, h * 0.5, sg * 0.103); if (sg < 0) c.rotation.y = Math.PI; c.userData.crack = true; g.add(c); }
       handle.visible = false; g.add(handle);
     } else {
       const leaf = new THREE.Mesh(new THREE.BoxGeometry(len - 0.03, h - 0.02, d.hidden ? 0.2 : 0.05), d.hidden ? MATS.stone : MATS[G.door ? G.door(d) : 'door']); leaf.position.set(len / 2, h / 2, 0); g.add(leaf);

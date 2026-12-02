@@ -1467,7 +1467,9 @@ function frame(t) {
       const lv = d < (cur > 0 ? 8.2 : 9.8) ? 0 : d < (cur > 1 ? 21 : 23) ? 1 : 2; sk.setLod(lv); } }
   breaker.cur += ((S.night ? 1 : 0) - breaker.cur) * Math.min(1, dt * 14); breaker.lever.rotation.x = breaker.cur * 2.2; breaker.led.material.color.setHex(S.night ? 0x401010 : 0x30ff60);
   world.doors.forEach((d, i) => { d.cur += ((S.doorOpen[i] ? 1.65 : 0) - d.cur) * Math.min(1, dt * 7); const D = level.doors[i];
-    if (D.win || D.panel) { d.g.visible = !S.doorOpen[i]; return; }   // a breach window or wall panel: there, or burst
+    // (a panel's cracks only while roles are on: for everyone else it is plain wall)
+    if (D.panel) { d.g.visible = !S.doorOpen[i]; const on = !!myRole() || rolesOn(); for (const c of d.g.children) if (c.userData.crack) c.visible = on; return; }
+    if (D.win) { d.g.visible = !S.doorOpen[i]; return; }   // a breach window or wall panel: there, or burst
     if (S.doorBroken[i]) { d.g.visible = false; return; }   // off its hinges (the Breacher's sledgehammer)
     if (D.lift !== undefined) { d.g.visible = !(world.gfx.liftDoors && world.gfx.liftDoors()); d.g.rotation.y = d.base; d.g.position.x = D.x0 - (D.x1 - D.x0) * 0.95 * d.cur / 1.65; return; }   // the lift's door slides aside
     d.g.visible = true; d.g.rotation.y = d.base + d.swing * d.cur; if (d.g2) d.g2.rotation.y = d.base + Math.PI - d.swing * d.cur; if (d.lock) d.lock.visible = !!S.doorLocked[i] && !S.doorOpen[i]; });
@@ -1557,7 +1559,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q174';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q175';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
