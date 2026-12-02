@@ -212,19 +212,38 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
   for (const st of map.stairs || []) for (let k = 1; k <= st.n; k++) (holes[Math.round(st.yb / H) + k] = holes[Math.round(st.yb / H) + k] || []).push(st.axis === 'x' ? [st.x0 + (st.x1 - st.x0) * 0.15, st.z0, st.x1, st.z1] : [st.x0, st.z0 + (st.z1 - st.z0) * 0.15, st.x1, st.z1]);
   const cut = (r, hs) => { let out = [r]; for (const [hx0, hz0, hx1, hz1] of hs || []) { const nx = []; for (const [a, c, e, g] of out) { if (hx1 <= a || hx0 >= e || hz1 <= c || hz0 >= g) { nx.push([a, c, e, g]); continue; }
       if (c < hz0) nx.push([a, c, e, hz0]); if (g > hz1) nx.push([a, hz1, e, g]); const zc = Math.max(c, hz0), zg = Math.min(g, hz1); if (a < hx0) nx.push([a, zc, hx0, zg]); if (e > hx1) nx.push([hx1, zc, e, zg]); } out = nx; } return out; };
-  for (const [lv, hs] of Object.entries(holes)) for (const [hx0, hz0, hx1, hz1] of hs) { const y = lv * H, m = G.slabEdge || 'fascia', d = G.slabEdge ? 0.32 : 0.22; b(m).box(hx0, hx1, y - d, y, hz1 - 0.002, hz1 + 0.04, 'z', 1); b(m).box(hx0 - 0.04, hx0 + 0.002, y - d, y, hz0, hz1, 'X', 1); b(m).box(hx1 - 0.002, hx1 + 0.04, y - d, y, hz0, hz1, 'x', 1); b(m).box(hx0, hx1, y - d, y, hz0 - 0.04, hz0 + 0.002, 'Z', 1); }   // slab edges round the opening, each facing into it (a map's own material for them: G.slabEdge)
+  for (const [lv, hs] of Object.entries(holes)) for (const [hx0, hz0, hx1, hz1] of hs) { const y = lv * H, m = G.slabEdge || 'fascia', d = Math.max(G.slabEdge ? 0.32 : 0.22, (G.slab || 0.3) + 0.02); b(m).box(hx0, hx1, y - d, y, hz1 - 0.002, hz1 + 0.04, 'z', 1); b(m).box(hx0 - 0.04, hx0 + 0.002, y - d, y, hz0, hz1, 'X', 1); b(m).box(hx1 - 0.002, hx1 + 0.04, y - d, y, hz0, hz1, 'x', 1); b(m).box(hx0, hx1, y - d, y, hz0 - 0.04, hz0 + 0.002, 'Z', 1); }   // slab edges round the opening, each facing into it (a map's own material for them: G.slabEdge)
   // a 'void' room is the upper half of a double-height space: no floor of its own, and the room under it has no ceiling
   const voidOver = (f, x, z) => map.rooms.some(r => r[0] === f + 1 && r[6] === 'void' && x > r[2] && x < r[4] && z > r[3] && z < r[5]);
+  const ceils = {};
   for (const [f, , x0, z0, x1, z1, mat] of map.rooms) {
     const y = f * H + 0.004, open = voidOver(f, (x0 + x1) / 2, (z0 + z1) / 2), vd = mat === 'void';
     if (!vd) for (const [a, c, e, g] of cut([x0, z0, x1, z1], holes[f])) b(MATS[mat] ? mat : 'tile').quad([a, y, c], [e, y, c], [e, y, g], [a, y, g], [0, 1, 0], 0.5);
     if (open) continue;
     // the ceiling 30 cm under the floor above: feet of people up there (a kneel, a stride, a foot on a step) stayed in sight through 16 cm
-    const cy = f * H + H - (G.slab || 0.3); for (const [a, c, e, g] of cut([x0, z0, x1, z1], holes[f + 1])) b('ceiling').quad([a, cy, c], [e, cy, c], [e, cy, g], [a, cy, g], [0, -1, 0], 0.5);
+    const cy = f * H + H - (G.slab || 0.3); for (const [a, c, e, g] of cut([x0, z0, x1, z1], holes[f + 1])) { b('ceiling').quad([a, cy, c], [e, cy, c], [e, cy, g], [a, cy, g], [0, -1, 0], 0.5); (ceils[f] = ceils[f] || []).push([a, c, e, g]); }
     const inHole = (hs, x, z, m) => (hs || []).some(([a, c, e, g]) => x > a - m && x < e + m && z > c - m && z < g + m);
     for (let x = x0 + 1.5; x < x1 - 0.7; x += 3) for (let z = z0 + 1.5; z < z1 - 0.7; z += 3) { if (inHole(holes[f + 1], x, z, 0.2) || inHole(holes[f], x, z, 0.5) || (G.noFit && G.noFit(f, x, z))) continue; b('glow').disc(x, cy - 0.004, z, 0.08); b(G.trim || 'steel').disc(x, cy - 0.002, z, 0.1, 16, -1, 0.08);
       if (!vd) { const a = Math.max(x - 1.5, x0 + 0.12), e = Math.min(x + 1.5, x1 - 0.12), c = Math.max(z - 1.5, z0 + 0.12), g = Math.min(z + 1.5, z1 - 0.12), u = t => (t - x + 1.5) / 3, v = t => (t - z + 1.5) / 3;   // kept inside the room: through the walls it crossed the window sills and flickered
         b('lightpool').quad([a, y + 0.03, c], [e, y + 0.03, c], [e, y + 0.03, g], [a, y + 0.03, g], [0, 1, 0], 1, [[u(a), v(c)], [u(e), v(c)], [u(e), v(g)], [u(a), v(g)]]); } }   // pool of light on the floor under each fitting
+  }
+  // the slab's edge: wherever a ceiling ends with no ceiling beside it (over a double-height space, a porch, open air) the 30 cm
+  // between it and the floor above was open, and the floor above showed through it. Each such run of edge gets a band from the
+  // ceiling up to the floor, seen from both sides; inside a wall it is hidden. Stair openings keep their own bands (above).
+  {
+    const sl = G.slab || 0.3, m = G.slabEdge || 'fascia', S = 0.25, o = 0.06, t = 0.03;
+    for (const [fs, rs] of Object.entries(ceils)) {
+      const f = +fs, y0 = f * H + H - sl - 0.02, y1 = f * H + H, hs = holes[f + 1] || [];
+      const inR = (x, z) => rs.some(([a, c, e, g]) => x > a - 0.01 && x < e + 0.01 && z > c - 0.01 && z < g + 0.01) || hs.some(([a, c, e, g]) => x > a - 0.01 && x < e + 0.01 && z > c - 0.01 && z < g + 0.01);
+      for (const [a, c, e, g] of rs) for (const [hz, u0, u1, v, d] of [[true, a, e, c, -1], [true, a, e, g, 1], [false, c, g, a, -1], [false, c, g, e, 1]]) {
+        let run = null; const n = Math.max(1, Math.round((u1 - u0) / S));
+        for (let i = 0; i <= n; i++) {
+          const u = i < n ? u0 + (u1 - u0) * (i + 0.5) / n : null, open = u != null && !(hz ? inR(u, v + d * o) : inR(v + d * o, u));
+          if (open && run == null) run = u0 + (u1 - u0) * i / n;
+          if (!open && run != null) { const ue = u0 + (u1 - u0) * i / n; if (hz) b(m).box(run, ue, y0, y1, v - t, v + t, 'zZY', 1); else b(m).box(v - t, v + t, y0, y1, run, ue, 'xXY', 1); run = null; }
+        }
+      }
+    }
   }
   // walls: plaster inside, the map's cladding outside, glass with dark mullions
   for (const w of level.boxes) {
@@ -254,9 +273,12 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
     } else if (w.kind === 'glass') {
       const hz = w.horiz, a = hz ? w.x0 : w.z0, e = hz ? w.x1 : w.z1, c = hz ? (w.z0 + w.z1) / 2 : (w.x0 + w.x1) / 2, n = Math.max(1, Math.round((e - a) / 1.5));
       const bx = (m, u0, u1, y0, y1, t) => hz ? b(m).box(u0, u1, y0, y1, c - t, c + t, ALL, 1) : b(m).box(c - t, c + t, y0, y1, u0, u1, ALL, 1);
-      if (hz) b('glass').quad([a, w.y0 + 0.1, c], [e, w.y0 + 0.1, c], [e, w.y1 - 0.12, c], [a, w.y1 - 0.12, c], [0, 0, 1]); else b('glass').quad([c, w.y0 + 0.1, a], [c, w.y0 + 0.1, e], [c, w.y1 - 0.12, e], [c, w.y1 - 0.12, a], [1, 0, 0]);
-      bx('fascia', a, e, w.y0, w.y0 + 0.1, 0.05); bx('fascia', a, e, w.y1 - 0.12, w.y1, 0.05);
-      for (let i = 0; i <= n; i++) { const u = a + (e - a) * i / n; bx('fascia', u - 0.035, u + 0.035, w.y0 + 0.1, w.y1 - 0.12, 0.05); }
+      // glass that runs up to a floor: its head band covers the slab (the 30 cm between the ceilings and the floor over them),
+      // which showed through the glass as a slit of sky or of the floor above
+      const toFloor = Math.abs(w.y1 / H - Math.round(w.y1 / H)) < 0.02 && w.y1 > 0.5, hd = toFloor ? Math.max(0.12, (G.slab || 0.3) + 0.02) : 0.12;
+      if (hz) b('glass').quad([a, w.y0 + 0.1, c], [e, w.y0 + 0.1, c], [e, w.y1 - hd, c], [a, w.y1 - hd, c], [0, 0, 1]); else b('glass').quad([c, w.y0 + 0.1, a], [c, w.y0 + 0.1, e], [c, w.y1 - hd, e], [c, w.y1 - hd, a], [1, 0, 0]);
+      bx('fascia', a, e, w.y0, w.y0 + 0.1, 0.05); bx('fascia', a, e, w.y1 - hd, w.y1, 0.05);
+      for (let i = 0; i <= n; i++) { const u = a + (e - a) * i / n; bx('fascia', u - 0.035, u + 0.035, w.y0 + 0.1, w.y1 - hd, 0.05); }
     } else if (w.kind === 'furn') { furnish(b, w); if (!['pool', 'hedge', 'wall', 'dancer'].includes(w.sub)) {   // (a dancer's own blob shadow is drawn with the crowd; a square here floated under each one)
       const e = 0.28, y = w.y0 + 0.016; ao('aoBlob', [w.x0 - e, y, w.z0 - e], [w.x1 + e, y, w.z0 - e], [w.x1 + e, y, w.z1 + e], [w.x0 - e, y, w.z1 + e], [0, 1, 0]); } }
   }
