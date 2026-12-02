@@ -730,7 +730,8 @@ function goHome() { if (renderer.xr.isPresenting && !DRAFT) return backToStart()
 function toggleMenu(open = !S.menu) {
   S.menu = open; sfx.beep(null, open ? 900 : 600);
   if (open && S.watch) { panel.mesh.visible = true; frontOfHead(1.3); panel.draw('SPECTATING', roomTag(), ['You are watching: nobody sees or hears you.', 'Left stick: fly where you look (push all the way: faster).', 'Right stick: up / down, and turn.', 'Point at a button and pull the trigger.'], [[gfxLabel(), 'gfx'], ['MAIN MENU', 'home'], ['CLOSE', 'close']]); return; }
-  if (open) { if (storeUI.menuOpened) storeUI.menuOpened(); panel.mesh.visible = true; frontOfHead(1.3); // the radio menu (2 Dec): RETURN TO TRAINING (the score first) and RESTART in a mission, then FRIENDS & PLAYERS and SETTINGS
+  // the radio menu (2 Dec): RETURN TO TRAINING (the score first) and RESTART in a mission, then FRIENDS & PLAYERS and SETTINGS
+  if (open) { if (storeUI.menuOpened) storeUI.menuOpened(); panel.mesh.visible = true; frontOfHead(1.3);
     const live = S.phase === 'active' && !M.training, mb = [...(live ? [['RETURN TO TRAINING', 'end'], ['RESTART MISSION', 'start']] : []), ...storeUI.menuButtons(), ['SETTINGS', 'set:open'], ...(S.net === 'online' && voice.on && DBG.on ? [[voice.mic ? (voice.muted ? 'MIC: MUTED' : 'MIC: ON') : 'MIC: NONE', 'mic']] : []), ...(S.edTest && S.mode === 'vr' ? [['BACK TO THE MAP EDITOR', 'edit']] : []), ...(DRAFT || !storeUI.store ? [[DRAFT ? 'BACK TO EDITOR' : 'HOME SCREEN', 'home']] : []), ['CLOSE', 'close']];
     const ml = live ? ['Return to Training: the score for what is done now,', 'then back to the training room.', 'Restart: a new mission here (new suspect, hostage and bomb positions).'] : ['FRIENDS & PLAYERS: join friends, find other players,', 'and the players in this room.'];
     panel.draw(S.net === 'online' || TUT ? 'MENU' : 'MENU  -  OFFLINE MODE', (S.net === 'online' ? roomTag() : TUT ? 'Tutorial' : 'No connection: playing alone') + (DBG.on ? '   ·   ' + perf.report() : ''), ml, mb); }
@@ -1577,7 +1578,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q176';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q177';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
