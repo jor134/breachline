@@ -81,7 +81,8 @@ export const BOMB_SPOTS = [
 export function floorAt(x, z, y) {
   if (inFoot(x, z)) { if (inStair(x, z)) return 'wood'; const f = Math.max(-1, Math.min(1, Math.round(y / H))); for (const r of ROOMS) if (r[0] === f && x >= r[2] && x <= r[4] && z >= r[3] && z <= r[5]) return STEP[r[6]] || 'concrete'; return 'concrete'; }
   if ((z > 16 && z < 25 && x > -3 && x < 27) || (x > 9 && x < 15 && z >= 25) || (z < 0 && x > -3.6 && x < 27.6) || ((x < 0 && x > -3.6 || x > 24 && x < 27.6) && z > 4 && z < 12)) return 'concrete';
-  return 'snow';   // gravel: the crunchy snow recording is the closest match
+  // the gravel yard
+  return 'gravel';
 }
 // Walking out through the front gate ends the mission (see Sim.tick).
 export const EXIT = { x0: 8.6, x1: 15.4, z0: 25.6, z1: 30 };

@@ -149,7 +149,7 @@ export function compile(src, id = 'draft') {
   const topAt = (x, z) => { for (let f = NF; f >= 1; f--) if (covers(f - 1, x, z)) return f * H; return 0; };
   const yAt = (f, x, z) => covers(f, x, z) ? f * H : G(x, z);
   const STEP = { wood: 'wood', carpet: 'carpet' };
-  function floorAt(x, z, y) { if (stair(x, z)) return 'wood'; const f = Math.max(0, Math.min(NF - 1, Math.round(y / H))); const r = rooms.find(r => r[0] === f && x >= r[2] && x <= r[4] && z >= r[3] && z <= r[5]); if (r) return STEP[r[6]] || 'concrete'; const g = d.style.ground || PRESETS[d.style.preset].ground; return g === 'grass' || g === 'gravel' ? 'snow' : 'concrete'; }
+  function floorAt(x, z, y) { if (stair(x, z)) return 'wood'; const f = Math.max(0, Math.min(NF - 1, Math.round(y / H))); const r = rooms.find(r => r[0] === f && x >= r[2] && x <= r[4] && z >= r[3] && z <= r[5]); if (r) return STEP[r[6]] || 'concrete'; const g = d.style.ground || PRESETS[d.style.preset].ground; return g === 'grass' || g === 'gravel' ? g : 'concrete'; }
   // the breaker sits on the nearest wall of its room, 1.4 m up
   let breaker = null;
   if (d.breaker) {
