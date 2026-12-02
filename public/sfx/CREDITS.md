@@ -4,6 +4,7 @@ All recorded sounds here are CC0 (public domain) or under the Pixabay Content Li
 
 | Sounds | Source | Licence |
 |---|---|---|
+| The Technician's drone, rotors (`drone_loop`, an 8 s loop cut from the recording, shipped as obfuscated .blx) | **Drone fly** by klemenflerin, Pixabay | Pixabay Content License |
 | Rifle shots (5.56 for SWAT, 7.62x39 for suspects and terrorist players), AR magazine out/in, charging handle, bolt release (`sg_*`) | **Snake's Authentic Gun Sounds** by SnakeF8, https://f8studios.itch.io/snakes-authentic-gun-sounds | Free for commercial use, credit not required (credited anyway) |
 | Pistol shots and handling, dry fire, selector (`pistol*`, `click`, `selector*`, `lock`) | **The Free Firearm Sound Library** (AR-15 and Walther PPQ recordings), mirrored at https://github.com/buddingmonkey/FreeFirearmsSFXLibrary | CC0 |
 | Doors, lock rattle, unlock, cuffs, wire snip (`door_*`, `locked*`, `unlock`, `cuff*`, `snip*`) | **RPG Audio** by Kenney (kenney.nl), via https://github.com/Boyquotes/kenney-rpg-audio-for-godot | CC0 |

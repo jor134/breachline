@@ -203,6 +203,19 @@ export function engineVoice() {
   };
 }
 
+// A looping recording in 3D (the Technician's drone: sfx drone_loop): the caller moves it and sets its loudness every frame;
+// further than 1 m it falls off with distance like the other sounds. Returns null until the audio and the sample are in.
+export function loopVoice(name) {
+  const buf = ctx && samples[name] && samples[name][0]; if (!buf) return null;
+  const g = ctx.createGain(), p = ctx.createPanner(), src = ctx.createBufferSource();
+  p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 1.5; p.rolloffFactor = 1.2; p.maxDistance = 60; g.gain.value = 0;
+  src.buffer = buf; src.loop = true; src.connect(g); g.connect(p); p.connect(dry); src.start(0, Math.random() * buf.duration);
+  return {
+    set(x, y, z, gain, rate = 1) { const t = ctx.currentTime; if (p.positionX) { p.positionX.setTargetAtTime(x, t, 0.03); p.positionY.setTargetAtTime(y, t, 0.03); p.positionZ.setTargetAtTime(z, t, 0.03); } else p.setPosition(x, y, z); g.gain.setTargetAtTime(gain, t, 0.08); src.playbackRate.setTargetAtTime(rate, t, 0.1); },
+    stop() { try { src.stop(); g.disconnect(); p.disconnect(); } catch (e) { } },
+  };
+}
+
 // ---- spoken lines (suspects, hostages, your own shout) through the browser's text-to-speech ----
 // Chrome-based browsers (the Quest's included) can leave the speech queue paused or stuck after the page enters VR, loses
 // focus or plays a long line, and then every later line waits silently behind it. So: unlock it on the first tap, resume a

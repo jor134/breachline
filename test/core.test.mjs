@@ -827,4 +827,16 @@ await t('SWAT roles: AI fill the rest, armour, the medic bag, instant defuse', (
   const snap = s.snapshot(); const row = snap.P.find(r => r[0] === 1); assert.equal([null, 'breacher', 'tech', 'assault', 'medic'][row[9] >> 22 & 7], 'medic');
   Sim.BOTS = was;
 });
+await t('technician drone: only his, suspects with a clear line shoot it down, one a mission', () => {
+  const host = new RoomHost(() => { }); host.join(1, 'A'); host.message(1, { t: 'role', r: 'tech' }); host.message(1, { t: 'start', map: 'mansion' }); const s = host.sim, p = s.players.get(1);
+  const n = s.npcs.find(q => q.kind === 's'); Object.assign(n, { st: 'a', armed: true, stun: 0, held: null }); for (const q of s.npcs) if (q !== n && q.kind === 's') q.st = 'd';
+  const pose = dr => host.message(1, { t: 'pose', h: [n.x + 3, n.y + 1.6, n.z, 0, 0, 0, 1], dr });
+  pose([n.x + 2, n.y + 1.8, n.z, 0]); assert.ok(p.dr, 'flying');
+  s.clear = () => true; const evs = []; const ev0 = s.ev.bind(s); s.ev = e => { evs.push(e); ev0(e); };
+  for (let i = 0; i < 400 && !p.drLost; i++) { pose([n.x + 2, n.y + 1.8, n.z, 0]); s.tickDrones(0.25); }
+  assert.ok(p.drLost, 'shot down'); assert.ok(evs.some(e => e.e === 'ns'), 'shots fired at it'); assert.ok(evs.some(e => e.e === 'ddown'));
+  pose([n.x + 2, n.y + 1.8, n.z, 0]); assert.equal(p.dr, null, 'no second drone');
+  host.message(1, { t: 'restart', map: 'mansion' }); pose([n.x + 2, n.y + 1.8, n.z, 0]); assert.ok(s.players.get(1).dr, 'a new mission, a new drone'); s.players.get(1).role = 'assault';
+  pose([n.x + 2, n.y + 1.8, n.z, 0]); assert.equal(s.players.get(1).dr, null, 'not without the role');
+});
 console.log(n + ' tests passed');

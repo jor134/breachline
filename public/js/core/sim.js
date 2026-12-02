@@ -117,7 +117,7 @@ export class Sim {
     // last suspect down and each hostage shot adds KH_PENALTY seconds. Online rooms post the time to the map's leaderboard.
     this.kh = !!this.khPick && !M.training;
     if (this.kh) { this.bombs = []; for (const p of this.players.values()) if (p.team === 'tango') p.team = 'swat'; }
-    this.runT = 0; for (const p of this.players.values()) { p.entered = false; p.bag = Sim.MEDIC_BAG; p.has = false; p.hp = 100; p.down = false; p.y = 0; p.lastShot = -9; p.lastShout = -9; p.w = 0; p.med = false; p.fl = 2; p.sm = 1; p.spawn = null; p.hold = 0; p.locks = 2; p.traps = 2; }
+    this.runT = 0; for (const p of this.players.values()) { p.entered = false; p.bag = Sim.MEDIC_BAG; p.dr = null; p.drLost = false; p.drHp = Sim.DRONE_HP; p.has = false; p.hp = 100; p.down = false; p.y = 0; p.lastShot = -9; p.lastShout = -9; p.w = 0; p.med = false; p.fl = 2; p.sm = 1; p.spawn = null; p.hold = 0; p.locks = 2; p.traps = 2; }
     // PvP: as soon as one player has picked the terrorist side. Terrorist players start inside, at suspect posts far from the squad's way in.
     const tangos = [...this.players.values()].filter(p => p.team === 'tango'); this.pvp = !M.training && tangos.length > 0;
     if (this.pvp) {
@@ -153,6 +153,8 @@ export class Sim {
   }
   pose(id, m) {
     const p = this.players.get(id); if (!p || !Array.isArray(m.h) || m.h.length < 7 || !m.h.every(Number.isFinite)) return;
+    // the Technician's drone, flown on his headset: one a mission, gone once it is shot down
+    p.dr = p.role === 'tech' && !p.drLost && !p.down && Array.isArray(m.dr) && m.dr.length === 4 && m.dr.every(Number.isFinite) && Math.hypot(m.dr[0] - m.h[0], m.dr[2] - m.h[2]) < 120 ? m.dr : null;
     p.h = m.h; p.l = m.l || null; p.r = m.r || null; p.g = m.g || [0, 0]; p.hx = m.h[0]; p.hy = m.h[1]; p.hz = m.h[2]; p.has = true; p.light = !!m.f; p.ts = Number.isFinite(m.ts) ? m.ts : undefined;   // the sender's own clock (ms): others play the pose back on it
     const gy = this.level.groundY(p.hx, p.hz, p.hy - 1.0); p.y = p.hy - gy > 2.6 ? p.hy - 1.6 : gy;   // hanging on a rope (or in the air): feet under the head, not on the ground far below
   }
@@ -656,7 +658,7 @@ export class Sim {
     for (const p of this.players.values()) if (p.hold) this.carry(p);
     if (this.pvp) this.assignMedics();
     for (const n of this.npcs) if (n.kind === 's') this.tickSuspect(n, dt);
-    this.tickLift(dt); this.tickBots(dt);
+    this.tickLift(dt); this.tickBots(dt); this.tickDrones(dt);
     const sus = this.npcs.filter(n => n.kind === 's'), civ = this.npcs.filter(n => n.kind === 'c'), ps = [...this.players.values()];
     const tb = this.bombs.find(b => b.fuse !== undefined && !b.defused);   // the timed bomb: lit once a SWAT player is inside
     if (tb) { if (!tb.lit && this.runT > 2 && ps.some(p => p.team !== 'tango' && p.has && this.level.objective(p.hx, p.hz))) { tb.lit = true; this.ev({ e: 'fuse', s: Math.ceil(tb.fuse) }); }
@@ -695,6 +697,23 @@ export class Sim {
       ['AI crew down or arrested ' + sus.filter(n => SECURED[n.st]).length + '/' + sus.length, null],
       ['SWAT: ' + names(false), null], ['Terrorists: ' + names(true), null]] };
     this.ev({ e: 'end', result });
+  }
+  // The suspects shoot at a Technician's drone they can see (armed, not given up, 18 m at most, a clear line): a shot from each
+  // every 0.7 s or so, about a third of them hit, and DRONE_HP hits bring it down. A drone over a guard also puts him on alert.
+  tickDrones(dt) {
+    if ((this.drT = (this.drT || 0) + dt) < 0.25) return; const step = this.drT; this.drT = 0;
+    for (const p of this.players.values()) {
+      const D = p.dr; if (!D || p.team === 'tango') continue;
+      for (const n of this.npcs) {
+        if (n.kind !== 's' || !n.armed || DONE[n.st] || n.st === 's' || n.st === 'k' || n.stun > 0 || n.held) continue;
+        const ey = this.eyeY(n), d = Math.hypot(D[0] - n.x, D[1] - ey, D[2] - n.z); if (d > 18 || !this.clear(n.x, ey, n.z, D[0], D[1], D[2], true)) { n.drAim = 0; continue; }
+        if (n.st === 'g' && d < 9) n.st = 'a';
+        if ((n.drAim = (n.drAim || 0) + step) < 0.7 + this.rnd() * 0.4) continue; n.drAim = 0;
+        n.yaw = Math.atan2(D[0] - n.x, D[2] - n.z); const hit = this.rnd() < 0.34, sp = hit ? 0 : 0.6;
+        this.ev({ e: 'ns', n: n.id, to: [r2(D[0] + (this.rnd() - 0.5) * sp), r2(D[1] + (this.rnd() - 0.5) * sp), r2(D[2] + (this.rnd() - 0.5) * sp)] });
+        if (hit && (p.drHp = (p.drHp ?? Sim.DRONE_HP) - 1) <= 0) { p.drLost = true; this.ev({ e: 'ddown', p: p.id, at: D.map(r2) }); p.dr = null; break; }
+      }
+    }
   }
   // KILL HOUSE result: the run time (from the moment everyone had loaded), plus the hostage penalty. ms is set only for a clear.
   khReport(result) {
@@ -744,6 +763,7 @@ export class Sim {
     if (this.report) s.R = this.report;
     if (this.wait > 0) { const hs = [...this.players.values()].filter(p => !p.bot); s.W = [hs.filter(p => p.ready).length, hs.length, Math.ceil(this.wait)]; }
     if (this.kh) s.K = 1;
+    { const DR = [...this.players.values()].filter(p => p.dr).map(p => [p.id, ...p.dr]); if (DR.length) s.DR = DR; }
     if (this.M.race) s.RT = Math.round(this.raceT * 100) / 100;
     if (this.M.training) s.TP = this.todPick;
     if (this.targets && this.M.training) { s.TG = this.targets.map(t => [t.up, r2(t.x), t.hostile ? 1 : 0]); const H = this.house; s.HS = [H.on ? 1 : 0, Math.round(H.t * 10) / 10, H.best, H.last, H.ns]; s.TS = [...this.players.values()].map(p => [p.id, p.tr ? p.tr.hits : 0, p.tr ? p.tr.shots : 0, p.tr ? p.tr.ns : 0]); s.NM = this.nextMap; s.WP = this.wxPick; s.KH = this.khPick ? 1 : 0; }
@@ -751,6 +771,6 @@ export class Sim {
   }
 }
 Object.assign(Sim.prototype, BotMixin);   // SWAT bots: core/bots.js
-Sim.KH_PENALTY = 10; Sim.MEDIC_BAG = 4; Sim.ARMOUR = 0.4;
+Sim.KH_PENALTY = 10; Sim.MEDIC_BAG = 4; Sim.ARMOUR = 0.4; Sim.DRONE_HP = 3;
 Sim.MEDIC_MAX = 3; Sim.MEDIC_TIME = 4;   // PvP: AI suspects revive a downed human terrorist up to 3 times a mission, 4 s each
 Sim.RUN_FOR_COVER = 0.25;   // the share of suspects who run for cover when a fight starts (or when flanked); the rest stand and fight

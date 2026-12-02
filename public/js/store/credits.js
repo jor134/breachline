@@ -32,6 +32,8 @@ export const CREDITS = [
   { use: 'Mansion sports car', title: 'Car Concept', by: 'Eric Chadwick, (c) 2024 Darmstadt Graphics Group GmbH', lic: BY, url: 'https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept', chg: CHG },
   { use: 'Trucks', title: 'semi truck', by: 'zairiqzairiq', lic: BY, url: 'https://sketchfab.com/3d-models/semi-truck-672abd5b5e5b4cd9baf20c528a9e2f77', chg: CHG },
   { use: 'Plants', title: 'low poly nature pack', by: 'flo-bit', lic: 'CC0', url: 'https://github.com/flo-bit/low-poly-asset-packs' },
+  { use: 'Technician drone', title: 'Drone', by: 'alexandre.ltrgn', lic: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/drone-688425e1cddb4a288a12b00246a76d43' },
+  { use: 'Drone sound', title: 'Drone fly', by: 'klemenflerin (Pixabay)', lic: 'Pixabay Content License', url: 'https://pixabay.com/' },
   { use: 'Rifle sounds', title: "Snake's Authentic Gun Sounds", by: 'SnakeF8', lic: 'Free for commercial use', url: 'https://f8studios.itch.io/snakes-authentic-gun-sounds' },
   { use: 'Pistol sounds', title: 'The Free Firearm Sound Library', by: 'its recordists (mirror by buddingmonkey)',lic: 'CC0', url: 'https://github.com/buddingmonkey/FreeFirearmsSFXLibrary' },
   { use: 'Bullet impacts', title: 'Visceral Bullet Impacts (Pixabay 6738)', by: 'freesound_community (Pixabay)', lic: 'Pixabay Content License', url: 'https://pixabay.com/sound-effects/' },
