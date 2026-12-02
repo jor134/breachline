@@ -5,11 +5,12 @@ import { sheen, tex, grid } from '../mats.js';
 import { TRUCK, makeTruck, truckAt } from '../truck.js';
 import { STACKS, PADS, CL, CH, CW, HULL, TOWER, GANGWAYS, STS, RTG, TRUCKS, FLOODS, OPS, EXIT } from '../core/maps/terminal.js';
 
-const CONT = ['#9c2b23', '#1f4e8c', '#2f6b3a', '#c27a1c', '#6b6f73', '#d8d4c8', '#7a3b2a', '#14385c', '#b8a23a', '#5b2a4e'];
+// Container skins: one photo atlas (models/props/containers.jpg, built by tools/container_tex.py), eight colours in rows of 256 px.
+// Each row: long side (u 0..0.625), door end (0.625..0.75), roof (0.75..1). All containers share one material, so one draw call.
+const NCONT = 8, CROW = k => [1 - (k * 256 + 252) / 2048, 1 - (k * 256 + 4) / 2048];
 const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return (h ^ (h >>> 16)) >>> 0; };
-const colourOf = (si, tier) => 'c' + (hash(si, tier) % CONT.length);
+const colourOf = (si, tier) => hash(si, tier) % NCONT;
 const corrugate = (n, dark = 0.2) => (g, s) => { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(0,0,0,${dark})`; g.fillRect(i * s / n, 0, s / (2 * n), s); g.fillStyle = 'rgba(255,255,255,0.07)'; g.fillRect(i * s / n + s / (2 * n), 0, s / (4 * n), s); } g.fillStyle = 'rgba(70,40,20,0.10)'; for (let i = 0; i < 40; i++) g.fillRect(Math.random() * s, Math.random() * s, 2 + Math.random() * 10, 1 + Math.random() * 18); };
-const S4 = 1 / 4.8;   // corrugation pitch: 16 ribs per 4.8 m tile = 0.3 m
 let skyline = null;
 
 const tspot = t => ({ x0: t.x, z0: t.z, along: 'x', cabEnd: t.d });
@@ -23,15 +24,18 @@ export default {
     fog: [0x4a4250], fogD: [0.0042, 0.009], sunAt: [55, 25], sunFrom: [-55, 26, -95], shadow: 78, sunCol: 0xffb27a, sunK: 1.15, hillColor: 0x221d26,
     hemiSky: 0xb4b2cc, hemiGround: 0x6e6052, lamps: [[8, 2.7, 67, 8, 12], [90, 2 * 3.2 + 2.6, -10, 7, 12], [90, 4 * 3.2 + 2.6, -17, 7, 12], [43, 18, 42, 34, 60]],
   },
-  noshade: { stripe: 1, skyl: 1, fence: 1, red: 1 }, noCast: ['asphalt', 'concrete', 'gravel', 'ocean', 'stripe', 'deck'],
+  noshade: { stripe: 1, skyl: 1, fence: 1, red: 1, grime: 1 }, noCast: ['grime', 'asphalt', 'concrete', 'gravel', 'ocean', 'stripe', 'deck'],
   tread: 'steel',
   outer: w => w.f >= 2 ? 'shipwhite' : 'cladding',
   door: d => d.f >= 2 ? 'steel' : 'door',
-  contDoor: d => colourOf(STACKS.indexOf(PADS[d.pad].s), 0),
+  contDoor: d => 'cd' + colourOf(STACKS.indexOf(PADS[d.pad].s), 0),
   mats(M) {
-    if (M.c0) return;
+    if (M.cont) return;
     const S = (t, gl) => sheen({ map: t }, gl);
-    CONT.forEach((c, i) => { M['c' + i] = S(tex(c, 1200, corrugate(16)), 'satin'); });
+    const ct = new THREE.TextureLoader().load('models/props/containers.jpg'); ct.colorSpace = THREE.SRGBColorSpace; ct.anisotropy = 4;
+    M.cont = S(ct, 'satin');
+    // the padlocked containers' door leaves: each leaf shows the left half of its colour's door end
+    for (let k = 0; k < NCONT; k++) { const t = ct.clone(), [v0, v1] = CROW(k); t.repeat.set(128 / 2048, v1 - v0); t.offset.set(0.625, v0); M['cd' + k] = S(t, 'satin'); }
     Object.assign(M, {
       asphalt: S(tex('#3b3c3e', 9000), 'matte'), concrete: S(tex('#8d8a84', 4000, grid(2, 2, 'rgba(40,38,34,0.35)')), 'stone'), deck: S(tex('#5a5f63', 3000, grid(1, 6, 'rgba(0,0,0,0.25)')), 'satin'),
       hull: S(tex('#1d2836', 900), 'paint'), boot: S(tex('#6e1f1c', 500), 'paint'), shipwhite: S(tex('#e3e1db', 600, grid(1, 3, 'rgba(0,0,0,0.12)')), 'paint'),
@@ -39,13 +43,25 @@ export default {
       cladding: S(tex('#9aa1a8', 900, corrugate(24, 0.12)), 'satin'), tyre: S(tex('#161616', 300), 'matte'), cab: S(tex('#d6d2c8', 300), 'paint'), cabB: S(tex('#2a5d8f', 300), 'paint'),
       stripe: sheen({ color: 0xd8b13a }, 'matte'), white: sheen({ color: 0xdcdcd6 }, 'matte'), red: sheen({ color: 0xc02a24 }, 'paint'),
     });
-    const fc = document.createElement('canvas'); fc.width = fc.height = 64; const fg = fc.getContext('2d'); fg.strokeStyle = 'rgba(190,195,200,1)'; fg.lineWidth = 2;
-    for (let i = -64; i < 128; i += 16) { fg.beginPath(); fg.moveTo(i, 0); fg.lineTo(i + 64, 64); fg.stroke(); fg.beginPath(); fg.moveTo(i + 64, 0); fg.lineTo(i, 64); fg.stroke(); }
-    const ft = new THREE.CanvasTexture(fc); ft.wrapS = ft.wrapT = THREE.RepeatWrapping; M.fence = sheen({ map: ft, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide }, 'metal');
+    // chain-link and yard grime from the same port model
+    const ft = new THREE.TextureLoader().load('models/props/fence.png'); ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.colorSpace = THREE.SRGBColorSpace; ft.anisotropy = 4;
+    M.fence = sheen({ map: ft, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide }, 'metal');
+    const gt = new THREE.TextureLoader().load('models/props/grime.png'); gt.colorSpace = THREE.SRGBColorSpace;
+    M.grime = new THREE.MeshLambertMaterial({ map: gt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   },
   look(night, nvg, wx) { if (skyline) skyline.color.set(nvg ? 0x6dff7a : wx === 'clear' ? 0xffffff : 0x9a9aa2); },
   scenery({ b, hills, hillM, THREE, H, YARD, ALL, root }) {
     const box = (m, x0, x1, y0, y1, z0, z1, faces = ALL, s = 0.5) => b(m).box(x0, x1, y0, y1, z0, z1, faces, s);
+    // a container box in colour k: sides from the photo of a long side (a 20 ft box shows half of it), ends a door, the top its roof
+    const cbox = (k, x0, x1, y0, y1, z0, z1, faces = ALL) => {
+      const [v0, v1] = CROW(k), su = 0.625 * Math.min(1, (x1 - x0) / CL), q = (a, bb, c, d, n, u0, u1) => b('cont').quad(a, bb, c, d, n, 1, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+      if (faces.includes('Z')) q([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], 0, su);
+      if (faces.includes('z')) q([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1], 0, su);
+      if (faces.includes('X')) q([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [1, 0, 0], 0.625, 0.75);
+      if (faces.includes('x')) q([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], 0.625, 0.75);
+      if (faces.includes('Y')) q([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0], 0.75, 1);
+      if (faces.includes('y')) q([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0], 0.75, 1);
+    };
     const flat = (m, x0, x1, z0, z1, y, s = 0.25) => b(m).quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], s);
     const DECK = 2 * H;
     // ---- land, quay wall, water ----
@@ -60,19 +76,25 @@ export default {
     for (let x = YARD.x0; x < YARD.x1; x += 2.5) box('stripe', x, x + 0.06, 0, 1.05, 0.1, 0.16);
     box('stripe', YARD.x0, YARD.x1, 0.98, 1.05, 0.08, 0.18); box('stripe', YARD.x0, YARD.x1, 0.5, 0.55, 0.1, 0.16);
     for (let x = 0; x < YARD.x1; x += 9) box('fascia', x, x + 0.5, 0, 0.5, 0.35, 0.85);   // bollards
-    // ---- containers ----
+    // oil and dirt on the yard: soft patches, turned at random, kept off the quay edge
+    let gs = 11; const gr = () => { gs = (gs * 16807) % 2147483647; return gs / 2147483647; };
+    for (let i = 0; i < 46; i++) {
+      const cx = YARD.x0 + 3 + gr() * (YARD.x1 - YARD.x0 - 6), cz = 3 + gr() * 70, a = gr() * Math.PI, w = 2.5 + gr() * 3.5, d = w * 0.5, ca = Math.cos(a), sa = Math.sin(a);
+      const P = (u, v) => [cx + ca * u - sa * v, 0.02, cz + sa * u + ca * v];
+      b('grime').quad(P(-w, -d), P(w, -d), P(w, d), P(-w, d), [0, 1, 0], 1, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    }
     STACKS.forEach((s, si) => {
       const [x0, z0, x1, z1, y, t, pi] = s;
       for (let k = 0; k < t; k++) {
         const m = colourOf(si, k), y0 = y + k * CH, y1 = y0 + CH - 0.02, top = k === t - 1;
         if (k === 0 && pi >= 0) {   // hollow: walls with an inside, a plank floor, the open end framed by corner posts
           const p = PADS[pi], w = 0.1, bx0 = p.dir < 0 ? x1 - w : x0, bx1 = bx0 + w;
-          box(m, x0, x1, y0, y1, z0, z0 + w, ALL, S4); box(m, x0, x1, y0, y1, z1 - w, z1, ALL, S4); box(m, bx0, bx1, y0, y1, z0, z1, ALL, S4); box(m, x0, x1, y1 - 0.1, y1, z0, z1, ALL, S4);
+          cbox(m, x0, x1, y0, y1, z0, z0 + w); cbox(m, x0, x1, y0, y1, z1 - w, z1); cbox(m, bx0, bx1, y0, y1, z0, z1); cbox(m, x0, x1, y1 - 0.1, y1, z0, z1);
           flat('wood', x0 + 0.05, x1 - 0.05, z0 + w, z1 - w, y0 + 0.01, 1.5);
           const ex = p.door; box('fascia', ex - 0.1, ex + 0.1, y0, y1, z0, z0 + 0.14); box('fascia', ex - 0.1, ex + 0.1, y0, y1, z1 - 0.14, z1); box('fascia', ex - 0.1, ex + 0.1, y1 - 0.18, y1, z0, z1);
           continue;
         }
-        box(m, x0, x1, y0, y1, z0, z1, top ? 'xXzZY' : 'xXzZ', S4);
+        cbox(m, x0, x1, y0, y1, z0, z1, top ? 'xXzZY' : 'xXzZ');
         for (const ex of [x0, x1]) {   // door end: locking bars and corner castings, so every box reads as a container
           const o = ex === x0 ? -0.02 : 0.02;
           for (const f of [0.22, 0.4, 0.6, 0.78]) { const zz = z0 + (z1 - z0) * f; box('steel', ex + o - 0.015, ex + o + 0.015, y0 + 0.1, y1 - 0.1, zz - 0.015, zz + 0.015, 'xXzZ'); }
@@ -134,7 +156,7 @@ export default {
     }
     // ---- trucks: the tractor and chassis are the downloaded model (load()); each carries a 40 ft container on its deck ----
     for (const t of TRUCKS) { const [ax] = truckAt(tspot(t), 0.05, 0), [bx] = truckAt(tspot(t), 0.05 + CL, 0), x0 = Math.min(ax, bx);
-      box('c' + (t.c * 3 % CONT.length), x0, x0 + CL, TRUCK.deck, TRUCK.deck + CH - 0.05, t.z + (2.5 - CW) / 2, t.z + 2.5 - (2.5 - CW) / 2, 'xXzZY', S4); }
+      cbox(t.c * 3 % NCONT, x0, x0 + CL, TRUCK.deck, TRUCK.deck + CH - 0.05, t.z + (2.5 - CW) / 2, t.z + 2.5 - (2.5 - CW) / 2, 'xXzZY'); }
     // ---- floodlight masts: head of lamps, and a pool of light on the ground under each ----
     const UVQ = [[0, 0], [1, 0], [1, 1], [0, 1]];
     for (const [fx, fz] of FLOODS) {
