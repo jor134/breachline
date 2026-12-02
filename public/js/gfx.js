@@ -171,6 +171,18 @@ function hillTex() {
   HILLT = new THREE.CanvasTexture(c); HILLT.wrapS = HILLT.wrapT = THREE.RepeatWrapping; HILLT.colorSpace = THREE.SRGBColorSpace; HILLT.anisotropy = 4; return HILLT;
 }
 
+// Frees what a map leaves behind on the GPU once it has left the scene: geometries, and the textures nothing still in the scene
+// uses. (Only geometry used to be freed: each map visited kept its textures, until the headset ran out of graphics
+// memory and new ones came out white.) Anything shared that is drawn again later is simply sent to the GPU again.
+export function freeUnused(objs, scene) {
+  // (materials themselves are left alone: a shader still compiling for the old map would trip over a freed one, and they are small)
+  const liveT = new Set(), texOf = m => { const o = []; for (const k in m) { const t = m[k]; if (t && t.isTexture) o.push(t); } return o; };
+  scene.traverse(o => { for (const m of [].concat(o.material || [])) for (const t of texOf(m)) liveT.add(t); });
+  for (const r of objs) if (r) r.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    for (const m of [].concat(o.material || [])) for (const t of texOf(m)) if (!liveT.has(t)) t.dispose();
+  });
+}
 export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
   initMats();
   const level = buildLevel(id), map = level.map, H = map.H, YARD = map.YARD, G = MAPGFX[level.id] || (map.custom ? (map.gfx = map.gfx || customGfx(map)) : MAPGFX.mansion); if (G.setTod) G.setTod(tod); const env = G.env, root = new THREE.Group(), B = {}; root.name = 'world'; scene.add(root);
@@ -352,7 +364,7 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
     setEnvSky(env.sunFrom, tod, cast, night);
     if (G.look) G.look(night, nvg, wx);
   };
-  const dispose = () => { if (G.dispose) try { G.dispose(); } catch (e) { } scene.remove(root); root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); skyT.dispose(); };
+  const dispose = () => { if (G.dispose) try { G.dispose(); } catch (e) { } scene.remove(root); freeUnused([root], scene); skyT.dispose(); };
   return { root, level, map, doors, look, dispose, sun, tod, gfx: G, lampTick, setLampPool };
 }
 
