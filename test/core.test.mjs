@@ -8,7 +8,7 @@ const L = buildLevel();
 Sim.BOTS = false;   // the bot tests at the end switch them back on
 Sim.LOAD_WAIT = 0;   // missions start at once (the loading hold has its own test at the end)
 
-await t('level builds walls and 14 doors', () => { assert.ok(L.boxes.filter(b => b.kind === 'wall').length > 30); assert.equal(L.doors.length, 22); assert.ok(L.boxes.filter(b => b.kind === 'glass').length >= 8); });
+await t('level builds walls and 14 doors', () => { assert.ok(L.boxes.filter(b => b.kind === 'wall').length > 30); assert.equal(L.doors.filter(d => !d.panel).length, 22); assert.ok(L.boxes.filter(b => b.kind === 'glass').length >= 8); });
 await t('every spot is walkable and reachable from spawn', () => {
   for (const [f, x, z] of [...SUSPECT_SPOTS, ...CIV_SPOTS]) {
     assert.ok(!circleHits(L, null, x, z, 0.25, f * H), `spot blocked ${f},${x},${z}`);
@@ -114,7 +114,7 @@ await t('host protocol: join, start, snapshot, a 5th player joins the other side
   for (let i = 1; i <= 4; i++) assert.ok(h.join(i, 'P' + i)); assert.ok(h.join(5, 'X')); assert.equal(h.sim.players.get(5).team, 'tango', 'a fifth comes in on the terrorist side'); h.leave(5);
   h.message(1, { t: 'start' }); assert.equal(h.sim.phase, 'active'); h.message(2, { t: 'start' }); 
   h.message(1, { t: 'pose', h: [12, 1.65, 27, 0, 0, 0, 1], g: [1, 0] }); h.message(1, 'garbage'); h.message(1, { t: 'pose', h: [NaN] }); h.tick();
-  const snap = out.at(-1)[1]; assert.equal(snap.t, 's'); assert.equal(snap.P.length, 4); assert.equal(snap.N.length, 14); assert.equal(snap.D.length, 22); assert.equal(snap.L.length, 22);
+  const snap = out.at(-1)[1]; assert.equal(snap.t, 's'); assert.equal(snap.P.length, 4); assert.equal(snap.N.length, 14); assert.equal(snap.D.length, 26); assert.equal(snap.L.length, 26);
   assert.ok(JSON.stringify(snap).length < 3500, 'snapshot size ' + JSON.stringify(snap).length);
   h.leave(2); h.leave(3); h.leave(4); h.sim.players.get(1).down = true; h.tick(); assert.equal(h.sim.phase, 'ended');
   h.message(1, { t: 'start' }); assert.equal(h.sim.phase, 'active'); assert.ok(!h.sim.players.get(1).down);
@@ -233,7 +233,7 @@ await t('grenades: thrown ones arc, bounce and stay out of walls; flashbangs stu
 });
 await t('tripwires: three rigged doors, opening one hurts and alerts, cutters disarm it', () => {
   const [s, p] = mkSim(9); const traps = s.doorTrap.map((v, i) => v ? i : -1).filter(i => i >= 0); assert.equal(traps.length, 3); for (const i of traps) assert.ok(!L.doors[i].exterior && !s.doorOpen[i]);
-  assert.equal(s.snapshot().T.length, 22); const d = L.doors[traps[0]]; s.doorLocked[traps[0]] = false; put(s, p, d.cx + (d.horiz ? 0 : 0.8), d.y + 1.65, d.cz + (d.horiz ? 0.8 : 0)); s.events.length = 0;
+  assert.equal(s.snapshot().T.length, 26); const d = L.doors[traps[0]]; s.doorLocked[traps[0]] = false; put(s, p, d.cx + (d.horiz ? 0 : 0.8), d.y + 1.65, d.cz + (d.horiz ? 0.8 : 0)); s.events.length = 0;
   s.door(1, traps[0]); assert.ok(p.hp < 100 && s.doorOpen[traps[0]] && !s.doorTrap[traps[0]]); assert.ok(s.events.some(e => e.e === 'trap'));
   const d2 = L.doors[traps[1]]; s.doorLocked[traps[1]] = false; put(s, p, d2.cx + (d2.horiz ? 0 : 0.8), d2.y + 1.65, d2.cz + (d2.horiz ? 0.8 : 0)); const hp = p.hp; s.disarm(1, traps[1]); assert.ok(!s.doorTrap[traps[1]]); s.door(1, traps[1]); assert.equal(p.hp, hp, 'disarmed door is safe');
 });
@@ -856,5 +856,16 @@ await t('assault shotgun stuns, medic shield stops shots from the front, breache
   Object.assign(B, { hx: D.cx + 0.5, hz: D.cz + 0.5, y: D.y }); host.message(1, { t: 'smash', d: di }); assert.ok(!s.doorOpen[di], 'only the breacher');
   host.message(3, { t: 'smash', d: di }); assert.ok(s.doorOpen[di] && s.broken[di], 'off its hinges');
   host.message(3, { t: 'door', d: di }); assert.ok(s.doorOpen[di], 'a broken door does not close'); assert.equal(s.snapshot().D[di], '2');
+});
+await t('breacher wall panels: on every map, solid to paths until smashed, then a shortcut', () => {
+  for (const id of ['mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank']) { const LL = buildLevel(id); assert.ok(LL.doors.filter(d => d.panel && !d.solid).length >= 2, id + ': panels'); }
+  const host = new RoomHost(() => { }); host.join(1, 'A'); host.message(1, { t: 'role', r: 'breacher' }); host.message(1, { t: 'start', map: 'mansion' }); const s = host.sim, P = s.players.get(1);
+  const d = s.level.doors.find(q => q.panel && !q.solid && !q.extPanel), nx = d.horiz ? 0 : 1, nz = d.horiz ? 1 : 0, ax = d.cx - nx, az = d.cz - nz, bx = d.cx + nx, bz = d.cz + nz;
+  const len = p => p ? p.reduce((a, q, i) => i ? a + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0, 0) : Infinity;
+  const shut = len(findPath(s.level, ax, az, d.y, bx, bz, d.y, false, undefined, s.doorOpen)); assert.ok(shut > 4, 'the way round: ' + shut);
+  host.message(1, { t: 'door', d: d.id }); assert.ok(!s.doorOpen[d.id], 'no handle on a wall'); host.message(1, { t: 'kick', d: d.id }); assert.ok(!s.doorOpen[d.id], 'no kicking through it');
+  Object.assign(P, { hx: ax, hz: az, y: d.y }); host.message(1, { t: 'smash', d: d.id }); assert.ok(s.doorOpen[d.id], 'smashed');
+  const open = len(findPath(s.level, ax, az, d.y, bx, bz, d.y, false, undefined, s.doorOpen)); assert.ok(open < 3, 'straight through: ' + open);
+  assert.ok(s.clear(ax, d.y + 1, az, bx, d.y + 1, bz), 'a line of sight through the hole');
 });
 console.log(n + ' tests passed');

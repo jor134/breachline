@@ -22,10 +22,56 @@ const GRID = 4;   // spatial index bucket size (m)
 // Furniture is never left in a door's way: anything within 0.9 m of a door, across its width, is slid along the wall until it is
 // clear (if it still fits in its room without hitting other furniture or another door's space), or else cut back to the longer
 // piece beside the door, or else dropped. Runs once per map, on the map's own list (the scenery and the simulation share it).
+// The Breacher's wall panels (SWAT roles, stage 3): a few doorway-sized stretches of wall per map that his sledgehammer can break
+// through, picked from the map's plan: walls shared by two rooms on one floor (long enough, 2 m clear of the doors on that wall, clear of glass, stairs and
+// floor openings on that line, and away from vaults, lifts and stairwells), up to PANEL_MAX of them spread apart, and one outside
+// wall of a ground-floor room for a new way in. Each is an opening like a door, with a sealed "door" of wall in it (d.panel):
+// nothing opens it but the sledgehammer, and until then the suspects' paths do not go through it (level.pcell, findPath). A pick
+// whose two sides turn out not to be walkable floor stays solid wall (d.solid).
+const PANEL_W = 1.0, PANEL_MAX = 3, PANEL_GAP = 8, NO_PANEL = /void|stair|lift|shaft|vault|cage|count|safe|strong/i;
+export function breachPanels(map) {
+  if (map._panels) return map._panels;
+  const rooms = (map.rooms || []).filter(r => r[6] !== 'void' && !NO_PANEL.test(r[1])), all = map.rooms || [], ops = map.openings || [], gl = map.glass || [];
+  const onLine = (f, hz, line, a, b, list) => list.some(o => o[0] === f && (hz ? Math.abs(o[2] - line) < 0.05 && Math.abs(o[4] - line) < 0.05 && Math.max(o[1], o[3]) > a && Math.min(o[1], o[3]) < b
+    : Math.abs(o[1] - line) < 0.05 && Math.abs(o[3] - line) < 0.05 && Math.max(o[2], o[4]) > a && Math.min(o[2], o[4]) < b));
+  const nearStair = (f, x, z) => (map.stairs || []).some(st => x > st.x0 - 1.5 && x < st.x1 + 1.5 && z > st.z0 - 1.5 && z < st.z1 + 1.5) || (map.holes || []).some(([l, r]) => (l === f || l === f + 1) && x > r[0] - 1.5 && x < r[2] + 1.5 && z > r[1] - 1.5 && z < r[3] + 1.5);
+  // the best spot on a stretch [a, b] of a wall line: as far from its ends and from openings as the stretch allows
+  const spot = (f, hz, line, a, b) => { let best = null, bs = -1;
+    // (centred on the 0.5 m wall grid, so the cut leaves no sliver of wall beside it)
+    for (let c = Math.ceil((a + PANEL_W / 2 + 0.6) / U - 1e-6) * U; c <= b - PANEL_W / 2 - 0.6 + 1e-6; c += U) {
+      const lo = c - PANEL_W / 2, hi = c + PANEL_W / 2; if (onLine(f, hz, line, lo - 2, hi + 2, ops) || onLine(f, hz, line, lo - 0.3, hi + 0.3, gl)) continue;
+      // (no use beside a wide opening on the same wall: it already joins the two rooms)
+      if (nearStair(f, hz ? c : line, hz ? line : c) || ops.some(o => o[0] === f && (o[5] === 'gap' || o[5] === 'arch') && onLine(f, hz, line, lo - 4, hi + 4, [o]))) continue; const sc = Math.min(c - a, b - c); if (sc > bs) { bs = sc; best = c; } }
+    return best; };
+  const cand = [];
+  for (let i = 0; i < rooms.length; i++) for (let k = i + 1; k < rooms.length; k++) {
+    const A = rooms[i], B = rooms[k]; if (A[0] !== B[0]) continue; const f = A[0];
+    for (const [hz, la, lb] of [[false, A[4], B[2]], [false, A[2], B[4]], [true, A[5], B[3]], [true, A[3], B[5]]]) {
+      if (Math.abs(la - lb) > 0.01) continue; const a = hz ? Math.max(A[2], B[2]) : Math.max(A[3], B[3]), b = hz ? Math.min(A[4], B[4]) : Math.min(A[5], B[5]);
+      if (b - a < PANEL_W + 1.2) continue; const c = spot(f, hz, la, a, b); if (c === null) continue;
+      cand.push({ f, hz, line: la, c, score: Math.min((A[4] - A[2]) * (A[5] - A[3]), (B[4] - B[2]) * (B[5] - B[3])) - Math.abs(f) * 5 });
+    }
+  }
+  cand.sort((p, q) => q.score - p.score || p.c - q.c);
+  const pick = []; for (const p of cand) { if (pick.length >= PANEL_MAX) break; const x = p.hz ? p.c : p.line, z = p.hz ? p.line : p.c; if (pick.some(q => Math.hypot((q.hz ? q.c : q.line) - x, (q.hz ? q.line : q.c) - z) < PANEL_GAP)) continue; pick.push(p); }
+  // one outside wall of a ground-floor room: a stretch with no room on its other side, inside the map with room to stand outside
+  const Y = map.YARD; let ext = null;
+  for (const R of rooms.filter(r => r[0] === 0).sort((p, q) => (q[4] - q[2]) * (q[5] - q[3]) - (p[4] - p[2]) * (p[5] - p[3]))) {
+    for (const [hz, line, a, b, out] of [[true, R[3], R[2], R[4], -1], [true, R[5], R[2], R[4], 1], [false, R[2], R[3], R[5], -1], [false, R[4], R[3], R[5], 1]]) {
+      const ox = hz ? (a + b) / 2 : line + out * 1.5, oz = hz ? line + out * 1.5 : (a + b) / 2; if (ox < Y.x0 + 1 || ox > Y.x1 - 1 || oz < Y.z0 + 1 || oz > Y.z1 - 1) continue;
+      const covered = all.some(o => o !== R && (hz ? Math.abs((out < 0 ? o[5] : o[3]) - line) < 0.01 && o[2] < b && o[4] > a : Math.abs((out < 0 ? o[4] : o[2]) - line) < 0.01 && o[3] < b && o[5] > a));
+      if (covered || b - a < PANEL_W + 1.2) continue; const c = spot(0, hz, line, a, b); if (c === null) continue; ext = { f: 0, hz, line, c, ext: true }; break;
+    }
+    if (ext) break;
+  }
+  if (ext) pick.push(ext);
+  return (map._panels = pick.map(p => p.hz ? [p.f, p.c - PANEL_W / 2, p.line, p.c + PANEL_W / 2, p.line, 'panel', p.ext ? 'ext' : ''] : [p.f, p.line, p.c - PANEL_W / 2, p.line, p.c + PANEL_W / 2, 'panel', p.ext ? 'ext' : '']));
+}
+const allOpenings = map => [...(map.openings || []), ...(map.custom ? [] : breachPanels(map))];
 const DOOR_CLEAR = 0.9;
 export function clearDoors(map) {
   if (map._doorsClear || !map.furniture) return; map._doorsClear = true;
-  const zones = (map.openings || []).filter(o => o[5] === 'door').map(([f, x0, z0, x1, z1]) => { const hz = Math.abs(z1 - z0) < 0.01;
+  const zones = allOpenings(map).filter(o => o[5] === 'door' || o[5] === 'panel').map(([f, x0, z0, x1, z1]) => { const hz = Math.abs(z1 - z0) < 0.01;
     return hz ? { f, x0: Math.min(x0, x1) + 0.05, x1: Math.max(x0, x1) - 0.05, z0: z0 - DOOR_CLEAR, z1: z0 + DOOR_CLEAR, hz } : { f, x0: x0 - DOOR_CLEAR, x1: x0 + DOOR_CLEAR, z0: Math.min(z0, z1) + 0.05, z1: Math.max(z0, z1) - 0.05, hz }; });
   const hit = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0, rooms = map.rooms || [], keep = [];
   const roomOf = (f, x, z) => rooms.find(r => r[0] === f && x > r[2] && x < r[4] && z > r[3] && z < r[5]);
@@ -76,7 +122,7 @@ export function buildLevel(id = 'mansion') {
     else for (let j = Math.round(z0 / U); j < Math.round(z1 / U); j++) { if (edges.delete(k(f, Math.round(x0 / U), j, 'v'))) gedges.add(k(f, Math.round(x0 / U), j, 'v')); }
   }
   const addDoor = (d) => { d.id = doors.length; doors.push(d); return d; };
-  for (const [f, x0, z0, x1, z1, kind, tag] of map.openings || []) {
+  for (const [f, x0, z0, x1, z1, kind, tag] of allOpenings(map)) {
     // the cut takes every grid unit the opening touches (rounding could leave 0.2 m of wall standing inside a doorway); the slivers
     // beside the opening are filled back below
     const lo = v => Math.floor(Math.min(v[0], v[1]) / U + 1e-6), hi = v => Math.ceil(Math.max(v[0], v[1]) / U - 1e-6);
@@ -94,9 +140,9 @@ export function buildLevel(id = 'mansion') {
     jamb(S, a0, false, true); jamb(a1, E, true, false);
     const l0 = Math.min(S, a0), l1 = Math.max(E, a1);
     if (kind !== 'gap') boxes.push({ f, kind: 'lintel', out, x0: hz ? l0 : x0 - T / 2, x1: hz ? l1 : x0 + T / 2, z0: hz ? z0 - T / 2 : l0, z1: hz ? z0 + T / 2 : l1, y0: f * H + DOOR_H, y1: f * H + H });
-    if (kind === 'door') {
-      const d = 0.04;
-      addDoor({ f, x0, z0, x1, z1, horiz: hz, h: DOOR_H, hidden: tag === 'hidden', sealed: tag === 'sealed', cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, y: f * H, exterior: !!tag,
+    if (kind === 'door' || kind === 'panel') {
+      const d = kind === 'panel' ? T / 2 : 0.04;
+      addDoor({ f, x0, z0, x1, z1, horiz: hz, h: DOOR_H, hidden: tag === 'hidden', sealed: tag === 'sealed' || kind === 'panel', panel: kind === 'panel', extPanel: kind === 'panel' && tag === 'ext', cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, y: f * H, exterior: kind !== 'panel' && !!tag,
         box: { kind: 'door', x0: hz ? x0 : x0 - d, x1: hz ? x1 : x0 + d, z0: hz ? z0 - d : z0, z1: hz ? z0 + d : z1, y0: f * H, y1: f * H + DOOR_H } });
     }
   }
@@ -127,7 +173,7 @@ export function buildLevel(id = 'mansion') {
   // gap, a 1.1 m passage at its middle). A piece reaching into one is cut back to the largest part outside it (a bench running past
   // a door becomes two benches); a piece left too small is dropped. Rugs and other flat pieces stay. Applies to custom maps too.
   const CLEAR = [];
-  for (const [f, x0, z0, x1, z1, kind] of map.openings || []) { if (kind !== 'door' && kind !== 'arch' && kind !== 'gap') continue;
+  for (const [f, x0, z0, x1, z1, kind] of allOpenings(map)) { if (kind !== 'door' && kind !== 'arch' && kind !== 'gap' && kind !== 'panel') continue;
     const hz = z0 === z1, a = hz ? x0 : z0, b = hz ? x1 : z1, w = b - a, m = (a + b) / 2, half = w > 1.6 ? 0.55 : w / 2 + 0.05, c = hz ? z0 : x0;
     CLEAR.push(hz ? { f, x0: m - half, x1: m + half, z0: c - 0.85, z1: c + 0.85 } : { f, x0: c - 0.85, x1: c + 0.85, z0: m - half, z1: m + half }); }
   const hits = (p, z) => p.f === z.f && p.x0 < z.x1 && p.x1 > z.x0 && p.z0 < z.z1 && p.z1 > z.z0;
@@ -190,6 +236,14 @@ export function buildLevel(id = 'mansion') {
     for (const [y, li] of surf(x, z)) { const id = li * N + j * NX + i; cy[id] = y; walk[id] = !circleHits(level, null, x, z, 0.235, y) ? 1 : 0; }
   }
   level.cy = cy; level.walk = walk;
+  // the Breacher's panels: solid wall where either side is not floor to stand on; the grid cells in each one, which a path may
+  // only cross once it is broken (findPath's doorOpen)
+  level.pcell = new Map();
+  for (const d of doors) { if (!d.panel) continue;
+    const cell = (x, z) => { const i = Math.floor((x - YARD.x0) / U), j = Math.floor((z - YARD.z0) / U); if (i < 0 || j < 0 || i >= NX || j >= NZ) return -1; for (let l = 0; l < LAYERS; l++) { const id = l * N + j * NX + i; if (walk[id] && Math.abs(cy[id] - d.y) < 0.4) return id; } return -1; };
+    const nx = d.horiz ? 0 : 0.8, nz = d.horiz ? 0.8 : 0; if (cell(d.cx + nx, d.cz + nz) < 0 || cell(d.cx - nx, d.cz - nz) < 0) d.solid = true;
+    const b = d.box; for (let x = b.x0 - 0.3; x <= b.x1 + 0.3; x += U / 2) for (let z = b.z0 - 0.3; z <= b.z1 + 0.3; z += U / 2) { const id = cell(x, z); if (id >= 0 && x > b.x0 - 0.3 && x < b.x1 + 0.3 && z > b.z0 - 0.3 && z < b.z1 + 0.3) level.pcell.set(id, d.id); }
+  }
   level.pf = { g: new Float32Array(LAYERS * N), from: new Int32Array(LAYERS * N), seen: new Uint32Array(LAYERS * N), closed: new Uint32Array(LAYERS * N), gen: 0 };
   cache.set(id, level);
   return level;
@@ -300,24 +354,26 @@ function nearestWalk(level, x, z, l) {
   return best;
 }
 // Can something walk the straight line a -> b ([x, z, floor])? Only on one floor and off the stairs.
-function clearWalk(level, a, b) {
+function clearWalk(level, a, b, doorOpen = null) {
   if (a[2] !== b[2] || level.onStairs(a[0], a[1]) || level.onStairs(b[0], b[1])) return false;
   const li = level.map.layerFloor.indexOf(a[2]), dx = b[0] - a[0], dz = b[1] - a[1], n = Math.ceil(Math.hypot(dx, dz) / 0.15);
-  let y0 = level.cellY(li, a[0], a[1]);
-  for (let i = 1; i < n; i++) { const x = a[0] + dx * i / n, z = a[1] + dz * i / n, y = level.cellY(li, x, z); if (Number.isNaN(y) || Math.abs(y - y0) > 0.3 || level.onStairs(x, z) || circleHits(level, null, x, z, 0.25, y)) return false; y0 = y; }
+  let y0 = level.cellY(li, a[0], a[1]); const PC = level.pcell, NN = level.NX * level.NZ;
+  // (a line may not cut through a wall panel the Breacher has not broken)
+  const shut = (x, z) => { if (!PC || !PC.size) return false; const id = li * NN + Math.floor((z - level.YARD.z0) / U) * level.NX + Math.floor((x - level.YARD.x0) / U), pd = PC.get(id); return pd !== undefined && !(doorOpen && doorOpen[pd]); };
+  for (let i = 1; i < n; i++) { const x = a[0] + dx * i / n, z = a[1] + dz * i / n, y = level.cellY(li, x, z); if (Number.isNaN(y) || Math.abs(y - y0) > 0.3 || level.onStairs(x, z) || circleHits(level, null, x, z, 0.25, y) || shut(x, z)) return false; y0 = y; }
   return true;
 }
 // Drop the grid's zig-zag: keep only the corners a walker actually has to turn at.
-function smoothPath(level, p) {
+function smoothPath(level, p, doorOpen = null) {
   if (p.length < 3) return p; const out = [p[0]]; let i = 0;
-  while (i < p.length - 1) { let j = Math.min(p.length - 1, i + 14); while (j > i + 1 && !clearWalk(level, p[i], p[j])) j--; out.push(p[j]); i = j; }
+  while (i < p.length - 1) { let j = Math.min(p.length - 1, i + 14); while (j > i + 1 && !clearWalk(level, p[i], p[j], doorOpen)) j--; out.push(p[j]); i = j; }
   return out;
 }
 // A* over the layered grid. Doors are treated as passable. Returns [[x, z, floor], ...] or null. Gives up after maxNodes expansions.
-export function findPath(level, sx, sz, sy, tx, tz, ty, raw = false, maxNodes = 150000) {
+export function findPath(level, sx, sz, sy, tx, tz, ty, raw = false, maxNodes = 150000, doorOpen = null) {
   const { NX, NZ, YARD, layers } = level, N = NX * NZ, start = nearestWalk(level, sx, sz, level.layerOf(sx, sz, sy)), goal = nearestWalk(level, tx, tz, level.layerOf(tx, tz, ty));
   if (start < 0 || goal < 0) return null;
-  const P = level.pf, gen = ++P.gen, g = P.g, from = P.from, seen = P.seen, closed = P.closed, W = level.walk, CY = level.cy, LF = level.map.layerFloor;
+  const PC = level.pcell || new Map(), P = level.pf, gen = ++P.gen, g = P.g, from = P.from, seen = P.seen, closed = P.closed, W = level.walk, CY = level.cy, LF = level.map.layerFloor;
   const gc = goal % N, gi = gc % NX, gj = (gc - gi) / NX, gl = (goal - gc) / N;
   const hcost = id => { const c = id % N, i = c % NX, j = (c - i) / NX, dx = Math.abs(i - gi), dz = Math.abs(j - gj); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz) + Math.abs((id - c) / N - gl) * 4; };
   const heap = [], hf = [];
@@ -335,13 +391,14 @@ export function findPath(level, sx, sz, sy, tx, tz, ty, raw = false, maxNodes = 
       if (diag) { if (W[l * N + c2] && Math.abs(CY[l * N + c2] - y) < 0.3 && W[l * N + j * NX + i2] && W[l * N + j2 * NX + i]) nid = l * N + c2; }
       else for (const l2 of [l, l + 1, l - 1]) { if (l2 < 0 || l2 >= layers) continue; const id = l2 * N + c2; if (W[id] && Math.abs(CY[id] - y) < 0.6) { nid = id; break; } }   // steps and slopes join layers where heights meet
       if (nid < 0 || closed[nid] === gen) continue;
+      if (PC.size) { const pd = PC.get(nid); if (pd !== undefined && !(doorOpen && doorOpen[pd])) continue; }
       const ng = g[cur] + (diag ? 1.414 : 1);
       if (seen[nid] !== gen || ng < g[nid]) { g[nid] = ng; seen[nid] = gen; from[nid] = cur; pushH(nid, ng + hcost(nid)); }
     }
   }
   if (!found) return null;
   const out = []; for (let id = goal; id >= 0; id = from[id]) { const c = id % N, i = c % NX, j = (c - i) / NX; out.push([YARD.x0 + (i + 0.5) * U, YARD.z0 + (j + 0.5) * U, LF[(id - c) / N]]); if (id === start) break; }
-  out.reverse(); return raw ? out : smoothPath(level, out);
+  out.reverse(); return raw ? out : smoothPath(level, out, doorOpen);
 }
 
 // ---- compatibility: the mansion's constants and height rules under their old names (tests and older call sites) ----

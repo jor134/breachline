@@ -35,6 +35,7 @@ export const CREDITS = [
   { use: 'Assault shotgun', title: 'Remington 870 Shotgun', by: 'Milin Andrei', lic: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/remington-870-shotgun-6db0ad4764d14eee8f063eea3600071b' },
   { use: 'Medic riot shield', title: 'Riot Shield', by: 'BUCKY', lic: 'Sketchfab Standard', url: 'https://sketchfab.com/3d-models/riot-shield-c0e1626c50b24defb63d811b9d7b24db' },
   { use: 'Breacher sledgehammer', title: 'Dead Frontier Sledge Hammer', by: 'themultiplayer1', lic: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/dead-frontier-sledge-hammer-fbx-4f126e55bf7c400c9e37342afea9a645' },
+  { use: 'Rubble (breached walls)', title: 'Bomb Crack_Ground_00 (Free)', by: 'paulyang', lic: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/bomb-crack-ground-00-free-c5cb1a953d1747b0af697c004d74735d' },
   { use: 'Technician drone', title: 'Drone', by: 'alexandre.ltrgn', lic: 'CC BY 4.0', url: 'https://sketchfab.com/3d-models/drone-688425e1cddb4a288a12b00246a76d43' },
   { use: 'Drone sound', title: 'Drone fly', by: 'klemenflerin (Pixabay)', lic: 'Pixabay Content License', url: 'https://pixabay.com/' },
   { use: 'Rifle sounds', title: "Snake's Authentic Gun Sounds", by: 'SnakeF8', lic: 'Free for commercial use', url: 'https://f8studios.itch.io/snakes-authentic-gun-sounds' },

@@ -211,7 +211,7 @@ export const BotMixin = {
   botFace(p, x, z, dt) { const b = p.bot, a = Math.atan2(x - b.x, z - b.z), d = ang(a, b.yaw), s = 6 * dt; b.yaw += Math.abs(d) < s ? d : Math.sign(d) * s; b.pitch *= 0.9; },
   botLook(p, dt) { const b = p.bot; b.pitch *= 0.9; if (b.heard && this.t - b.heard[3] < 4) this.botFace(p, b.heard[0], b.heard[1], dt); },
   botPath(p, x, z, y) {
-    const b = p.bot; b.path = findPath(this.level, b.x, b.z, b.y, x, z, y); b.pi = 1; b.ropeGo = null;
+    const b = p.bot; b.path = findPath(this.level, b.x, b.z, b.y, x, z, y, false, undefined, this.doorOpen); b.pi = 1; b.ropeGo = null;
     if (!b.path && this.M.ropes) { const r = this.ropePlan(b.x, b.z, b.y, x, z, y, 2); if (r) { b.path = r.path; b.ropeGo = r.i; b.ropeLeg = r.k; b.pi = 1; } }   // no way on foot: down a rope
     return !!b.path;
   },
@@ -220,9 +220,9 @@ export const BotMixin = {
   ropePlan(sx, sz, sy, tx, tz, ty, depth) {
     let best = null, bc = Infinity;   // the cheapest: a short walk, landing near the target, and a rope nobody else is on
     for (const [i, r] of this.M.ropes.entries()) for (const [k, g] of ropeLegs(r).entries()) {
-      if (Math.abs(g.a[2] - sy) > 1.6) continue; const path = findPath(this.level, sx, sz, sy, g.a[0], g.a[1], g.a[2]); if (!path) continue;
+      if (Math.abs(g.a[2] - sy) > 1.6) continue; const path = findPath(this.level, sx, sz, sy, g.a[0], g.a[1], g.a[2], false, undefined, this.doorOpen); if (!path) continue;
       const e = path[path.length - 1]; if (Math.hypot(e[0] - g.a[0], e[1] - g.a[1]) > 1.2) continue;
-      const [x2, z2, y2] = g.b, on = findPath(this.level, x2, z2, y2, tx, tz, ty), ok = on && Math.hypot(on[on.length - 1][0] - tx, on[on.length - 1][1] - tz) < 1.5;
+      const [x2, z2, y2] = g.b, on = findPath(this.level, x2, z2, y2, tx, tz, ty, false, undefined, this.doorOpen), ok = on && Math.hypot(on[on.length - 1][0] - tx, on[on.length - 1][1] - tz) < 1.5;
       if (!ok && !(depth > 1 && this.ropePlan(x2, z2, y2, tx, tz, ty, depth - 1))) continue;
       const users = this.bots().filter(q => q.bot.rope ? q.bot.rope.i === i : q.bot.ropeGo === i).length, c = path.length * 0.5 + (ok ? on.length * 0.5 : 20) + users * 8;
       if (c < bc) { bc = c; best = { i, k, path }; }

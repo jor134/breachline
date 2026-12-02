@@ -330,6 +330,18 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
       lock = new THREE.Group(); const body = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.035), new THREE.MeshLambertMaterial({ color: 0xb08a3a })), shackle = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.006, 6, 12, Math.PI), MATS.steel);
       shackle.position.y = 0.04; lock.add(body, shackle); lock.position.set((d.x0 + d.x1) / 2 + swing * (d.horiz ? 0 : 0.075), d.y + 1.15, (d.z0 + d.z1) / 2); root.add(lock);
       handle.visible = false; g.add(handle);
+    } else if (d.panel) {
+      // the Breacher's wall panel: the wall itself (each face finished like the wall it sits in, found from the stretch beside it),
+      // cracked on both faces unless it is one of the picks left solid
+      const nb = level.boxes.find(w => w.kind === 'wall' && w.f === d.f && !!w.horiz === !!d.horiz && (d.horiz ? Math.abs((w.z0 + w.z1) / 2 - d.z0) < 0.05 && w.x1 > d.x0 - 1.2 && w.x0 < d.x1 + 1.2 : Math.abs((w.x0 + w.x1) / 2 - d.x0) < 0.05 && w.z1 > d.z0 - 1.2 && w.z0 < d.z1 + 1.2));
+      const inM = MATS[nb && G.inner ? G.inner(nb) : 'plaster'] || MATS.plaster, out = nb && nb.out || '', outM = out && G.outer ? MATS[G.outer(nb)] || inM : inM;
+      // which local face is outside: local +z is world +z (a wall along x) or world -x (along z, the group turned -90 degrees)
+      // a map that finishes each face by the room it faces (G.innerAt) gets that on each side
+      const side = sg => { const px = d.horiz ? d.cx : d.cx - sg * 0.15, pz = d.horiz ? d.cz + sg * 0.15 : d.cz; return G.innerAt ? MATS[G.innerAt(d.f, px, pz)] || inM : inM; };
+      const posOut = d.horiz ? out === 'Z' : out === 'x', mats = [inM, inM, inM, inM, out && posOut ? outM : side(1), out && !posOut ? outM : side(-1)];
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(len, h, 0.2), mats); leaf.position.set(len / 2, h / 2, 0); g.add(leaf); leaf.castShadow = leaf.receiveShadow = true;
+      if (!d.solid) for (const sg of [1, -1]) { const c = new THREE.Mesh(new THREE.PlaneGeometry(len * 0.96, h * 0.9), crackMat()); c.position.set(len / 2, h * 0.5, sg * 0.103); if (sg < 0) c.rotation.y = Math.PI; g.add(c); }
+      handle.visible = false; g.add(handle);
     } else {
       const leaf = new THREE.Mesh(new THREE.BoxGeometry(len - 0.03, h - 0.02, d.hidden ? 0.2 : 0.05), d.hidden ? MATS.stone : MATS[G.door ? G.door(d) : 'door']); leaf.position.set(len / 2, h / 2, 0); g.add(leaf);
       handle.position.set(len - 0.12, 1.0, 0); handle.visible = !d.hidden; g.add(handle); leaf.castShadow = leaf.receiveShadow = true;
@@ -391,6 +403,19 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
 }
 
 // A text tag that always faces you. With no size given it is as wide as its text needs (so nothing is cut off) and `tall` metres high.
+// the cracks on a Breacher's wall panel: dark fractures from a point a little off centre, drawn once on a canvas, laid over both faces
+let crackM = null;
+function crackMat() {
+  if (crackM) return crackM; const c = document.createElement('canvas'); c.width = 256; c.height = 448; const x = c.getContext('2d'); let s = 7;
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647, cx = 118, cy = 250; x.lineCap = 'round';
+  // each fracture is drawn twice: a pale chipped edge (so it shows on a dark wall), then the dark crack inside it
+  const lines = []; const crack = (x0, y0, a, len, w) => { let px = x0, py = y0; const pts = [[px, py]]; for (let i = 0; i < 9; i++) { a += (r() - 0.5) * 0.9; px += Math.cos(a) * len / 9; py += Math.sin(a) * len / 9; pts.push([px, py]); if (w > 1.4 && r() < 0.35) crack(px, py, a + (r() - 0.5) * 2.2, len * 0.45, w * 0.55); } lines.push([pts, w]); };
+  for (let k = 0; k < 9; k++) crack(cx, cy, k * 0.7 + r() * 0.5, 120 + r() * 110, 3.2);
+  for (const [col, extra, dx] of [['rgba(238,230,216,0.55)', 2.6, 1.6], ['rgba(24,20,17,0.85)', 0, 0]]) for (const [pts, w] of lines) { x.beginPath(); x.moveTo(pts[0][0] + dx, pts[0][1] + dx); for (const [px, py] of pts) x.lineTo(px + dx, py + dx); x.strokeStyle = col; x.lineWidth = w + extra; x.stroke(); }
+  x.fillStyle = 'rgba(232,224,210,0.35)'; x.beginPath(); x.arc(cx, cy, 22, 0, 6.283); x.fill(); x.fillStyle = 'rgba(40,34,28,0.45)'; x.beginPath(); x.arc(cx, cy, 13, 0, 6.283); x.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return (crackM = new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+}
 export function label(text, color = '#fff', w = 0, h = 64, tall = 0.11) {
   const c = document.createElement('canvas'), auto = !w; if (auto) { const m = c.getContext('2d'); m.font = 'bold 34px sans-serif'; w = Math.max(72, Math.ceil(m.measureText(text).width) + 30); }
   c.width = w; c.height = h; const g = c.getContext('2d');

@@ -340,6 +340,7 @@ const TOOL_TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0
 const tiltQ = new THREE.Quaternion(); const setTilt = d => { S.tilt = d; tiltQ.setFromAxisAngle(new THREE.Vector3(1, 0, 0), d * Math.PI / 180); localStorage.setItem('bl_tilt', d); }; setTilt(S.tilt);
 
 function resetLoadout() {
+  for (const m of RUB.list) scene.remove(m); RUB.list.length = 0;
   tech.reset(); SG.shells = 2; SG.spare = 10; SG.rl = 0;
   // fresh ammunition; whatever is already in your hands stays there
   // Assault carries two more rifle mags and one more pistol mag
@@ -564,7 +565,7 @@ function orderTarget(o, d) {   // o, d: THREE.Vector3 ray
     if (rayStatic(level, S.doorOpen, o.x, o.y, o.z, v.x, v.y, v.z, dist) < dist - 0.6) return;   // only what you can see: not a door behind a wall
     bs = sc; best = Object.assign(T, { x, y, z }); };
   S.bombs.forEach((b, i) => { if (!b.defused) consider({ kind: 'bomb', b: i, name: 'BOMB' }, b.g.position.x, b.g.position.y, b.g.position.z, 0.18, 20); });
-  level.doors.forEach((D, i) => { if (!D.hidden && Math.abs(D.y - (head.pos.y - 1.6)) < 2) consider({ kind: 'door', d: i, name: 'DOOR' }, D.cx, D.y + 1.1, D.cz, 0.26, 18); });
+  level.doors.forEach((D, i) => { if (!D.hidden && !D.panel && Math.abs(D.y - (head.pos.y - 1.6)) < 2) consider({ kind: 'door', d: i, name: 'DOOR' }, D.cx, D.y + 1.1, D.cz, 0.26, 18); });
   for (const [id, a] of S.actors) { const st = a.st; if (a.kind === 'c' ? (st === 'u' || st === 'd' || st === 'x') : !(st === 's' || st === 'k' || st === 'i')) continue; const p = a.g.position; consider({ kind: 'npc', n: id, name: a.kind === 'c' ? 'HOSTAGE' : 'SUSPECT' }, p.x, p.y + (st === 'i' ? 0.3 : 1.0), p.z, 0.16, 20); }
   for (const [id, of] of S.officers) if (of.down && of.team !== 'tango') { const p = of.head.position; consider({ kind: 'down', p: id, name: of.name }, p.x, p.y, p.z, 0.2, 20); }
   if (best) return best;
@@ -868,7 +869,7 @@ function onEvent(e) {
     case 'bombreset': { const o = S.bombs[e.b]; if (o) { const b = new Bomb(o.g.position.x, o.g.position.y, o.g.position.z, e.wires, e.order, o.g.rotation.y); b.order = e.order; b.n = 0; scene.remove(o.g); scene.add(b.g); S.bombs[e.b] = b; sayAt(b.g.position.x, b.g.position.y + 0.5, b.g.position.z, 'BOMB RESET', '#ffb060'); } break; }
     case 'ps': { v1.set(e.o[0], e.o[1], e.o[2]); v2.set(e.h[0], e.h[1], e.h[2]); if (e.p !== S.me.id) { sfx.shot(v1, e.w === 'rifle' && S.officers.get(e.p)?.team === 'tango' ? 'ak' : e.w); tracer(v1, v2); } puff(e.h, e.k === 'w' ? 0xcfcfcf : 0xa01010); marks.shot(v1, v2, e.k === 'w'); if (e.k === 'w' || v2.distanceTo(head.pos) > 1.2) sfx.impact(v2); break; }   // walls, things and other people (a hit on you plays the hurt sound instead)
     case 'block': { v1.set(e.at[0], e.at[1], e.at[2]); sfx.impact(v1); if (e.p === S.me.id) buzz(hands[0], 0.9, 60); break; }
-    case 'smash': { const D = level.doors[e.d]; v1.set(D.cx, D.y + 1, D.cz); sfx.kick && sfx.kick(v1); sfx.impact(v1); break; }
+    case 'smash': { const D = level.doors[e.d]; v1.set(D.cx, D.y + 1, D.cz); sfx.kick && sfx.kick(v1); sfx.impact(v1); rubble(D); puff([D.cx, D.y + 1, D.cz], 0xd8d0c4); break; }
     case 'ddown': if (e.p === S.me.id) tech.downed(); sfx.impact && sfx.impact(v1.set(e.at[0], e.at[1], e.at[2])); break;
     case 'ns': if (a) { a.muzzle(v1); v2.set(e.to[0], e.to[1], e.to[2]); tracer(v1, v2); { const me = v2.distanceTo(head.pos) < 1.1; marks.shot(v1, me ? v2.clone() : v2.clone().sub(v1).multiplyScalar(1.6).add(v1), !me); } sfx.shot(v1, 'ak'); a.flashT = 0.05; } break;
     case 'hurt': if (e.p === S.me.id) { hudT = 0; hurtT = 1; sfx.hurt(); for (const h of hands) buzz(h, 1, 150); S.lastPart = e.part; S.figT = 4; } break;
@@ -970,7 +971,17 @@ function fireShotgun(h) {
   if (!SG.shells && SG.spare > 0) SG.rl = 2.4;
 }
 // the nearest closed door or wall panel to a point (the sledgehammer's head, or the officer on a desktop)
-function nearDoor(p, r) { let best = -1, bd = r; level.doors.forEach((d, i) => { if (S.doorOpen[i] || d.lift !== undefined) return; const dd = Math.hypot(d.cx - p.x, d.y + 1.1 - p.y, d.cz - p.z); if (dd < bd) { bd = dd; best = i; } }); return best; }
+// what a smashed wall panel or door leaves: low chunks of broken concrete (the texture from "Bomb Crack_Ground_00" by paulyang,
+// CC BY 4.0) on both sides of the opening; cleared with the next mission
+const RUB = { geo: null, mat: null, list: [] };
+function rubble(D) {
+  if (!RUB.geo) { RUB.geo = new THREE.IcosahedronGeometry(1, 0); const t = new THREE.TextureLoader().load('models/props/rubble.jpg'); t.colorSpace = THREE.SRGBColorSpace; RUB.mat = new THREE.MeshLambertMaterial({ map: t, color: D.panel ? 0xd8d2c8 : 0x9a7a58 }); }
+  const len = D.horiz ? D.x1 - D.x0 : D.z1 - D.z0, n = D.panel ? 14 : 6;
+  for (let k = 0; k < n; k++) { const m = new THREE.Mesh(RUB.geo, RUB.mat), u = Math.random() * len, sd = (Math.random() < 0.5 ? -1 : 1) * (0.15 + Math.random() * 0.7), r = 0.04 + Math.random() * (D.panel ? 0.11 : 0.05);
+    m.scale.set(r * (0.8 + Math.random() * 0.6), r * 0.6, r * (0.8 + Math.random() * 0.6)); m.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+    m.position.set(D.horiz ? D.x0 + u : D.x0 + sd, D.y + r * 0.35, D.horiz ? D.z0 + sd : D.z0 + u); scene.add(m); RUB.list.push(m); }
+}
+function nearDoor(p, r) { let best = -1, bd = r; level.doors.forEach((d, i) => { if (S.doorOpen[i] || d.lift !== undefined || d.solid || d.pad !== undefined || (d.sealed && !d.panel)) return; const dd = Math.hypot(d.cx - p.x, d.y + 1.1 - p.y, d.cz - p.z); if (dd < bd) { bd = dd; best = i; } }); return best; }
 function deskInteract() {
   if (techUse(head.pos)) return;
   if (ropes.use()) return;   // clip in to a rope, or swing in / climb over at its end
@@ -995,7 +1006,7 @@ function deskInteract() {
   if (S.doorLocked[bi] && !S.doorOpen[bi] && !tangoTools()) { if (S.tool === 'pick') S.deskPick = { id: bi, t: 0 }; else hint(D.cx, D.y + 1.2, D.cz, 'NEED LOCKPICK OR KICK'); }
 }
 // nearest door whose opening is within reach of a point (hand or head), on the same storey
-function nearestDoor(p, maxD) { let bd = maxD, bi = -1; level.doors.forEach((d, i) => { const dd = Math.hypot(d.cx - p.x, d.cz - p.z); if (Math.abs(d.y - S.feetY) < 1.2 && dd < bd) { bd = dd; bi = i; } }); return bi; }
+function nearestDoor(p, maxD) { let bd = maxD, bi = -1; level.doors.forEach((d, i) => { if (d.panel) return; const dd = Math.hypot(d.cx - p.x, d.cz - p.z); if (Math.abs(d.y - S.feetY) < 1.2 && dd < bd) { bd = dd; bi = i; } }); return bi; }
 function doKick() {
   if (S.me.down) return; let bd = 2.0, bi = -1;
   level.doors.forEach((d, i) => { const dx = d.cx - head.pos.x, dz = d.cz - head.pos.z, dd = Math.hypot(dx, dz); if (!S.doorOpen[i] && Math.abs(d.y - S.feetY) < 1.2 && dd < bd && (dx * head.fwd.x + dz * head.fwd.z) / Math.max(dd, 0.01) > 0.2) { bd = dd; bi = i; } });
@@ -1546,7 +1557,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q173';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q174';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

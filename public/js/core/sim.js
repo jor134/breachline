@@ -100,7 +100,7 @@ export class Sim {
     this.gren = []; this.smokes = [];
     this.doorLocked = this.level.doors.map((d, i) => d.pad !== undefined || d.sealed ? true : d.hidden ? false : d.exterior ? rnd() < 0.6 : !this.doorOpen[i] && rnd() < 0.3);   // containers are all padlocked
     // tripwires: a few closed inside doors are rigged; 1 or 2 = which side the wire is on
-    this.doorTrap = this.level.doors.map(() => 0); pick(this.level.doors.filter((d, i) => !d.exterior && !this.doorOpen[i] && d.lift === undefined).map(d => d.id), 3).forEach(i => { this.doorTrap[i] = rnd() < 0.5 ? 1 : 2; });
+    this.doorTrap = this.level.doors.map(() => 0); pick(this.level.doors.filter((d, i) => !d.exterior && !d.panel && !this.doorOpen[i] && d.lift === undefined).map(d => d.id), 3).forEach(i => { this.doorTrap[i] = rnd() < 0.5 ? 1 : 2; });
     // breach windows start whole and unlocked; the service lift waits at the top with its doors open there
     this.level.doors.forEach((d, i) => { if (d.win) { this.doorOpen[i] = false; this.doorLocked[i] = false; } if (d.lift !== undefined) { this.doorLocked[i] = false; this.doorTrap[i] = 0; } });
     this.lift = M.lift ? { at: M.lift.stops.length - 1, ride: 0, to: 0, armed: true } : null; this.liftDoors();
@@ -493,7 +493,7 @@ export class Sim {
   // (the costliest kind), and suspects asked for one every tick: in the casino the ones in the suites kept trying to reach a player
   // up on the roof, where no path goes, and that ate the frame time on the headset in solo play.
   goto(n, x, z, y) { const key = Math.round(x * 2) + ',' + Math.round(z * 2) + ',' + Math.round(y); if (n.pfBad === key && this.t < n.pfBadT) { n.path = null; return false; }
-    n.path = findPath(this.level, n.x, n.z, n.y, x, z, y); n.pi = 1; if (!n.path) { n.pfBad = key; n.pfBadT = this.t + 3; } return !!n.path; }
+    n.path = findPath(this.level, n.x, n.z, n.y, x, z, y, false, undefined, this.doorOpen); n.pi = 1; if (!n.path) { n.pfBad = key; n.pfBadT = this.t + 3; } return !!n.path; }
   // Follow the path with momentum: speed builds and bleeds off, and the body turns before it commits to a new direction.
   walk(n, dt, speed, keepFacing = false, noDoors = false) {
     if (!n.path || n.pi >= n.path.length) { n.path = null; n.spd = 0; return false; }
@@ -511,7 +511,7 @@ export class Sim {
   // In a firefight, shift a step or two sideways between bursts instead of standing rooted.
   sidestep(n, p) {
     const dx = p.hx - n.x, dz = p.hz - n.z, d = Math.hypot(dx, dz) || 1, side = this.rnd() < 0.5 ? 1 : -1, r = 1 + this.rnd() * 0.8;
-    const path = findPath(this.level, n.x, n.z, n.y, n.x + dz / d * side * r, n.z - dx / d * side * r, n.y);
+    const path = findPath(this.level, n.x, n.z, n.y, n.x + dz / d * side * r, n.z - dx / d * side * r, n.y, false, undefined, this.doorOpen);
     if (path && path.length >= 2 && path.length <= 4) { n.path = path; n.pi = 1; n.strafe = true; }
   }
   tickSuspect(n, dt) {
@@ -639,7 +639,7 @@ export class Sim {
       if ((n.retreatT -= dt) <= 0) { n.retreatT = 1.6;
         const dx = n.x - seen.hx, dz = n.z - seen.hz, L = Math.hypot(dx, dz) || 1; let ok = false;
         for (const a of [0, 0.6, -0.6, 1.2, -1.2]) { const ca = Math.cos(a), sa = Math.sin(a), ux = (dx * ca - dz * sa) / L, uz = (dx * sa + dz * ca) / L;
-          const path = findPath(this.level, n.x, n.z, n.y, n.x + ux * 2.5, n.z + uz * 2.5, n.y); if (path && path.length >= 2 && path.length <= 6) { n.path = path; n.pi = 1; ok = true; break; } }
+          const path = findPath(this.level, n.x, n.z, n.y, n.x + ux * 2.5, n.z + uz * 2.5, n.y, false, undefined, this.doorOpen); if (path && path.length >= 2 && path.length <= 6) { n.path = path; n.pi = 1; ok = true; break; } }
         if (!ok) { n.path = null; if (best < 3 && n.shT > 2) { n.exec = { id: c.id, t: 1.5 + this.rnd() * 0.6 }; this.ev({ e: 'say', n: n.id, k: 'threat' }); } }
       }
       if (n.path) this.walk(n, dt, 1.0, true);
