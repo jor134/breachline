@@ -839,4 +839,22 @@ await t('technician drone: only his, suspects with a clear line shoot it down, o
   host.message(1, { t: 'restart', map: 'mansion' }); pose([n.x + 2, n.y + 1.8, n.z, 0]); assert.ok(s.players.get(1).dr, 'a new mission, a new drone'); s.players.get(1).role = 'assault';
   pose([n.x + 2, n.y + 1.8, n.z, 0]); assert.equal(s.players.get(1).dr, null, 'not without the role');
 });
+await t('assault shotgun stuns, medic shield stops shots from the front, breacher smashes doors off their hinges', () => {
+  const host = new RoomHost(() => { }); host.join(1, 'A'); host.join(2, 'B'); host.join(3, 'C');
+  host.message(1, { t: 'role', r: 'assault' }); host.message(2, { t: 'role', r: 'medic' }); host.message(3, { t: 'role', r: 'breacher' }); host.message(1, { t: 'start', map: 'mansion' }); const s = host.sim;
+  const A = s.players.get(1), M = s.players.get(2), B = s.players.get(3), n = s.npcs.find(q => q.kind === 's'); Object.assign(n, { st: 'a', stun: 0, hp: 100 });
+  let o = null, d = null; for (let k = 0; k < 16 && !o; k++) { const a = k * Math.PI / 8, ox = n.x + Math.cos(a) * 3, oz = n.z + Math.sin(a) * 3; if (s.clear(ox, n.y + 1.3, oz, n.x, n.y + 1.3, n.z)) { o = [ox, n.y + 1.3, oz]; d = [-Math.cos(a), 0, -Math.sin(a)]; } }
+  assert.ok(o, 'a clear line to the suspect'); A.hx = o[0]; A.hz = o[2]; A.y = n.y; A.hy = n.y + 1.6;
+  s.rnd = () => 0.5; host.message(1, { t: 'shot', w: 'shotgun', o, d }); assert.ok(n.stun >= Sim.SG_STUN - 0.01, 'stunned'); assert.equal(n.hp, 100, 'no damage');
+  s.players.get(2).role = 'medic'; host.message(2, { t: 'shot', w: 'shotgun', o, d });
+  // the shield, held facing +x
+  M.sh = true; M.hx = 0; M.hz = 0; const q = [0, 0, 0, 0, -Math.SQRT1_2, 0, Math.SQRT1_2]; M.l = q; assert.ok(s.shieldStops(M, 5, 0), 'in front'); assert.ok(!s.shieldStops(M, -5, 0), 'not from behind'); assert.ok(!s.shieldStops(M, 0, 5), 'not from the side');
+  M.sh = false; assert.ok(!s.shieldStops(M, 5, 0));
+  // pistol only behind it
+  M.sh = true; const before = s.events ? s.events.length : 0; M.lastShot = -9; host.message(2, { t: 'shot', w: 'rifle', o: [M.hx, 1.5, M.hz], d: [1, 0, 0] }); assert.equal(M.lastShot, -9, 'rifle refused');
+  const di = s.level.doors.findIndex(dd => !dd.win && dd.lift === undefined && dd.pad === undefined && !dd.sealed); const D = s.level.doors[di]; s.doorOpen[di] = false;
+  Object.assign(B, { hx: D.cx + 0.5, hz: D.cz + 0.5, y: D.y }); host.message(1, { t: 'smash', d: di }); assert.ok(!s.doorOpen[di], 'only the breacher');
+  host.message(3, { t: 'smash', d: di }); assert.ok(s.doorOpen[di] && s.broken[di], 'off its hinges');
+  host.message(3, { t: 'door', d: di }); assert.ok(s.doorOpen[di], 'a broken door does not close'); assert.equal(s.snapshot().D[di], '2');
+});
 console.log(n + ' tests passed');

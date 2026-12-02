@@ -96,7 +96,7 @@ export class Sim {
         const pts = near.slice(0, 1 + (rp() < 0.5 ? 1 : 0)).map(([, [f2, x, z]]) => [x, z, this.yAt(f2, x, z)]);
         if (!pts.length) { const a = rp() * 6.28, L = this.level; for (let k = 0; k < 8 && !pts.length; k++) { const x = n.post[0] + Math.cos(a + k) * 4, z = n.post[1] + Math.sin(a + k) * 4; if (!circleHits(L, null, x, z, 0.3, n.post[2]) && sp0.every(([sx, sz]) => Math.hypot(x - sx, z - sz) >= Math.min(25, Math.hypot(n.post[0] - sx, n.post[1] - sz)))) pts.push([x, z, n.post[2]]); } }   // nowhere listed nearby: a few steps to and fro
         if (pts.length) { n.patrol = [n.post, ...pts]; n.pt = 0; n.pwait = 2 + rp() * 7; } } }
-    this.doorOpen = this.level.doors.map(d => !d.exterior && rnd() < 0.3);
+    this.doorOpen = this.level.doors.map(d => !d.exterior && !d.panel && rnd() < 0.3); this.broken = this.level.doors.map(() => false);
     this.gren = []; this.smokes = [];
     this.doorLocked = this.level.doors.map((d, i) => d.pad !== undefined || d.sealed ? true : d.hidden ? false : d.exterior ? rnd() < 0.6 : !this.doorOpen[i] && rnd() < 0.3);   // containers are all padlocked
     // tripwires: a few closed inside doors are rigged; 1 or 2 = which side the wire is on
@@ -155,6 +155,7 @@ export class Sim {
     const p = this.players.get(id); if (!p || !Array.isArray(m.h) || m.h.length < 7 || !m.h.every(Number.isFinite)) return;
     // the Technician's drone, flown on his headset: one a mission, gone once it is shot down
     p.dr = p.role === 'tech' && !p.drLost && !p.down && Array.isArray(m.dr) && m.dr.length === 4 && m.dr.every(Number.isFinite) && Math.hypot(m.dr[0] - m.h[0], m.dr[2] - m.h[2]) < 120 ? m.dr : null;
+    p.sh = p.role === 'medic' && !!m.sh && !p.down;
     p.h = m.h; p.l = m.l || null; p.r = m.r || null; p.g = m.g || [0, 0]; p.hx = m.h[0]; p.hy = m.h[1]; p.hz = m.h[2]; p.has = true; p.light = !!m.f; p.ts = Number.isFinite(m.ts) ? m.ts : undefined;   // the sender's own clock (ms): others play the pose back on it
     const gy = this.level.groundY(p.hx, p.hz, p.hy - 1.0); p.y = p.hy - gy > 2.6 ? p.hy - 1.6 : gy;   // hanging on a rope (or in the air): feet under the head, not on the ground far below
   }
@@ -166,7 +167,11 @@ export class Sim {
   // ---- player actions ----
   shot(id, m) {
     const p = this.players.get(id); if (!p || p.down || this.phase !== 'active' || !Array.isArray(m.o) || !Array.isArray(m.d)) return;
-    const w = m.w === 'pistol' ? 'pistol' : 'rifle'; if (this.t - p.lastShot < 0.06) return; p.lastShot = this.t;
+    if (m.w === 'shotgun') return this.shotgun(p, m);
+    const w = m.w === 'pistol' ? 'pistol' : 'rifle';
+    // the Medic's riot shield takes the off hand: pistol only behind it
+    if (p.sh && w === 'rifle') return;
+    if (this.t - p.lastShot < 0.06) return; p.lastShot = this.t;
     let [ox, oy, oz] = m.o, [dx, dy, dz] = m.d; const dl = Math.hypot(dx, dy, dz); if (!(dl > 0) || !this.near(p, ox, p.y, oz, 1.6)) return; dx /= dl; dy /= dl; dz /= dl;
     let best = rayStatic(this.level, this.doorOpen, ox, oy, oz, dx, dy, dz, 80, 'bullet');
     for (const d of this.level.doors) if (d.win && !this.doorOpen[d.id]) { const t = rayBox(d.box, ox, oy, oz, dx, dy, dz, best + 0.05); if (t >= 0 && t <= best + 0.04) { this.shatter(d.id, p); break; } }   // a breach window bursts
@@ -181,6 +186,27 @@ export class Sim {
     if (!this.M.training && !tango) this.noise(ox, oz, 45, p); else if (tango) this.botHear(ox, oz);
     if (kind === 'n') { if (tango && tn.kind === 's') return; if (tango) { tn.hp -= DMG[w][part]; if (tn.hp <= 0) { tn.st = 'd'; this.log.civExecuted = (this.log.civExecuted || 0) + 1; } this.ev({ e: 'hit', n: tn.id, dead: tn.hp <= 0 }); return; } this.hitNpc(tn, DMG[w][part], p, part); }
     else if (kind === 'p' && !this.M.training) { if (tp.team !== p.team) { if (tp.hold) this.drop(tp, 'shot'); } if (tp.team !== p.team) this.hurt(tp, DMG[w][pp === 'legL' ? 'legs' : pp] * 0.75, pp === 'legL' ? (this.rnd() < 0.5 ? 'legL' : 'legR') : pp); else { this.log.ff++; this.hurt(tp, DMG[w].torso * 0.6); } }
+  }
+  // The Assault's less-lethal shotgun: PELLETS pellets in a cone, 20 m. A suspect hit is stunned and may give up on the spot (never
+  // in KILL HOUSE, where nobody surrenders); hostages and officers are only stunned and bruised. Two shells, then a reload (client).
+  shotgun(p, m) {
+    if (p.role !== 'assault' || this.t - (p.lastSg || -9) < 0.45) return; p.lastSg = this.t;
+    let [ox, oy, oz] = m.o, [dx, dy, dz] = m.d; const dl = Math.hypot(dx, dy, dz); if (!(dl > 0) || !this.near(p, ox, p.y, oz, 1.8)) return; dx /= dl; dy /= dl; dz /= dl;
+    const ux = -dz, uz = dx, ul = Math.hypot(ux, uz) || 1, hit = new Set();
+    for (let k = 0; k < Sim.PELLETS; k++) {
+      const a = this.rnd() * 6.283, r = Math.sqrt(this.rnd()) * 0.07, vx = ux / ul * Math.cos(a) * r, vy = Math.sin(a) * r, vz = uz / ul * Math.cos(a) * r;
+      let ex = dx + vx, ey = dy + vy, ez = dz + vz; const el = Math.hypot(ex, ey, ez); ex /= el; ey /= el; ez /= el;
+      let best = Math.min(20, rayStatic(this.level, this.doorOpen, ox, oy, oz, ex, ey, ez, 20, 'bullet')), tn = null;
+      for (const n of this.npcs) { if (n.st === 'd' || n.held === p.id) continue; for (const [sx, sy, sz, sr] of this.spheres(n)) { const t = raySphere(ox, oy, oz, ex, ey, ez, sx, sy, sz, sr); if (t >= 0 && t < best) { best = t; tn = n; } } }
+      if (tn) hit.add(tn);
+    }
+    this.ev({ e: 'ps', p: p.id, w: 'shotgun', o: [r2(ox), r2(oy), r2(oz)], h: [r2(ox + dx * 6), r2(oy + dy * 6), r2(oz + dz * 6)], k: 'w' });
+    if (this.phase === 'active' && !this.M.training) this.noise(ox, oz, 35, p);
+    for (const n of hit) {
+      n.stun = Math.max(n.stun || 0, Sim.SG_STUN); n.exec = null; if (n.shield) this.unshield(n, 'shot');
+      if (n.kind === 's' && !this.kh && (n.st === 'a' || n.st === 'g' || n.st === 'c') && this.rnd() < Sim.SG_SURRENDER) this.surrender(n);
+      this.ev({ e: 'hit', n: n.id, dead: false, ll: 1 });
+    }
   }
   spheres(n) { if (n.st === 'i' || n.st === 'j') return [[n.x, n.y + 0.2, n.z, 0.28, 'torso']]; const k = KNEEL[n.st] || n.crouch ? 0.62 : n.st === 'x' ? 0.93 : 1; return [[n.x, n.y + 1.62 * k, n.z, 0.13, 'head'], [n.x, n.y + 1.32 * k, n.z, 0.2, 'torso'], [n.x, n.y + 1.02 * k, n.z, 0.2, 'torso'], [n.x, n.y + 0.55 * k, n.z, 0.18, 'legs']]; }
   hitNpc(n, dmg, p, part) {
@@ -250,6 +276,7 @@ export class Sim {
     if (p.bot) { p.bot.reachT = this.t; p.bot.reachAt = [d.cx, d.y + 1.0, d.cz]; }   // the bot's hand goes to the lever (botPose)
     if (d.win) return this.shatter(did, p);   // a breach window only opens one way
     if (d.lift !== undefined) return this.liftUse(p, d.lift);
+    if (this.broken && this.broken[did]) return;
     if (d.sealed) return this.ev({ e: 'locked', d: did });   // locked for good: nobody has a key, nothing breaks it
     const own = this.pvp && p.team === 'tango' && d.pad === undefined;   // terrorist players have the keys and know where their wires are
     if (!this.doorOpen[did] && this.doorLocked[did]) { if (!own) return this.ev({ e: 'locked', d: did }); this.doorLocked[did] = false; }
@@ -643,7 +670,8 @@ export class Sim {
     const hit = this.rnd() < Math.max(0.08, Math.min(0.5, 0.55 - 0.02 * d)), sp = hit ? 0 : 0.7;
     const to = [r2(p.hx + (this.rnd() - 0.5) * sp), r2(p.hy - 0.25 + (this.rnd() - 0.5) * sp), r2(p.hz + (this.rnd() - 0.5) * sp)];
     this.ev({ e: 'ns', n: n.id, to });
-    if (hit) { const r = this.rnd(), part = r < 0.1 ? 'head' : r < 0.55 ? 'torso' : r < 0.65 ? 'armL' : r < 0.75 ? 'armR' : r < 0.875 ? 'legL' : 'legR';   // helmet and vest take the worst of it; limb hits hurt less but slow you or shake your aim
+    if (hit) { const r = this.rnd(), part = r < 0.1 ? 'head' : r < 0.55 ? 'torso' : r < 0.65 ? 'armL' : r < 0.75 ? 'armR' : r < 0.875 ? 'legL' : 'legR';
+      if (part !== 'legL' && part !== 'legR' && this.shieldStops(p, n.x, n.z)) { this.ev({ e: 'block', p: p.id, at: to }); return; }   // helmet and vest take the worst of it; limb hits hurt less but slow you or shake your aim
       this.hurt(p, part === 'head' ? 26 + this.rnd() * 8 : part === 'torso' ? 18 + this.rnd() * 10 : 12 + this.rnd() * 6, part); }
   }
   tick(dt) {
@@ -697,6 +725,21 @@ export class Sim {
       ['AI crew down or arrested ' + sus.filter(n => SECURED[n.st]).length + '/' + sus.length, null],
       ['SWAT: ' + names(false), null], ['Terrorists: ' + names(true), null]] };
     this.ev({ e: 'end', result });
+  }
+  // the Medic's riot shield faces where his off hand points; it stops a shot from within 65 degrees of that (legs stay open)
+  shieldStops(p, fx, fz) {
+    const q = Array.isArray(p.l) ? p.l : p.h; if (!p.sh || !Array.isArray(q)) return false; const [, , , x, y, z, w] = q;
+    const nx = -(2 * (x * z + y * w)), nz = -(1 - 2 * (x * x + y * y)), nl = Math.hypot(nx, nz), tx = fx - p.hx, tz = fz - p.hz, tl = Math.hypot(tx, tz);
+    return nl > 0.2 && tl > 0.01 && (nx * tx + nz * tz) / (nl * tl) > Math.cos(65 * Math.PI / 180);
+  }
+  // The Breacher's sledgehammer: any door that is not a lift or a padlocked container comes off its hinges (and stays off), a breach
+  // window bursts. Loud.
+  smash(id, did) {
+    const p = this.players.get(id), d = this.level.doors[did]; if (!p || p.down || p.role !== 'breacher' || p.team === 'tango' || !d || this.doorOpen[did] || this.phase !== 'active' || !this.near(p, d.cx, d.y, d.cz, 2.4) || this.t - (p.lastSm || -9) < 0.6) return;
+    if (d.lift !== undefined || d.pad !== undefined || (d.sealed && !d.panel)) return; p.lastSm = this.t;
+    if (d.win) return this.shatter(did, p);
+    if (this.doorTrap[did]) this.trip(did, p); this.doorLocked[did] = false; this.doorOpen[did] = true; (this.broken = this.broken || [])[did] = true;
+    this.ev({ e: 'smash', d: did, p: id }); this.noise(d.cx, d.cz, 22, p);
   }
   // The suspects shoot at a Technician's drone they can see (armed, not given up, 18 m at most, a clear line): a shot from each
   // every 0.7 s or so, about a third of them hit, and DRONE_HP hits bring it down. A drone over a guard also puts him on alert.
@@ -759,7 +802,7 @@ export class Sim {
     const P = [...this.players.values()].map(p => [p.id, p.name, p.slot, Math.round(p.hp), p.down ? 1 : 0, p.h, p.l, p.r, p.g, p.w | (p.med ? 64 : 0) | (p.fl << 7) | (p.sm << 9) | (p.team === 'tango' ? 2048 : 0) | (p.hold ? 4096 : 0) | ((p.locks || 0) & 3) << 13 | ((p.traps || 0) & 3) << 15 | (p.bot ? 1 << 17 | p.bot.st << 18 : 0) | (ROLES.indexOf(p.role) + 1) << 22 | Math.min(7, p.bag ?? Sim.MEDIC_BAG) << 25, p.bot ? Math.round(this.t * 1000) : p.ts]);
     const N = this.npcs.map(n => [n.id, r2(n.x), r2(n.y), r2(n.z), r2(n.yaw), n.stun > 0 && (n.st === 'a' || n.st === 'g' || n.st === 'c') ? 'z' : n.st === 'c' && n.crouch ? 'h' : n.st, (n.kind === 's' && n.armed ? 1 : 0) | (n.crouch && n.st !== 'c' ? 2 : 0) | (n.rl > 0 ? 4 : 0) | (n.medic && n.medT > 0 ? 8 : 0)]);   // flags: armed, crouched, reloading, working on someone
     const E = this.events; this.events = [];
-    const s = { t: 's', X: this.extractT > 0 ? Math.ceil(5 - this.extractT) : 0, ph: this.phase, tm: Math.ceil(this.timer), P, N, D: this.doorOpen.map(o => o ? 1 : 0).join(''), L: this.doorLocked.map(o => o ? 1 : 0).join(''), pw: this.night ? 0 : 1, T: this.doorTrap.join(''), G: this.gren.map(g => [g.k === 'flash' ? 0 : 1, r2(g.x), r2(g.y), r2(g.z)]), SM: this.smokes.map(s => [r2(s.x), r2(s.y), r2(s.z), Math.round(s.t * 10) / 10]), B: this.bombs.map(b => [b.cut.map(c => c ? 1 : 0).join(''), b.defused ? 1 : 0, b.n, b.fuse === undefined ? -1 : b.lit ? Math.ceil(b.fuse) : -2]), E };
+    const s = { t: 's', X: this.extractT > 0 ? Math.ceil(5 - this.extractT) : 0, ph: this.phase, tm: Math.ceil(this.timer), P, N, D: this.doorOpen.map((o, i) => this.broken && this.broken[i] ? 2 : o ? 1 : 0).join(''), L: this.doorLocked.map(o => o ? 1 : 0).join(''), pw: this.night ? 0 : 1, T: this.doorTrap.join(''), G: this.gren.map(g => [g.k === 'flash' ? 0 : 1, r2(g.x), r2(g.y), r2(g.z)]), SM: this.smokes.map(s => [r2(s.x), r2(s.y), r2(s.z), Math.round(s.t * 10) / 10]), B: this.bombs.map(b => [b.cut.map(c => c ? 1 : 0).join(''), b.defused ? 1 : 0, b.n, b.fuse === undefined ? -1 : b.lit ? Math.ceil(b.fuse) : -2]), E };
     if (this.report) s.R = this.report;
     if (this.wait > 0) { const hs = [...this.players.values()].filter(p => !p.bot); s.W = [hs.filter(p => p.ready).length, hs.length, Math.ceil(this.wait)]; }
     if (this.kh) s.K = 1;
@@ -771,6 +814,6 @@ export class Sim {
   }
 }
 Object.assign(Sim.prototype, BotMixin);   // SWAT bots: core/bots.js
-Sim.KH_PENALTY = 10; Sim.MEDIC_BAG = 4; Sim.ARMOUR = 0.4; Sim.DRONE_HP = 3;
+Sim.KH_PENALTY = 10; Sim.MEDIC_BAG = 4; Sim.ARMOUR = 0.4; Sim.DRONE_HP = 3; Sim.PELLETS = 8; Sim.SG_STUN = 3; Sim.SG_SURRENDER = 0.45;
 Sim.MEDIC_MAX = 3; Sim.MEDIC_TIME = 4;   // PvP: AI suspects revive a downed human terrorist up to 3 times a mission, 4 s each
 Sim.RUN_FOR_COVER = 0.25;   // the share of suspects who run for cover when a fight starts (or when flanked); the rest stand and fight

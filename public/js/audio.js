@@ -122,6 +122,8 @@ export const sfx = {
   // weapons: rifles from Snake's Authentic Gun Sounds (5.56 for SWAT, 7.62x39 AK for suspects and terrorist players: kind 'ak');
   // the pistol from the Free Firearm Sound Library (Walther PPQ)
   shot(pos, kind) {
+    // the Assault's less-lethal shotgun: the AK recording, slowed and fuller
+    if (kind === 'shotgun' && sample(dist(pos) > 16 && samples.ak_far ? 'ak_far' : 'ak', pos, pos ? 1.3 : 1.0, { wet: pos ? 1 : 0.8, rate: 0.72 })) return;
     // distant rifle fire: the open-air recording with its echo, duller
     const r = kind === 'ak' ? 'ak' : 'rifle', far = kind !== 'pistol' && dist(pos) > 16 && samples[r + '_far'];
     if (sample(far ? r + '_far' : kind === 'pistol' ? 'pistol' : r, pos, pos ? (far ? 1.4 : 1.15) : 0.85, { wet: pos ? 1 : 0.8 })) return;
