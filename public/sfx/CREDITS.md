@@ -4,7 +4,8 @@ All recorded sounds here are CC0 (public domain) or under the Pixabay Content Li
 
 | Sounds | Source | Licence |
 |---|---|---|
-| Rifle and pistol shots, magazine in/out, charging handle, bolt and slide release, dry fire, selector (`rifle*`, `pistol*`, `mag*`, `rack`, `bolt*`, `click`, `selector*`, `lock`) | **The Free Firearm Sound Library** (AR-15 and Walther PPQ recordings), mirrored at https://github.com/buddingmonkey/FreeFirearmsSFXLibrary | CC0 |
+| Rifle shots (5.56 for SWAT, 7.62x39 for suspects and terrorist players), AR magazine out/in, charging handle, bolt release (`sg_*`) | **Snake's Authentic Gun Sounds** by SnakeF8, https://f8studios.itch.io/snakes-authentic-gun-sounds | Free for commercial use, credit not required (credited anyway) |
+| Pistol shots and handling, dry fire, selector (`pistol*`, `click`, `selector*`, `lock`) | **The Free Firearm Sound Library** (AR-15 and Walther PPQ recordings), mirrored at https://github.com/buddingmonkey/FreeFirearmsSFXLibrary | CC0 |
 | Doors, lock rattle, unlock, cuffs, wire snip (`door_*`, `locked*`, `unlock`, `cuff*`, `snip*`) | **RPG Audio** by Kenney (kenney.nl), via https://github.com/Boyquotes/kenney-rpg-audio-for-godot | CC0 |
 | Being hit by a bullet (`hurt_u1`) | "Combat Impact" (352458) by Universfield, from https://pixabay.com/sound-effects/ (trimmed of its silence, levelled) | Pixabay Content License |
 | Door kicks, bullet impacts, grenade bounces, breaker clunk, carpet and snow footsteps (`kick*`, `impact*`, `clink*`, `hurt*`, `power*`, `step_carpet*`, `step_snow*`) | **Impact Sounds** by Kenney, via https://github.com/Boyquotes/kenney-impact-sounds-for-godot | CC0 |

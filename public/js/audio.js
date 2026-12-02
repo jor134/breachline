@@ -116,12 +116,15 @@ export function setAmbience(rain, isInside) {
   if (!amb) { const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; const g = ctx.createGain(); g.gain.value = 0; src.connect(f); f.connect(g); g.connect(master); src.start(); amb = { f, g }; }
   const t = ctx.currentTime; amb.g.gain.setTargetAtTime(rain * (isInside ? 0.1 : 0.34), t, 0.4); amb.f.frequency.setTargetAtTime(isInside ? 520 : 5200, t, 0.4);
 }
+// the AK shares the rifle's handling sounds
 const P = k => k === 'pistol' ? 'pistol_' : '';
 export const sfx = {
-  // weapons (Free Firearm Sound Library: AR-15 and Walther PPQ recordings)
+  // weapons: rifles from Snake's Authentic Gun Sounds (5.56 for SWAT, 7.62x39 AK for suspects and terrorist players: kind 'ak');
+  // the pistol from the Free Firearm Sound Library (Walther PPQ)
   shot(pos, kind) {
-    const far = kind !== 'pistol' && dist(pos) > 16 && samples.rifle_far;   // distant rifle fire: the recording made further from the gun
-    if (sample(far ? 'rifle_far' : kind === 'pistol' ? 'pistol' : 'rifle', pos, pos ? (far ? 1.4 : 1.15) : 0.85, { wet: pos ? 1 : 0.8 })) return;
+    // distant rifle fire: the open-air recording with its echo, duller
+    const r = kind === 'ak' ? 'ak' : 'rifle', far = kind !== 'pistol' && dist(pos) > 16 && samples[r + '_far'];
+    if (sample(far ? r + '_far' : kind === 'pistol' ? 'pistol' : r, pos, pos ? (far ? 1.4 : 1.15) : 0.85, { wet: pos ? 1 : 0.8 })) return;
     burst(pos, 0.2, 2400, 1.6); tone(pos, 160, 40, 0.14, 1.2);
   },
   shotSupp() { if (!sample('pistol', null, 0.26, { wet: 0.25, rate: 1.35 })) burst(null, 0.06, 1800, 0.5); burst(null, 0.05, 6000, 0.35, 'highpass'); },   // quest-store: the suppressed pistol

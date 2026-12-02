@@ -1,23 +1,18 @@
 {
  "rifle": [
-  "rifle_1.mp3",
-  "rifle_2.mp3"
+  "sg_rifle_1.mp3",
+  "sg_rifle_2.mp3",
+  "sg_rifle_3.mp3"
  ],
- "rifle_far": "rifle_far.mp3",
+ "rifle_far": "sg_rifle_far.mp3",
  "pistol": [
   "pistol_1.mp3",
   "pistol_2.mp3"
  ],
- "magout": [
-  "magout_1.mp3",
-  "magout_2.mp3"
- ],
- "magin": "magin.mp3",
- "rack": "rack.mp3",
- "bolt": [
-  "bolt_1.mp3",
-  "bolt_2.mp3"
- ],
+ "magout": "sg_magout.mp3",
+ "magin": "sg_magin.mp3",
+ "rack": "sg_rack.mp3",
+ "bolt": "sg_bolt.mp3",
  "click": "click.mp3",
  "selector": [
   "selector_1.mp3",
@@ -275,5 +270,11 @@
   "step_gravel_4.blx",
   "step_gravel_5.blx",
   "step_gravel_6.blx"
- ]
+ ],
+ "ak": [
+  "sg_ak_1.mp3",
+  "sg_ak_2.mp3",
+  "sg_ak_3.mp3"
+ ],
+ "ak_far": "sg_ak_far.mp3"
 }
