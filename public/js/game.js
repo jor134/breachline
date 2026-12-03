@@ -279,7 +279,10 @@ const PROPS = { shotgun: 'models/props/shotgun.glb', sledge: 'models/props/sledg
 const propModel = k => propP[k] || (propP[k] = new Promise(res => (k === 'shield' ? new ObfLoader() : new GLTFLoader()).load(PROPS[k], g => res(g.scene), undefined, () => res(null))));
 // the sledgehammer is drawn at 80% of its model's size: its head sits SLEDGE_HEAD m from the grip
 const PROP_SCALE = { sledge: 0.8 }, SLEDGE_HEAD = 0.75 * PROP_SCALE.sledge;
-function propSlot(k) { const g = new THREE.Group(); propModel(k).then(m => { if (m) { const c = m.clone(true); c.scale.multiplyScalar(PROP_SCALE[k] || 1); c.traverse(o => { if (o.isMesh) o.castShadow = false; }); g.add(c); } }); return g; }
+// the riot shield's model came in with its printed front towards you: it is turned round so the back faces you, and moved so it
+// still sits in front of the hand (the plate is SHIELD_DEPTH deep, grip at its back)
+const SHIELD_DEPTH = 0.13;
+function propSlot(k) { const g = new THREE.Group(); propModel(k).then(m => { if (m) { const c = m.clone(true); c.scale.multiplyScalar(PROP_SCALE[k] || 1); if (k === 'shield') { c.rotation.y = Math.PI; c.position.z = -SHIELD_DEPTH; } c.traverse(o => { if (o.isMesh) o.castShadow = false; }); g.add(c); } }); return g; }
 const hands = [0, 1].map(i => { const h = { i, pos: V(), quat: new THREE.Quaternion(), active: false, item: null, magKind: null, support: false, rackG: null, rackStart: V(), rackDone: false, hold: null, aT: 0, vel: V(), last: V(), zone: null, in: mkIn(), prev: mkIn(), pad: null, xr: null, mags: { rifle: makeMag('rifle', true), pistol: makeMag('pistol', true) }, tools: { pick: makeTool('pick'), cutters: makeTool('cutters'), cam: makeTool('cam'), shotgun: propSlot('shotgun'), shield: propSlot('shield'), sledge: propSlot('sledge') }, nades: { flash: makeNade('flash'), smoke: makeNade('smoke') } }; for (const m of [...Object.values(h.mags), ...Object.values(h.tools), ...Object.values(h.nades)]) { m.visible = false; scene.add(m); } return h; });
 const press = (h, k) => h.in[k] > 0.5 && !(h.prev[k] > 0.5), released = (h, k) => !(h.in[k] > 0.5) && h.prev[k] > 0.5;
 const buzz = (h, s, ms) => { try { h.pad && h.pad.hapticActuators && h.pad.hapticActuators[0] && h.pad.hapticActuators[0].pulse(s, ms); } catch { } };
@@ -1665,7 +1668,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q182';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q183';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
