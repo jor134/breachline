@@ -29,10 +29,11 @@ let droneP = null;
 const loadDrone = () => droneP || (droneP = new Promise(res => new GLTFLoader().load('models/drone/drone.glb', g => res(g.scene), undefined, () => res(null))));
 function makeDrone(src) {
   const g = new THREE.Group(), props = [];
-  if (src) { const m = src.clone(true); m.traverse(o => { if (o.isMesh) { o.castShadow = false; if (/^prop/.test(o.name)) props.push(o); } }); g.add(m); }
+  // the model's camera end faces +z; the drone flies and looks along -z (yaw 0), so it is turned round to fly camera first
+  if (src) { const m = src.clone(true); m.rotation.y = Math.PI; m.traverse(o => { if (o.isMesh) { o.castShadow = false; if (/^prop/.test(o.name)) props.push(o); } }); g.add(m); }
   else { const b = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.08, 0.3), new THREE.MeshLambertMaterial({ color: 0x222428 })); g.add(b); }
   // a small red light under the nose, so the suspects (and the squad) see where it is
-  const led = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff3030 })); led.position.set(0, 0.02, 0.14); g.add(led);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff3030 })); led.position.set(0, 0.02, -0.14); g.add(led);
   g.userData.props = props; return g;
 }
 
@@ -68,13 +69,16 @@ export function createTech(ctx) {
       if (hit > Math.abs(st) + 0.27) D[ax] += st; else D['v' + ax] = 0;
     }
   };
+  // while the tablet draws the drone's picture, your own drone is hidden (its arms and body were in front of its camera)
+  T.feed = on => { if (T.mine) T.mine.visible = !on; };
   T.pose = () => T.dr ? [+T.dr.x.toFixed(2), +T.dr.y.toFixed(2), +T.dr.z.toFixed(2), +T.dr.yaw.toFixed(2)] : null;
   // shot down (core/sim.js)
   T.downed = () => { if (T.dr) { ctx.hint('DRONE DOWN'); } T.dr = null; T.lost = true; if (T.mine) { drop(T.mine); T.mine = null; } };
   // what the tablet shows: [position, look-at point, label] or null
   T.view = (tool, out, look) => {
     if (tool === 'drone' && T.dr) { const D = T.dr; out.set(D.x, D.y - 0.06, D.z); look.set(D.x - Math.sin(D.yaw) * 4, D.y - 1.0, D.z - Math.cos(D.yaw) * 4); return 'DRONE'; }
-    if (tool === 'cams' && T.cams.length) { const [name, p, t] = T.cams[T.camI]; out.set(...p); look.set(...t); return name + '   ' + (T.camI + 1) + '/' + T.cams.length; }
+    // a camera's view starts just in front of its own lens (from the middle of the housing, the lens filled the picture)
+    if (tool === 'cams' && T.cams.length) { const [name, p, t] = T.cams[T.camI]; look.set(...t); out.set(...p); out.addScaledVector(look.clone().sub(out).normalize(), 0.16); return name + '   ' + (T.camI + 1) + '/' + T.cams.length; }
     return null;
   };
   // everyone's drones drawn: mine from my own flight, the others from the snapshot (DR: [[officer, x, y, z, yaw]])

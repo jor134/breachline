@@ -303,7 +303,10 @@ function handOnGun(h) {
   const G = gunIn(h), o = hands[1 - h.i], OG = gunIn(o), q = lockQ[h.i], p = lockP[h.i];
   if (G) { q.copy(G.mesh.quaternion); if (G.kind === 'pistol' && S.mode === 'vr') q.multiply(PISTOL_UNTILT || (PISTOL_UNTILT = PISTOL_TILT.clone().invert())); G.mesh.localToWorld(p.copy(GRIP_AT[G.kind]).multiplyScalar(G.kind === 'pistol' ? 1 / PISTOL_SCALE : 1)); }
   else if (h.support && OG && OG.kind === 'rifle') { q.copy(OG.mesh.quaternion); OG.mesh.localToWorld(p.copy(OG.ud.fore).add(GRIP_AT.fore)); }
-  else if (h.sledgeSup && sledgeIn(o)) { q.copy(o.tools.sledge.quaternion); sledgeHandle(o.tools.sledge, h.pos, p); }
+  else if (h.sledgeSup && sledgeIn(o)) { const m = o.tools.sledge; q.copy(m.quaternion).multiply(SLEDGE_UNROT); sledgeHandle(m, fistAt(h, v3), p); p.sub(v3.copy(FIST).applyQuaternion(q)); }
+  // the hand holding a two-handed sledgehammer is drawn round its handle too
+  else if (sledgeIn(h) && o.sledgeSup) { const m = h.tools.sledge; q.copy(m.quaternion).multiply(SLEDGE_UNROT); p.copy(m.position).sub(v3.copy(FIST).applyQuaternion(q)); }
+  else if (h.pumpSup && shotgunIn(o)) { const m = o.tools.shotgun; q.copy(m.quaternion); m.localToWorld(p.copy(SG_PUMP).setZ(SG_PUMP.z + S.pump)).sub(v3.copy(FIST).applyQuaternion(q)); }
   else return h;
   return { pos: p, quat: q, pose: h.pose, i: h.i };
 }
@@ -325,6 +328,14 @@ function sledgeHandle(m, p, out) {
   out.set(0, 0, -t).applyQuaternion(m.quaternion).add(m.position); return out.distanceTo(p);
 }
 const sledgeIn = o => S.tool === 'sledge' && S.propHand === o.i && o.tools.sledge.visible;
+const shotgunIn = o => S.tool === 'shotgun' && S.propHand === o.i && o.tools.shotgun.visible;
+// Where a closed fist holds something, from the hand's own origin: the same spot the rifle's pistol grip sits in (FIST), and the
+// line through the fist (a pistol grip's slant). The sledgehammer's handle runs along that line, head up out of the top of the fist;
+// the shotgun's wrist sits in the fist like the rifle's grip. SLEDGE_ROT turns the hammer's model (handle along -z) onto that line.
+const FIST = new THREE.Vector3(0, -0.025, 0.015), SLEDGE_ROT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.22), SLEDGE_UNROT = SLEDGE_ROT.clone().invert();
+// the shotgun: its wrist (model space) goes in the fist; the pump (fore-end) is under the barrel, and racks back PUMP_TRAVEL
+const SG_WRIST = new THREE.Vector3(0, 0.035, 0.06), SG_PUMP = new THREE.Vector3(0, 0.062, -0.46), PUMP_TRAVEL = 0.09;
+const fistAt = (h, out) => out.copy(FIST).applyQuaternion(h.quat).add(h.pos);
 const PISTOL_TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.3);
 // the rifle hangs across your front, muzzle to the left and a little down; the sledgehammer and shotgun hang head down on the left hip
 // grab zones sit exactly where the holders are drawn on the vest and belt
@@ -1063,13 +1074,26 @@ function techUse(at, h = null) {
 }
 // the Assault's shotgun: two shells, then a reload (2.4 s, a pump at each end); SG.spare reloads a mission
 const SG = { shells: 2, spare: 10, rl: 0 };
+// the pump in VR: the hand on the fore-end slides it back along the barrel and forward again; that stroke reloads (both shells, one
+// of the spare reloads). S.pump is how far back it is, 0 to PUMP_TRAVEL (towards the stock, +z in the gun's space).
+S.pump = 0; S.pumpBack = false;
+function pumpTick(h, o) {
+  if (!shotgunIn(h)) return;
+  if (!o.pumpSup || !o.active) { S.pump += (0 - S.pump) * 0.3; return; }
+  const m = h.tools.shotgun, fwd = v1.set(0, 0, -1).applyQuaternion(m.quaternion), front = m.localToWorld(v2.copy(SG_PUMP));
+  S.pump = Math.max(0, Math.min(PUMP_TRAVEL, -fistAt(o, v3).sub(front).dot(fwd)));
+  if (!S.pumpBack && S.pump > PUMP_TRAVEL * 0.75) { S.pumpBack = true; sfx.click(); buzz(o, 0.5, 30); }
+  else if (S.pumpBack && S.pump < PUMP_TRAVEL * 0.2) { S.pumpBack = false; sfx.rack('rifle'); buzz(o, 0.8, 50); buzz(h, 0.5, 40);
+    if (SG.shells < 2 && SG.spare > 0) { SG.shells = 2; SG.spare--; SG.rl = 0; } }
+}
 function fireShotgun(h) {
   if (SG.rl > 0) return;
   if (SG.shells <= 0) { if (SG.spare <= 0) { sfx.click(); return; } SG.rl = 2.4; sfx.rack('rifle'); return; }
   const m = h ? h.tools.shotgun : null, o = v1, d = v2;
   if (m && m.visible) { o.set(0, 0.04, -0.72).applyQuaternion(m.quaternion).add(m.position); d.set(0, 0, -1).applyQuaternion(m.quaternion); } else { o.copy(head.pos).addScaledVector(head.fwd, 0.6); d.copy(head.fwd); }
   SG.shells--; net.send({ t: 'shot', w: 'shotgun', o: [o.x, o.y, o.z], d: [d.x, d.y, d.z] }); sfx.shot(null, 'shotgun'); if (h) buzz(h, 1, 90);
-  if (!SG.shells && SG.spare > 0) SG.rl = 2.4;
+  // with a hand on the pump (VR) you rack it yourself; otherwise the reload runs on its own
+  if (!SG.shells && SG.spare > 0 && !(S.propHand != null && hands[1 - S.propHand].pumpSup)) SG.rl = 2.4;
 }
 // the nearest closed door or wall panel to a point (the sledgehammer's head, or the officer on a desktop)
 // what a smashed wall panel or door leaves: low chunks of broken concrete (the texture from "Bomb Crack_Ground_00" by paulyang,
@@ -1275,6 +1299,7 @@ function grab(h, o) {   // grip pressed on hand h; o is the other hand
     else if (z === 'rack') { h.rackG = OG; h.rackStart.copy(h.pos); h.rackDone = false; }
     else if (z === 'fore') h.support = true;
     else if (z === 'sgrip') h.sledgeSup = true;
+    else if (z === 'pump') { h.pumpSup = true; S.pumpBack = false; }
     else if (SLUNG[z]) { S.tool = z; S.propHand = h.i; o.sledgeSup = false; sfx.click(); }
     else if (z === 'rifle' || z === 'pistol') { guns[z].where = h.i; h.item = z; sfx.click(); }
     else if (z === 'pouch') { const kind = OG ? OG.kind : 'rifle'; if (guns[kind].mags > 0) { guns[kind].mags--; h.item = 'mag'; h.magKind = kind; sfx.click(); } else sfx.beep(null, 200); }
@@ -1306,7 +1331,7 @@ function useWorld(h) {
 function handVR(h, o, dt) {
   if (!h.active) return;
   if (press(h, 'grip')) grab(h, o);
-  if (released(h, 'grip')) { ropes.releaseVR(h); h.ledge = null; if (h.shield) { h.shield = false; net.send({ t: 'release' }); } h.support = false; h.sledgeSup = false; h.rackG = null; if (h.item === 'mag') { guns[h.magKind].mags++; h.item = null; }
+  if (released(h, 'grip')) { ropes.releaseVR(h); h.ledge = null; if (h.shield) { h.shield = false; net.send({ t: 'release' }); } h.support = false; h.sledgeSup = false; h.pumpSup = false; h.rackG = null; if (h.item === 'mag') { guns[h.magKind].mags++; h.item = null; }
     else if (h.item === 'flash' || h.item === 'smoke') { net.send({ t: 'throw', k: h.item, o: [h.pos.x, h.pos.y, h.pos.z], v: [h.vel.x * 1.3, h.vel.y * 1.3 + 0.6, h.vel.z * 1.3] }); h.item = null; buzz(h, 0.7, 40); } }   // let go to throw: it leaves with your hand's speed
   if (h.hold && !(h.in.grip > 0.5) && !(h.in.trig > 0.5)) h.hold = null;
   const G = gunIn(h), OG = gunIn(o);
@@ -1343,7 +1368,14 @@ function handVR(h, o, dt) {
   for (const k in h.tools) { const m = h.tools[k], prop = !!PROPS[k]; m.visible = !h.item && S.tool === k && (SLUNG[k] && S.propHand != null ? S.propHand === h.i : k === 'shield' ? h.i === 0 : (!!OG || h.i === 0)) && (!prop || !!myRole());
     // tools sit tilted up out of the fist, not straight along the pointing line; a second hand on the sledgehammer's handle aims it from the first hand to the second
     if (m.visible) { m.position.copy(h.pos); m.quaternion.copy(h.quat); if (!prop) m.quaternion.multiply(TOOL_TILT);
-      if (k === 'sledge' && o.sledgeSup && o.active && o.pos.distanceTo(h.pos) > 0.08) { v1.set(0, 1, 0).applyQuaternion(h.quat); m1.lookAt(h.pos, o.pos, v1); m.quaternion.setFromRotationMatrix(m1); } } }
+      if (k === 'sledge') { fistAt(h, m.position); m.quaternion.multiply(SLEDGE_ROT);
+        // two hands: the handle runs from the first fist through the second
+        if (o.sledgeSup && o.active && fistAt(o, v2).distanceTo(m.position) > 0.08) { v1.set(0, Math.cos(1.22), Math.sin(1.22)).applyQuaternion(h.quat); m1.lookAt(m.position, v2, v1); m.quaternion.setFromRotationMatrix(m1); } }
+      if (k === 'shotgun') {
+        // two hands: aimed from the wrist hand along the barrel to the pump hand (as the rifle is to its foregrip)
+        if (o.pumpSup && o.active) { v1.set(0, 1, 0).applyQuaternion(h.quat); fistAt(h, v2); fistAt(o, v3).addScaledVector(v1, -(SG_PUMP.y - SG_WRIST.y)); if (v3.distanceTo(v2) > 0.15) { m1.lookAt(v2, v3, v1); m.quaternion.setFromRotationMatrix(m1); } }
+        m.position.copy(fistAt(h, v2)).sub(v1.copy(SG_WRIST).applyQuaternion(m.quaternion)); } } }
+  pumpTick(h, o);
   if (h.rackG && !h.rackDone) { const back = v1.set(0, 0, 1).applyQuaternion(h.rackG.mesh.quaternion); if (v2.copy(h.pos).sub(h.rackStart).dot(back) > 0.045) { rack(h.rackG.st); h.rackDone = true; sfx.rack(h.rackG.kind); buzz(h, 0.8, 50); buzz(o, 0.4, 50); } }
   const bar = bars[h.i]; bar.visible = !!h.hold;
   if (h.hold) {
@@ -1365,7 +1397,8 @@ const ZONES = [['rifle', 0.22], ['pistol', 0.2], ['pouch', 0.17], ['radio', 0.14
 function zonePos(k, out) { return k === 'nvg' ? out.copy(head.pos).addScaledVector(head.fwd, 0.05).setY(head.pos.y + 0.07) : k === 'rifle' || k === 'pistol' ? out.copy(guns[k].mesh.position) : bodyPt(HOLSTER[k], out); }
 function zoneFor(h, o) {
   const OG = gunIn(o);
-  if (sledgeIn(o) && sledgeHandle(o.tools.sledge, h.pos, v3) < 0.16) return 'sgrip';
+  if (sledgeIn(o) && sledgeHandle(o.tools.sledge, fistAt(h, v2), v3) < 0.16) return 'sgrip';
+  if (shotgunIn(o) && o.tools.shotgun.localToWorld(v3.copy(SG_PUMP)).distanceTo(fistAt(h, v2)) < 0.14) return 'pump';
   if (OG) { if (OG.mesh.localToWorld(v3.copy(OG.ud.rack)).distanceTo(h.pos) < 0.11) return 'rack'; if (OG.kind === 'rifle' && OG.mesh.localToWorld(v3.copy(OG.ud.fore)).distanceTo(h.pos) < 0.2) return 'fore'; }
   let best = null, bd = 1e9;
   for (const [k, r] of ZONES) { if ((k === 'rifle' || k === 'pistol') && guns[k].where !== 'holster') continue; if ((k === 'flash' && S.me.fl <= 0) || (k === 'smoke' && S.me.sm <= 0)) continue; if (SLUNG[k] && !slung[k].visible) continue; const d = zonePos(k, v3).distanceTo(h.pos); if (d < r && d < bd) { bd = d; best = k; } }
@@ -1375,10 +1408,10 @@ const hintFx = hands.map(() => { const ring = new THREE.Mesh(new THREE.SphereGeo
   const c = document.createElement('canvas'); c.width = 256; c.height = 48; const tex = new THREE.CanvasTexture(c), tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, fog: false })); tag.scale.set(0.2, 0.0375, 1); tag.renderOrder = 993; tag.visible = false; scene.add(ring, tag); return { ring, tag, c, tex, text: '' }; });
 function vestHints() {
   hands.forEach((h, i) => {
-    const F = hintFx[i], o = hands[1 - i], z = S.mode === 'vr' && h.active && !h.item && !h.support && !h.sledgeSup && S.propHand !== h.i && !h.rackG && !h.hold && !(h.in.grip > 0.5) ? zoneFor(h, o) : null;
+    const F = hintFx[i], o = hands[1 - i], z = S.mode === 'vr' && h.active && !h.item && !h.support && !h.sledgeSup && !h.pumpSup && S.propHand !== h.i && !h.rackG && !h.hold && !(h.in.grip > 0.5) ? zoneFor(h, o) : null;
     if (z && z !== h.zone) buzz(h, 0.25, 15); h.zone = z; F.ring.visible = F.tag.visible = !!z; if (!z) return;
-    const OG = gunIn(o); if (z === 'rack') OG.mesh.localToWorld(F.ring.position.copy(OG.ud.rack)); else if (z === 'fore') OG.mesh.localToWorld(F.ring.position.copy(OG.ud.fore)); else if (z === 'sgrip') sledgeHandle(o.tools.sledge, h.pos, F.ring.position); else zonePos(z, F.ring.position);
-    const text = { rifle: 'RIFLE', pistol: 'PISTOL', pouch: 'MAGAZINE x' + guns[OG ? OG.kind : 'rifle'].mags, radio: 'RADIO: MENU', flash: 'FLASHBANG x' + S.me.fl, smoke: 'SMOKE x' + S.me.sm, nvg: 'NIGHT VISION', rack: 'CHARGING HANDLE', fore: 'FOREGRIP', sgrip: 'TWO HANDS', sledge: 'SLEDGEHAMMER', shotgun: 'SHOTGUN' }[z];
+    const OG = gunIn(o); if (z === 'rack') OG.mesh.localToWorld(F.ring.position.copy(OG.ud.rack)); else if (z === 'fore') OG.mesh.localToWorld(F.ring.position.copy(OG.ud.fore)); else if (z === 'sgrip') sledgeHandle(o.tools.sledge, fistAt(h, v2), F.ring.position); else if (z === 'pump') o.tools.shotgun.localToWorld(F.ring.position.copy(SG_PUMP)); else zonePos(z, F.ring.position);
+    const text = { rifle: 'RIFLE', pistol: 'PISTOL', pouch: 'MAGAZINE x' + guns[OG ? OG.kind : 'rifle'].mags, radio: 'RADIO: MENU', flash: 'FLASHBANG x' + S.me.fl, smoke: 'SMOKE x' + S.me.sm, nvg: 'NIGHT VISION', rack: 'CHARGING HANDLE', fore: 'FOREGRIP', sgrip: 'TWO HANDS', pump: 'PUMP', sledge: 'SLEDGEHAMMER', shotgun: 'SHOTGUN' }[z];
     if (text !== F.text) { F.text = text; const g = F.c.getContext('2d'); g.clearRect(0, 0, 256, 48); g.fillStyle = 'rgba(5,10,8,0.75)'; g.fillRect(0, 0, 256, 48); g.fillStyle = '#7dffa0'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 128, 25); F.tex.needsUpdate = true; }
     F.tag.position.copy(F.ring.position); F.tag.position.y += 0.11;
   });
@@ -1428,8 +1461,8 @@ function doorCam(dt) {
     dcam.cam.lookAt(v3); const fh = S.mode === 'vr' ? (hands[0].item ? hands[1] : hands[0]) : null; dcam.screen.visible = true;
     if (fh && fh.active) { dcam.screen.position.copy(fh.pos).y += 0.14; dcam.screen.lookAt(head.pos); } else { dcam.screen.position.copy(head.pos).addScaledVector(head.fwd, 0.55).addScaledVector(v1.set(1, 0, 0).applyQuaternion(head.quat), 0.24).addScaledVector(v1.set(0, 1, 0).applyQuaternion(head.quat), -0.12); dcam.screen.quaternion.copy(head.quat); }
     if (dcam.n++ % 2) return;
-    const xe = renderer.xr.enabled, rt = renderer.getRenderTarget(); renderer.xr.enabled = false; dcam.screen.visible = false; myBody.g.visible = false;
-    renderer.setRenderTarget(dcam.rt); renderer.render(scene, dcam.cam); renderer.setRenderTarget(rt); renderer.xr.enabled = xe; dcam.screen.visible = true; myBody.g.visible = S.mode === 'vr'; return;
+    const xe = renderer.xr.enabled, rt = renderer.getRenderTarget(); renderer.xr.enabled = false; dcam.screen.visible = false; myBody.g.visible = false; tech.feed(true);
+    renderer.setRenderTarget(dcam.rt); renderer.render(scene, dcam.cam); renderer.setRenderTarget(rt); renderer.xr.enabled = xe; dcam.screen.visible = true; myBody.g.visible = S.mode === 'vr'; tech.feed(false); return;
   }
   dcam.screen.visible = i >= 0; if (i < 0) return;
   const d = level.doors[i], side = d.horiz ? (Math.sign(d.cz - head.pos.z) || 1) : (Math.sign(d.cx - head.pos.x) || 1);   // look away from whoever is holding it
@@ -1445,8 +1478,11 @@ function handPose(h, o) {
   const I = h.in, P = h.pose || (h.pose = { i: 0, g: 0, t: 0 });
   if (gunIn(h)) { P.i = 0.3 + 0.5 * I.trig; P.g = 0.95; P.t = 0.85; }                                   // wrapped round the grip, index on the trigger
   else if (h.item) { P.i = 0.8; P.g = 0.88; P.t = 0.7; }                                               // magazine, grenade
+  // the drawn shotgun (index on the trigger) or sledgehammer (whole fist) in this hand
+  else if (shotgunIn(h)) { P.i = 0.3 + 0.5 * I.trig; P.g = 0.95; P.t = 0.85; }
+  else if (sledgeIn(h)) { P.i = 0.9; P.g = 0.95; P.t = 0.8; }
   // on the foregrip
-  else if (h.support || h.sledgeSup) { P.i = 0.75; P.g = 0.85; P.t = 0.5; }
+  else if (h.support || h.sledgeSup || h.pumpSup) { P.i = 0.75; P.g = 0.85; P.t = 0.5; }
   else if (h.rackG) { P.i = 0.9; P.g = 0.9; P.t = 0.8; }                                               // pinching the charging handle
   else if (S.tool !== 'hands' && h.tools[S.tool] && h.tools[S.tool].visible) { P.i = 0.55; P.g = 0.85; P.t = 0.6; }
   else { P.i = Math.max(I.trigT ? 0.22 : 0.05, I.trig * 0.95); P.g = 0.08 + I.grip * 0.87; P.t = I.thumb ? 0.55 : 0.1; }   // empty: point, fist, open
@@ -1668,7 +1704,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q183';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q184';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

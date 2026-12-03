@@ -42,6 +42,10 @@ export function initMats() {
   const decal = (map, color, opacity, extra) => new THREE.MeshBasicMaterial(Object.assign({ map, color, opacity, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, extra));
   MATS.ao = decal(grad, 0x000000, 0.55); MATS.aoBlob = decal(softRect, 0x000000, 0.75); MATS.lightpool = decal(SOFT.spot, 0xffd9a0, 0.2, { blending: THREE.AdditiveBlending });
   SOFT.blob = decal(SOFT.spot, 0x000000, 0.5);
+  // casts the sun's shadow and draws nothing: closed slabs over every ceiling (see 'shadow slabs' below);
+  // drawn into the shadow map by its sun-facing (top) faces, not three.js's default back faces: the depth kept is the top of the slab,
+  // 30 cm above the ceiling, so the shadow bias can no longer reach the top of the walls under it
+  MATS.shadowcaster = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.FrontSide });
   MATS.door = sheen({ map: MATS.walnut.map }, 'polished'); MATS.steel = sheen({ color: 0xb8bcc2 }, 'metal');
 }
 
@@ -227,6 +231,10 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
       if (!vd) { const a = Math.max(x - 1.5, x0 + 0.12), e = Math.min(x + 1.5, x1 - 0.12), c = Math.max(z - 1.5, z0 + 0.12), g = Math.min(z + 1.5, z1 - 0.12), u = t => (t - x + 1.5) / 3, v = t => (t - z + 1.5) / 3;   // kept inside the room: through the walls it crossed the window sills and flickered
         b('lightpool').quad([a, y + 0.03, c], [e, y + 0.03, c], [e, y + 0.03, g], [a, y + 0.03, g], [0, 1, 0], 1, [[u(a), v(c)], [u(e), v(c)], [u(e), v(g)], [u(a), v(g)]]); } }   // pool of light on the floor under each fitting
   }
+  // shadow slabs: the ceiling is a single face and the floor or roof above meets the walls edge to edge, so the sun's shadow map
+  // (a few cm a texel, offset by its bias) let a saw-tooth strip of sunlight through at the top of walls on the sunny side. Each
+  // ceiling gets a closed, invisible box from just under it to just over the floor above, reaching over the walls around it.
+  for (const [fs, rs] of Object.entries(ceils)) { const f = +fs, y0 = f * H + H - (G.slab || 0.3) - 0.01, y1 = f * H + H + 0.02, o = 0.1; for (const [a, c, e, g] of rs) b('shadowcaster').box(a - o, e + o, y0, y1, c - o, g + o, ALL, 1); }
   // the slab's edge: wherever a ceiling ends with no ceiling beside it (over a double-height space, a porch, open air) the 30 cm
   // between it and the floor above was open, and the floor above showed through it. Each such run of edge gets a band from the
   // ceiling up to the floor, seen from both sides; inside a wall it is hidden. Stair openings keep their own bands (above).
@@ -308,9 +316,9 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
     run(true, c0 - t, h0, h1); run(true, c1 + t, h0, h1); run(false, h1 + t, c0 - t, c1 + t);
   }
 
-  const NOSHADE = { glass: 1, water: 1, glow: 1, ao: 1, aoBlob: 1, lightpool: 1, ocean: 1, ...(G.noshade || {}) };
+  const NOSHADE = { shadowcaster: 1, glass: 1, water: 1, glow: 1, ao: 1, aoBlob: 1, lightpool: 1, ocean: 1, ...(G.noshade || {}) };
   const zones = {}, before = new Set(root.children);
-  const finish = (m, k) => { if (k === 'glass' || k === 'water') m.renderOrder = 5; if (k === 'ao' || k === 'aoBlob' || k === 'lightpool') m.renderOrder = 2; else if (!NOSHADE[k]) { m.castShadow = !(G.noCast || ['gravel']).includes(k); m.receiveShadow = true; } root.add(m); return m; };
+  const finish = (m, k) => { if (k === 'glass' || k === 'water') m.renderOrder = 5; if (k === 'ao' || k === 'aoBlob' || k === 'lightpool') m.renderOrder = 2; else if (k === 'shadowcaster') m.castShadow = true; else if (!NOSHADE[k]) { m.castShadow = !(G.noCast || ['gravel']).includes(k); m.receiveShadow = true; } root.add(m); return m; };
   for (const k in B) { finish(B[k].mesh(MATS[k]), k); for (const z in B[k].sub || {}) (zones[z] = zones[z] || []).push(finish(B[k].sub[z].mesh(MATS[k]), k)); }
   if (G.zone) {   // pieces the map's scenery added on its own (signs, instanced chandeliers, screens) join the zone their middle is in
     const bb = new THREE.Box3(), c = new THREE.Vector3();
