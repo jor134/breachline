@@ -842,8 +842,11 @@ await t('technician drone: only his, suspects with a clear line shoot it down, o
 await t('assault shotgun stuns, medic shield stops shots from the front, breacher smashes doors off their hinges', () => {
   const host = new RoomHost(() => { }); host.join(1, 'A'); host.join(2, 'B'); host.join(3, 'C');
   host.message(1, { t: 'role', r: 'assault' }); host.message(2, { t: 'role', r: 'medic' }); host.message(3, { t: 'role', r: 'breacher' }); host.message(1, { t: 'start', map: 'mansion' }); const s = host.sim;
-  const A = s.players.get(1), M = s.players.get(2), B = s.players.get(3), n = s.npcs.find(q => q.kind === 's'); Object.assign(n, { st: 'a', stun: 0, hp: 100 });
-  let o = null, d = null; for (let k = 0; k < 16 && !o; k++) { const a = k * Math.PI / 8, ox = n.x + Math.cos(a) * 3, oz = n.z + Math.sin(a) * 3; if (s.clear(ox, n.y + 1.3, oz, n.x, n.y + 1.3, n.z)) { o = [ox, n.y + 1.3, oz]; d = [-Math.cos(a), 0, -Math.sin(a)]; } }
+  const A = s.players.get(1), M = s.players.get(2), B = s.players.get(3);
+  // suspects are placed at random: use the first one with a clear 3 m line to it (one wedged in a corner has none)
+  let n = null, o = null, d = null;
+  for (const q of s.npcs.filter(q => q.kind === 's')) { for (let k = 0; k < 16 && !o; k++) { const a = k * Math.PI / 8, ox = q.x + Math.cos(a) * 3, oz = q.z + Math.sin(a) * 3; if (s.clear(ox, q.y + 1.3, oz, q.x, q.y + 1.3, q.z)) { o = [ox, q.y + 1.3, oz]; d = [-Math.cos(a), 0, -Math.sin(a)]; } } if (o) { n = q; break; } }
+  Object.assign(n || {}, { st: 'a', stun: 0, hp: 100 });
   assert.ok(o, 'a clear line to the suspect'); A.hx = o[0]; A.hz = o[2]; A.y = n.y; A.hy = n.y + 1.6;
   s.rnd = () => 0.5; host.message(1, { t: 'shot', w: 'shotgun', o, d }); assert.ok(n.stun >= Sim.SG_STUN - 0.01, 'stunned'); assert.equal(n.hp, 100, 'no damage');
   s.players.get(2).role = 'medic'; host.message(2, { t: 'shot', w: 'shotgun', o, d });
