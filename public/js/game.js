@@ -280,9 +280,10 @@ const propModel = k => propP[k] || (propP[k] = new Promise(res => (k === 'shield
 // the sledgehammer is drawn at 80% of its model's size: its head sits SLEDGE_HEAD m from the grip
 const PROP_SCALE = { sledge: 0.8 }, SLEDGE_HEAD = 0.75 * PROP_SCALE.sledge;
 // the riot shield's model came in with its printed front towards you: it is turned round so the back faces you, and moved so it
-// still sits in front of the hand (the plate is SHIELD_DEPTH deep, grip at its back)
+// still sits in front of the hand (the plate is SHIELD_DEPTH deep, grip at its back); it is drawn solid (cut out, not blended), so
+// only its window, clear in the texture, is see-through
 const SHIELD_DEPTH = 0.13;
-function propSlot(k) { const g = new THREE.Group(); propModel(k).then(m => { if (m) { const c = m.clone(true); c.scale.multiplyScalar(PROP_SCALE[k] || 1); if (k === 'shield') { c.rotation.y = Math.PI; c.position.z = -SHIELD_DEPTH; } c.traverse(o => { if (o.isMesh) o.castShadow = false; }); g.add(c); } }); return g; }
+function propSlot(k) { const g = new THREE.Group(); propModel(k).then(m => { if (m) { const c = m.clone(true); c.scale.multiplyScalar(PROP_SCALE[k] || 1); if (k === 'shield') { c.rotation.y = Math.PI; c.position.z = -SHIELD_DEPTH; c.traverse(o => { if (o.isMesh) { const mt = o.material = o.material.clone(); mt.transparent = false; mt.alphaTest = 0.5; mt.depthWrite = true; } }); } c.traverse(o => { if (o.isMesh) o.castShadow = false; }); g.add(c); } }); return g; }
 const hands = [0, 1].map(i => { const h = { i, pos: V(), quat: new THREE.Quaternion(), active: false, item: null, magKind: null, support: false, rackG: null, rackStart: V(), rackDone: false, hold: null, aT: 0, vel: V(), last: V(), zone: null, in: mkIn(), prev: mkIn(), pad: null, xr: null, mags: { rifle: makeMag('rifle', true), pistol: makeMag('pistol', true) }, tools: { pick: makeTool('pick'), cutters: makeTool('cutters'), cam: makeTool('cam'), shotgun: propSlot('shotgun'), shield: propSlot('shield'), sledge: propSlot('sledge') }, nades: { flash: makeNade('flash'), smoke: makeNade('smoke') } }; for (const m of [...Object.values(h.mags), ...Object.values(h.tools), ...Object.values(h.nades)]) { m.visible = false; scene.add(m); } return h; });
 const press = (h, k) => h.in[k] > 0.5 && !(h.prev[k] > 0.5), released = (h, k) => !(h.in[k] > 0.5) && h.prev[k] > 0.5;
 const buzz = (h, s, ms) => { try { h.pad && h.pad.hapticActuators && h.pad.hapticActuators[0] && h.pad.hapticActuators[0].pulse(s, ms); } catch { } };
@@ -312,16 +313,14 @@ function handOnGun(h) {
   return { pos: p, quat: q, pose: h.pose, i: h.i };
 }
 const gunIn = h => (h.item === 'rifle' || h.item === 'pistol') ? guns[h.item] : null;
-// the Breacher's sledgehammer and the Assault's shotgun hang on your left hip, handle up: grab the handle to draw, grip again to put it back.
-// S.propHand: which hand holds the drawn one (null: picked from the tool wheel instead, which keeps the old hand rule).
-const SLUNG = { sledge: 'breacher', shotgun: 'assault' }, slung = {};
-for (const k in SLUNG) { slung[k] = propSlot(k); slung[k].visible = false; scene.add(slung[k]); }
-const slungOn = k => SLUNG[k] && myRole() === SLUNG[k] && S.mode === 'vr' && !S.me.down;
-function placeSlung() {
-  if (!PROPS[S.tool] || S.tool === 'shield') S.propHand = null;
-  for (const k in slung) { const m = slung[k], drawn = S.tool === k; m.visible = slungOn(k) && !drawn; if (!m.visible) continue;
-    bodyPt(HOLSTER[k], m.position); q1.setFromAxisAngle(UP, head.yaw); m.quaternion.copy(q1).multiply(q1.setFromEuler(_he.set(...HOLSTER_ROT[k]))); }
-}
+// The SWAT role's gear is carried on your back, out of sight: reach over either shoulder and grip to draw it, grip again with that
+// hand to put it back. The Technician's tablet is over the left shoulder and his drone over the right; every other role has one
+// piece, the same over both. S.propHand: which hand holds the drawn piece (null: picked from the desktop tool keys instead).
+const PERK_SLOTS = { breacher: ['sledge', 'sledge'], assault: ['shotgun', 'shotgun'], medic: ['shield', 'shield'], tech: ['cams', 'drone'] };
+const PERK_NAME = { sledge: 'SLEDGEHAMMER', shotgun: 'SHOTGUN', shield: 'RIOT SHIELD', cams: 'CAMERAS', drone: 'DRONE' };
+const isPerk = k => !!PERK_NAME[k];
+const perkSlot = side => { const r = PERK_SLOTS[myRole()]; return r && S.mode === 'vr' && !S.me.down && S.phase === 'active' ? r[side === 'L' ? 0 : 1] : null; };
+function placeSlung() { if (!isPerk(S.tool)) S.propHand = null; }
 // a hand on the sledgehammer's handle: the nearest point on it to p (from 0.1 m past the grip to just short of the head); returns how far p is from it
 const qS = new THREE.Quaternion(), vS = V();
 function sledgeHandle(m, p, out) {
@@ -341,7 +340,7 @@ const fistAt = (h, out) => out.copy(FIST).applyQuaternion(h.quat).add(h.pos);
 const PISTOL_TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.3);
 // the rifle hangs across your front, muzzle to the left and a little down; the sledgehammer and shotgun hang head down on the left hip
 // grab zones sit exactly where the holders are drawn on the vest and belt
-const HOLSTER = Object.assign({}, RIG, { sledge: [-0.27, -0.6, 0.08], shotgun: [-0.29, -0.58, 0.04] }), HOLSTER_ROT = { rifle: [0, 1.45, 0.25, 'ZYX'], pistol: [-1.5, 0, 0, 'XYZ'], sledge: [-1.57, 0, 0.18, 'XYZ'], shotgun: [-1.45, 0, 0.22, 'XYZ'] }, _he = new THREE.Euler();
+const HOLSTER = Object.assign({}, RIG, { 'perk:L': [-0.17, -0.22, 0.2], 'perk:R': [0.17, -0.22, 0.2] }), HOLSTER_ROT = { rifle: [0, 1.45, 0.25, 'ZYX'], pistol: [-1.5, 0, 0, 'XYZ'] }, _he = new THREE.Euler();
 const bodyPt = (off, out) => out.set(off[0], 0, off[2] + (S.mode === 'vr' ? (myBody.back || 0) - (myBody.skin ? SELF_BACK.gear : 0) : 0)).applyAxisAngle(UP, S.bodyYaw)   // gear moves back with your body as you look down
   .add(head.pos).setY(head.pos.y + off[1] + (S.mode === 'vr' ? SELF_BACK.up + (myBody.skin ? SELF_BACK.gup : 0) : 0));
 const myBody = new Body(true); myBody.g.visible = false; scene.add(myBody.g);
@@ -501,7 +500,8 @@ const weather = makeWeather(scene, () => level), WXS = ['random', 'clear', 'rain
 const pickTeam = () => { const t = S.me.team === 'tango' ? 'swat' : 'tango'; S.me.team = t; myBody.setTeam(t); sfx.click(); net.send({ t: 'team', team: t }); showLobbyPanel(); };
 const TODS = ['random', 'day', 'night'], cycleTod = () => { S.todPick = TODS[(TODS.indexOf(S.todPick) + 1) % TODS.length]; sfx.click(); if (M.training) net.send({ t: 'choose', tod: S.todPick }); };
 const ROLE_NAME = { breacher: 'BREACHER', tech: 'TECHNICIAN', assault: 'ASSAULT', medic: 'MEDIC' };
-const ROLE_INFO = { breacher: 'Breacher: sledgehammer for doors and marked walls (coming soon).', tech: 'Technician: door cam, security cameras and drone (coming soon); defuses bombs by hand, no wires.', assault: 'Assault: +2 rifle mags, +1 pistol mag, body armour (torso hits 40% lighter).', medic: 'Medic: heals officers who used their own med kit (4 a mission); riot shield (coming soon).' };
+// role gear is on your back: reach over a shoulder to draw it
+const ROLE_INFO = { breacher: 'Breacher: sledgehammer (on your back) for doors and marked walls.', tech: 'Technician: tablet over the left shoulder, drone over the right; defuses bombs by hand.', assault: 'Assault: pump shotgun (on your back), +2 rifle mags, +1 pistol mag, body armour.', medic: 'Medic: riot shield (on your back); heals officers who used their own med kit (4 a mission).' };
 // roles are behind the tester switch until all three stages are in
 const rolesOn = () => TEST.ok && !TEST.off;
 const myRole = () => rolesOn() ? S.role : null;
@@ -564,7 +564,7 @@ function drawWheel(sel) {
 }
 // the Technician's wheel adds the camera tablet and the drone (the wedges spread round evenly)
 const ROLE_TOOLS = { tech: [['cams', 'CAMERAS'], ['drone', 'DRONE']], assault: [['shotgun', 'SHOTGUN']], medic: [['shield', 'RIOT SHIELD']], breacher: [['sledge', 'SLEDGEHAMMER']] };
-const toolWedge = () => { const extra = ROLE_TOOLS[myRole()]; if (!extra) return WEDGE; const it = [...WEDGE.map(w => [w[0], w[1]]), ...extra]; return it.map((w, i) => [w[0], w[1], -90 + i * 360 / it.length]); };
+const toolWedge = () => { const extra = ROLE_TOOLS[myRole()]; if (!extra || S.mode === 'vr') return WEDGE; const it = [...WEDGE.map(w => [w[0], w[1]]), ...extra]; return it.map((w, i) => [w[0], w[1], -90 + i * 360 / it.length]); };
 function openWheel(h, items = toolWedge(), kind = 'tools', title = '') { wheel.items = items; wheel.kind = kind; wheel.title = title; wheel.open = true; wheel.hand = h; wheel.mesh.position.copy(h.pos); wheel.mesh.lookAt(head.pos); wheel.mesh.updateMatrixWorld(true); wheel.mesh.visible = true; wheel.sel = undefined; drawWheel(null); buzz(h, 0.4, 20); }
 function wheelPick(h) {
   const p = wheel.mesh.worldToLocal(v1.copy(h.pos)); if (Math.hypot(p.x, p.y) < 0.04) return null;
@@ -637,6 +637,8 @@ botSay.t = {};
 // ---------- panels ----------
 const BOARD_K = 1.3;   // quest-store: the start menu and mission board on the wall are drawn 30% larger (easier to read in the headset)
 // the tactical look (2 Dec, from the radar reference): every board and menu
+// menu boards are drawn 20% larger than their 1.6 x 1.2 m plane
+const PANEL_SCALE = 1.2;
 const TAC = { bg: '#030c06', grid: 'rgba(80,255,130,0.06)', dim: '#1f6a38', mid: '#5fd88a', hi: '#59ff8f', text: '#b8f5c9' };
 // where each mission sits on the world map (the mission selector): city, longitude, latitude, and where its label goes
 const GEO = { mansion: ['LOS ANGELES', -118.2, 34.1, 100, 300], terminal: ['ROTTERDAM', 4.5, 51.9, 610, 196], grandprix: ['SPA', 5.9, 50.5, 610, 286], airport: ['FRANKFURT', 8.7, 50.1, 610, 241],
@@ -646,7 +648,7 @@ const WORLD_IMG = new Image(); WORLD_IMG.src = 'img/worldmap.png';
 class Panel {
   constructor() {
     this.c = document.createElement('canvas'); this.c.width = 1024; this.c.height = 768; this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace;
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.2), new THREE.MeshBasicMaterial({ map: this.tex, fog: false, toneMapped: false })); scene.add(this.mesh);
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.2), new THREE.MeshBasicMaterial({ map: this.tex, fog: false, toneMapped: false })); this.mesh.scale.setScalar(PANEL_SCALE); scene.add(this.mesh);
     this.cursor = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), new THREE.MeshBasicMaterial({ color: 0x40ff80, depthTest: false })); this.cursor.renderOrder = 999; this.cursor.visible = false; scene.add(this.cursor);
     this.btns = []; this.key = '';
     // the mission map's scan line: a soft bright band sweeping across the map, its own layer over the board (no redraw of the board)
@@ -666,10 +668,11 @@ class Panel {
     g.font = '26px monospace'; g.fillStyle = TAC.mid; let sf = 26; while (sf > 16 && g.measureText(sub).width > 960) { sf -= 1; g.font = sf + 'px monospace'; } g.fillText(sub, 512, 128);
     g.strokeStyle = TAC.dim; g.lineWidth = 2; g.beginPath(); g.moveTo(60, 146); g.lineTo(964, 146); g.stroke();
   }
+  // drawn 14 px slimmer than its hit area (60 of 74), so rows of buttons have room between them
   button(g, b) {
     const back = b.act === 'close' || b.act === 'wx' || b.act === 'gfx' || b.act === 'tod' || b.act === 'kh' || b.act === 'role' || b.act === 'home' || /back$|menu$/.test(b.act), red = b.act === 'team' && S.me.team === 'tango', gold = b.locked;
-    g.fillStyle = red ? '#2a0c0a' : back ? '#08160d' : '#0b2a15'; g.fillRect(b.x, b.y, b.w, b.h); g.strokeStyle = red ? '#ff5a4a' : gold ? '#e0b040' : back ? TAC.dim : TAC.hi; g.lineWidth = 3; g.strokeRect(b.x + 1.5, b.y + 1.5, b.w - 3, b.h - 3);
-    g.fillStyle = red ? '#ffb0a8' : gold ? '#ffe0a0' : back ? TAC.mid : '#d8ffe2'; let f = 34; g.font = 'bold ' + f + 'px monospace'; g.textAlign = 'center'; while (f > 16 && g.measureText(b.text).width > b.w - 18) { f -= 2; g.font = 'bold ' + f + 'px monospace'; } g.fillText(b.text, b.x + b.w / 2, b.y + b.h / 2 + f * 0.36);
+    g.fillStyle = red ? '#2a0c0a' : back ? '#08160d' : '#0b2a15'; g.fillRect(b.x, b.y + 7, b.w, b.h - 14); g.strokeStyle = red ? '#ff5a4a' : gold ? '#e0b040' : back ? TAC.dim : TAC.hi; g.lineWidth = 2.5; g.strokeRect(b.x + 1.5, b.y + 8.5, b.w - 3, b.h - 17);
+    g.fillStyle = red ? '#ffb0a8' : gold ? '#ffe0a0' : back ? TAC.mid : '#d8ffe2'; let f = 26; g.font = 'bold ' + f + 'px monospace'; g.textAlign = 'center'; while (f > 14 && g.measureText(b.text).width > b.w - 48) { f -= 2; g.font = 'bold ' + f + 'px monospace'; } g.fillText(b.text, b.x + b.w / 2, b.y + b.h / 2 + f * 0.36);
   }
   // btns: [[label, action], ...] stacked upward from the bottom edge
   draw(title, sub, lines, btns) {
@@ -767,7 +770,7 @@ function showBoard() {
     return panel.draw('PLAYER MAPS', sub + (pages > 1 ? '   ·   page ' + (S.bpage + 1) + ' of ' + pages : ''), [squadLine(), ids.length ? 'Maps made with the map editor, yours and published ones.' : 'No player maps yet: make one with the MAP EDITOR.'], [...page, ...(pages > 1 ? [['MORE MAPS', 'bpage']] : []), ['BACK', 'bmaps']]);
   }
   // step 2: its options, then go
-  panel.draw('MISSION OPTIONS', sub, [squadLine(), 'Mission: ' + nx.op + '  (' + nx.name + ')' + storeUI.lockTag(S.nextMap), ...(rolesOn() ? [ROLE_INFO[S.role]] : []), ...(S.net === 'online' && storeUI.isOpen() ? ['Open: players looking for a game are sent to your squad.'] : []), ...(S.khPick ? [] : (nx.story || []).map(l => '  ' + l)), ...(nx.test ? ['Test map  ·  test mode ' + (TEST.ok ? (TEST.off ? 'OFF' : 'ON') : 'NOT SET') + '  ·  build ' + BUILD] : []), ...(S.khPick ? ['KILL HOUSE: kill every suspect, fastest time wins.', 'No AI officers, no bombs, no surrenders. +10 s per hostage shot.', ...(nx.test || S.nextMap.includes('_') ? ['(No leaderboard on test or player-made maps.)'] : khBoard(S.nextMap, 3))] : [range])],
+  panel.draw('MISSION OPTIONS', sub, [squadLine(), 'Mission: ' + nx.op + '  (' + nx.name + ')' + storeUI.lockTag(S.nextMap), ...(S.khPick ? [] : (nx.story || []).map(l => '  ' + l)), ...(rolesOn() ? [ROLE_INFO[S.role]] : []), ...(S.net === 'online' && storeUI.isOpen() ? ['Open: players looking for a game are sent to your squad.'] : []), ...(nx.test ? ['Test map  ·  test mode ' + (TEST.ok ? (TEST.off ? 'OFF' : 'ON') : 'NOT SET') + '  ·  build ' + BUILD] : []), ...(S.khPick ? ['KILL HOUSE: kill every suspect, fastest time wins.', 'No AI officers, no bombs, no surrenders. +10 s per hostage shot.', ...(nx.test || S.nextMap.includes('_') ? ['(No leaderboard on test or player-made maps.)'] : khBoard(S.nextMap, 3))] : [range])],
     [['WEATHER: ' + S.wxPick.toUpperCase(), 'wx'], ...(nx.tods ? [['TIME: ' + S.todPick.toUpperCase(), 'tod']] : []), khBtn(), ...(rolesOn() ? [roleBtn()] : []), teamBtn(), ...(S.net === 'online' ? [['OTHER PLAYERS: ' + (storeUI.isOpen() ? 'WELCOME' : 'FRIENDS ONLY'), 'st:hostopen']] : []), ['CHANGE MISSION', 'bmaps'], ...(S.nextMap.startsWith('s_') ? [['REPORT THIS MAP', 'st:freport']] : []), ['START ' + (pvpOn() ? 'PVP ' : '') + 'MISSION', 'start']]);
 }
 // SETTINGS: on the board in the training room, or from the radio menu (then in front of you); BODY FIT only on the board
@@ -1291,7 +1294,7 @@ function fire(h, G, o) {
 function grab(h, o) {   // grip pressed on hand h; o is the other hand
   const G = gunIn(h); if (G) { G.where = 'holster'; h.item = null; o.support = false; o.rackG = null; sfx.click(); return; }
   if (h.item) return;
-  if (S.propHand === h.i && SLUNG[S.tool]) { S.tool = 'hands'; S.propHand = null; o.sledgeSup = false; sfx.click(); buzz(h, 0.5, 30); return; }
+  if (S.propHand === h.i && isPerk(S.tool)) { if (S.tool === 'drone' && tech.flying()) tech.droneUse(h.pos, head.yaw); S.tool = 'hands'; S.propHand = null; o.sledgeSup = false; o.pumpSup = false; sfx.click(); buzz(h, 0.5, 30); return; }
   if (ropes.grabVR(h)) return;   // a rope: hand over hand
   if (shieldOn() && !S.me.holding) { const n = nearestHostage(h.pos, 0.75); if (n != null) { h.shield = true; buzz(h, 0.6, 60); return net.send({ t: 'hold', n }); } }   // free hand on a hostage: take them as a shield
   const OG = gunIn(o), z = zoneFor(h, o);   // the same lookup that draws the highlight, so you grab exactly what is lit
@@ -1302,7 +1305,7 @@ function grab(h, o) {   // grip pressed on hand h; o is the other hand
     else if (z === 'fore') h.support = true;
     else if (z === 'sgrip') h.sledgeSup = true;
     else if (z === 'pump') { h.pumpSup = true; S.pumpBack = false; }
-    else if (SLUNG[z]) { S.tool = z; S.propHand = h.i; o.sledgeSup = false; sfx.click(); }
+    else if (z.startsWith('perk:')) { const k = perkSlot(z.slice(5)); if (k) { S.tool = k; S.propHand = h.i; o.sledgeSup = false; o.pumpSup = false; sfx.click(); } }
     else if (z === 'rifle' || z === 'pistol') { guns[z].where = h.i; h.item = z; sfx.click(); }
     else if (z === 'pouch') { const kind = OG ? OG.kind : 'rifle'; if (guns[kind].mags > 0) { guns[kind].mags--; h.item = 'mag'; h.magKind = kind; sfx.click(); } else sfx.beep(null, 200); }
     else if (z === 'flash' || z === 'smoke') { h.item = z; sfx.click(); }
@@ -1367,7 +1370,7 @@ function handVR(h, o, dt) {
   for (const k in h.nades) { const m = h.nades[k]; m.visible = h.item === k; if (m.visible) { m.position.copy(h.pos); m.quaternion.copy(h.quat); } }
   // the sledgehammer: a hard swing (the hand past 2.6 m/s) with its head on a closed door or wall panel smashes it
   { const m = h.tools.sledge; if (m.visible && h.vel && h.vel.length() > 2.6 && S.now - (S.smashT || 0) > 0.6) { const i = nearDoor(v3.set(0, 0, -SLEDGE_HEAD).applyQuaternion(m.quaternion).add(m.position), 0.6); if (i >= 0) { S.smashT = S.now; net.send({ t: 'smash', d: i }); buzz(h, 1, 120); } } }
-  for (const k in h.tools) { const m = h.tools[k], prop = !!PROPS[k]; m.visible = !h.item && S.tool === k && (SLUNG[k] && S.propHand != null ? S.propHand === h.i : k === 'shield' ? h.i === 0 : (!!OG || h.i === 0)) && (!prop || !!myRole());
+  for (const k in h.tools) { const m = h.tools[k], prop = !!PROPS[k]; m.visible = !h.item && S.tool === k && (isPerk(k) && S.propHand != null ? S.propHand === h.i : k === 'shield' ? h.i === 0 : (!!OG || h.i === 0)) && (!prop || !!myRole());
     // tools sit tilted up out of the fist, not straight along the pointing line; a second hand on the sledgehammer's handle aims it from the first hand to the second
     if (m.visible) { m.position.copy(h.pos); m.quaternion.copy(h.quat); if (!prop) m.quaternion.multiply(TOOL_TILT);
       if (k === 'sledge') { fistAt(h, m.position); m.quaternion.multiply(SLEDGE_ROT);
@@ -1395,7 +1398,7 @@ function handVR(h, o, dt) {
 }
 
 // ---------- vest zones: what an empty hand would grab, lit up and labelled before you grab it ----------
-const ZONES = [['rifle', 0.22], ['pistol', 0.2], ['pouch', 0.17], ['radio', 0.14], ['flash', 0.12], ['smoke', 0.12], ['nvg', 0.17], ['sledge', 0.2], ['shotgun', 0.2]];
+const ZONES = [['rifle', 0.22], ['pistol', 0.2], ['pouch', 0.17], ['radio', 0.14], ['flash', 0.12], ['smoke', 0.12], ['nvg', 0.17], ['perk:L', 0.2], ['perk:R', 0.2]];
 function zonePos(k, out) { return k === 'nvg' ? out.copy(head.pos).addScaledVector(head.fwd, 0.05).setY(head.pos.y + 0.07) : k === 'rifle' || k === 'pistol' ? out.copy(guns[k].mesh.position) : bodyPt(HOLSTER[k], out); }
 function zoneFor(h, o) {
   const OG = gunIn(o);
@@ -1403,7 +1406,7 @@ function zoneFor(h, o) {
   if (shotgunIn(o) && o.tools.shotgun.localToWorld(v3.copy(SG_PUMP)).distanceTo(fistAt(h, v2)) < 0.14) return 'pump';
   if (OG) { if (OG.mesh.localToWorld(v3.copy(OG.ud.rack)).distanceTo(h.pos) < 0.11) return 'rack'; if (OG.kind === 'rifle' && OG.mesh.localToWorld(v3.copy(OG.ud.fore)).distanceTo(h.pos) < 0.2) return 'fore'; }
   let best = null, bd = 1e9;
-  for (const [k, r] of ZONES) { if ((k === 'rifle' || k === 'pistol') && guns[k].where !== 'holster') continue; if ((k === 'flash' && S.me.fl <= 0) || (k === 'smoke' && S.me.sm <= 0)) continue; if (SLUNG[k] && !slung[k].visible) continue; const d = zonePos(k, v3).distanceTo(h.pos); if (d < r && d < bd) { bd = d; best = k; } }
+  for (const [k, r] of ZONES) { if ((k === 'rifle' || k === 'pistol') && guns[k].where !== 'holster') continue; if ((k === 'flash' && S.me.fl <= 0) || (k === 'smoke' && S.me.sm <= 0)) continue; if (k.startsWith('perk:') && !perkSlot(k.slice(5))) continue; const d = zonePos(k, v3).distanceTo(h.pos); if (d < r && d < bd) { bd = d; best = k; } }
   return best;
 }
 const hintFx = hands.map(() => { const ring = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color: 0x40ff80, transparent: true, opacity: 0.32, depthTest: false, fog: false })); ring.renderOrder = 993; ring.visible = false;
@@ -1413,7 +1416,7 @@ function vestHints() {
     const F = hintFx[i], o = hands[1 - i], z = S.mode === 'vr' && h.active && !h.item && !h.support && !h.sledgeSup && !h.pumpSup && S.propHand !== h.i && !h.rackG && !h.hold && !(h.in.grip > 0.5) ? zoneFor(h, o) : null;
     if (z && z !== h.zone) buzz(h, 0.25, 15); h.zone = z; F.ring.visible = F.tag.visible = !!z; if (!z) return;
     const OG = gunIn(o); if (z === 'rack') OG.mesh.localToWorld(F.ring.position.copy(OG.ud.rack)); else if (z === 'fore') OG.mesh.localToWorld(F.ring.position.copy(OG.ud.fore)); else if (z === 'sgrip') sledgeHandle(o.tools.sledge, fistAt(h, v2), F.ring.position); else if (z === 'pump') o.tools.shotgun.localToWorld(F.ring.position.copy(SG_PUMP)); else zonePos(z, F.ring.position);
-    const text = { rifle: 'RIFLE', pistol: 'PISTOL', pouch: 'MAGAZINE x' + guns[OG ? OG.kind : 'rifle'].mags, radio: 'RADIO: MENU', flash: 'FLASHBANG x' + S.me.fl, smoke: 'SMOKE x' + S.me.sm, nvg: 'NIGHT VISION', rack: 'CHARGING HANDLE', fore: 'FOREGRIP', sgrip: 'TWO HANDS', pump: 'PUMP', sledge: 'SLEDGEHAMMER', shotgun: 'SHOTGUN' }[z];
+    const text = { rifle: 'RIFLE', pistol: 'PISTOL', pouch: 'MAGAZINE x' + guns[OG ? OG.kind : 'rifle'].mags, radio: 'RADIO: MENU', flash: 'FLASHBANG x' + S.me.fl, smoke: 'SMOKE x' + S.me.sm, nvg: 'NIGHT VISION', rack: 'CHARGING HANDLE', fore: 'FOREGRIP', sgrip: 'TWO HANDS', pump: 'PUMP' }[z] || (z.startsWith('perk:') ? PERK_NAME[perkSlot(z.slice(5))] : undefined);
     if (text !== F.text) { F.text = text; const g = F.c.getContext('2d'); g.clearRect(0, 0, 256, 48); g.fillStyle = 'rgba(5,10,8,0.75)'; g.fillRect(0, 0, 256, 48); g.fillStyle = '#7dffa0'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 128, 25); F.tex.needsUpdate = true; }
     F.tag.position.copy(F.ring.position); F.tag.position.y += 0.11;
   });
@@ -1460,7 +1463,7 @@ function doorCam(dt) {
   if (dcam.lab && tl !== dcam.labText) { dcam.screen.remove(dcam.lab); dcam.lab.material.map.dispose(); dcam.lab.material.dispose(); dcam.lab = null; dcam.labText = ''; }
   if (tl) {
     if (!dcam.lab) { dcam.lab = label(tl, '#9fd8ff', 0, 48, 0.022); dcam.lab.position.set(0, 0.088, 0.001); dcam.screen.add(dcam.lab); dcam.labText = tl; }
-    dcam.cam.lookAt(v3); const fh = S.mode === 'vr' ? (hands[0].item ? hands[1] : hands[0]) : null; dcam.screen.visible = true;
+    dcam.cam.lookAt(v3); const fh = S.mode === 'vr' ? (S.propHand != null ? hands[S.propHand] : hands[0].item ? hands[1] : hands[0]) : null; dcam.screen.visible = true;
     if (fh && fh.active) { dcam.screen.position.copy(fh.pos).y += 0.14; dcam.screen.lookAt(head.pos); } else { dcam.screen.position.copy(head.pos).addScaledVector(head.fwd, 0.55).addScaledVector(v1.set(1, 0, 0).applyQuaternion(head.quat), 0.24).addScaledVector(v1.set(0, 1, 0).applyQuaternion(head.quat), -0.12); dcam.screen.quaternion.copy(head.quat); }
     if (dcam.n++ % 2) return;
     const xe = renderer.xr.enabled, rt = renderer.getRenderTarget(); renderer.xr.enabled = false; dcam.screen.visible = false; myBody.g.visible = false; tech.feed(true);
@@ -1706,10 +1709,10 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q185';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q186';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
 setTimeout(checkBuild, 3000);
-window.__bl = { TEST, slung, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
+window.__bl = { TEST, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
 if (Q.get('auto')) { connect(true); begin(Q.get('auto') === 'touch' ? 'desktop' : Q.get('auto')); if (Q.get('auto') === 'touch') initTouch(); }
