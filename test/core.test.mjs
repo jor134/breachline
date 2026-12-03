@@ -884,4 +884,10 @@ await t('security laptop: on every mission map, guarded, only the Technician at 
   assert.ok(s.events.some(e => e.e === 'cams'), 'everyone hears of it'); assert.equal(s.init().cams, true);
   host.message(1, { t: 'restart', map: 'mansion' }); assert.equal(host.sim.camsOn, false, 'locked again next mission');
 });
+await t('an open door leaf stops bullets and sight; smashed off its hinges it stops nothing', () => {
+  const L = buildLevel('mansion'), d = L.doors.find(q => q.leafOpen && !q.exterior), b = d.leafOpen, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, y = b.y0 + 1.2;
+  const across = (b.x1 - b.x0) < (b.z1 - b.z0) ? [1, 0] : [0, 1], o = [cx - across[0] * 0.5, y, cz - across[1] * 0.5], open = L.doors.map(() => false);
+  const ray = st => { const dO = open.slice(); dO[d.id] = st; return rayStatic(L, dO, o[0], o[1], o[2], across[0], 0, across[1], 1, 'bullet'); };
+  assert.ok(ray(true) < 0.9, 'open: the leaf is in the way'); assert.ok(ray(2) >= 1 - 1e-6 || ray(2) > ray(true) + 0.2, 'smashed: no leaf');
+});
 console.log(n + ' tests passed');

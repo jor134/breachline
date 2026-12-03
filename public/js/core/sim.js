@@ -748,7 +748,7 @@ export class Sim {
     const p = this.players.get(id), d = this.level.doors[did]; if (!p || p.down || p.role !== 'breacher' || p.team === 'tango' || !d || this.doorOpen[did] || this.phase !== 'active' || !this.near(p, d.cx, d.y, d.cz, 2.4) || this.t - (p.lastSm || -9) < 0.6) return;
     if (d.lift !== undefined || d.pad !== undefined || (d.sealed && !d.panel)) return; p.lastSm = this.t;
     if (d.win) return this.shatter(did, p);
-    if (this.doorTrap[did]) this.trip(did, p); this.doorLocked[did] = false; this.doorOpen[did] = true; (this.broken = this.broken || [])[did] = true;
+    if (this.doorTrap[did]) this.trip(did, p); this.doorLocked[did] = false; this.doorOpen[did] = 2; (this.broken = this.broken || [])[did] = true;
     this.ev({ e: 'smash', d: did, p: id }); this.noise(d.cx, d.cz, 22, p);
   }
   // The suspects shoot at a Technician's drone they can see (armed, not given up, 18 m at most, a clear line): a shot from each

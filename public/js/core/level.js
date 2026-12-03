@@ -244,6 +244,14 @@ export function buildLevel(id = 'mansion') {
     const nx = d.horiz ? 0 : 0.8, nz = d.horiz ? 0.8 : 0; if (cell(d.cx + nx, d.cz + nz) < 0 || cell(d.cx - nx, d.cz - nz) < 0) d.solid = true;
     const b = d.box; for (let x = b.x0 - 0.3; x <= b.x1 + 0.3; x += U / 2) for (let z = b.z0 - 0.3; z <= b.z1 + 0.3; z += U / 2) { const id = cell(x, z); if (id >= 0 && x > b.x0 - 0.3 && x < b.x1 + 0.3 && z > b.z0 - 0.3 && z < b.z1 + 0.3) level.pcell.set(id, d.id); }
   }
+  // Where an open door's leaf stands, for bullets and sight (not for walking): swung 1.65 rad about its hinge at (x0, z0), as the
+  // renderer draws it (gfx.js: base 0 for a door across x, -90 degrees across z, times its swing). Its box is the leaf's footprint,
+  // 6 cm thick, as tall as the door. Panels, windows, lifts and double container doors keep none.
+  for (const d of doors) {
+    if (d.panel || d.win || d.lift !== undefined || d.pad !== undefined) continue;
+    const len = d.horiz ? d.x1 - d.x0 : d.z1 - d.z0, th = (d.horiz ? 0 : -Math.PI / 2) + (d.swing || 1) * 1.65, ex = d.x0 + len * Math.cos(th), ez = d.z0 - len * Math.sin(th);
+    d.leafOpen = { x0: Math.min(d.x0, ex) - 0.03, x1: Math.max(d.x0, ex) + 0.03, z0: Math.min(d.z0, ez) - 0.03, z1: Math.max(d.z0, ez) + 0.03, y0: d.box.y0, y1: d.box.y0 + (d.h || DOOR_H), kind: 'door' };
+  }
   level.pf = { g: new Float32Array(LAYERS * N), from: new Int32Array(LAYERS * N), seen: new Uint32Array(LAYERS * N), closed: new Uint32Array(LAYERS * N), gen: 0 };
   // The security laptop (the Technician hacks it to open every camera): on a desk, console or counter inside the building, the
   // nearest one 8 m or more from the start (in, not at the door), with floor to stand on beside it. map.laptop: { f, x, y, z, yaw,
@@ -345,7 +353,8 @@ export function rayStatic(level, doorOpen, ox, oy, oz, dx, dy, dz, max, solidGla
     } else if ((ci < 0 && sx < 0) || (cj < 0 && sz < 0) || (ci >= G.nx && sx > 0) || (cj >= G.nz && sz > 0)) break;
     if (tmx < tmz) { t = tmx; tmx += tdx; ci += sx; } else { t = tmz; tmz += tdz; cj += sz; }
   }
-  if (doorOpen) for (const d of level.doors) if (!doorOpen[d.id]) { const h = rayBox(d.box, ox, oy, oz, dx, dy, dz, best); if (h >= 0 && h < best) { best = h; bb = 'door'; } }
+  // a closed door stops the ray across its doorway; an open one (true, not 2: smashed off its hinges) stops it where its leaf stands
+  if (doorOpen) for (const d of level.doors) { const b = !doorOpen[d.id] ? d.box : doorOpen[d.id] === true ? d.leafOpen : null; if (!b) continue; const h = rayBox(b, ox, oy, oz, dx, dy, dz, best); if (h >= 0 && h < best) { best = h; bb = 'door'; } }
   const f = level.map.floorRay(ox, oy, oz, dx, dy, dz, best); if (f < best) bb = 'floor';
   if (hit) { hit.box = f < max ? bb : null; hit.glass = gl.filter(g => g[0] < f).sort((a, b) => a[0] - b[0]); }
   return f;
