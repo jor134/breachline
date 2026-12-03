@@ -1,0 +1,43 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>You Can't Hide: PC VR check</title>
+<style>
+  body { margin: 0; background: #030c06; color: #b8f5c9; font: 16px/1.5 Consolas, monospace; padding: 32px; }
+  h1 { color: #59ff8f; font-size: 22px; margin: 0 0 16px; }
+  .row { margin: 6px 0; } .ok { color: #59ff8f; } .bad { color: #ff6b5b; } .dim { color: #5fd88a; }
+  button { font: inherit; background: #0b2a15; color: #59ff8f; border: 1px solid #59ff8f; padding: 10px 18px; margin: 18px 12px 0 0; cursor: pointer; }
+  #log { margin-top: 20px; white-space: pre-wrap; color: #5fd88a; }
+</style></head>
+<body>
+<h1>YOU CAN'T HIDE / PC VR CHECK</h1>
+<div class="dim">Start SteamVR (or Quest Link / Air Link) first, and put the headset on a stand where you can see it.</div>
+<div id="rows"></div>
+<button id="vr">1. TEST VR SESSION (5 s green screen in the headset)</button>
+<button id="game">2. OPEN THE GAME</button>
+<div id="log"></div>
+<script>
+const rows = document.getElementById('rows'), log = document.getElementById('log');
+const row = (label, ok, text) => { const d = document.createElement('div'); d.className = 'row'; d.innerHTML = label + ': <span class="' + (ok ? 'ok' : 'bad') + '">' + text + '</span>'; rows.appendChild(d); };
+const say = t => { log.textContent += t + '\n'; };
+(async () => {
+  const i = await window.ych.info();
+  row('Electron', true, i.electron + ' (Chromium ' + i.chrome + ')');
+  row('WebGL', i.gpu && /enabled/.test(i.gpu.webgl) ? true : false, i.gpu ? i.gpu.webgl : '?');
+  row('navigator.xr', !!navigator.xr, navigator.xr ? 'present' : 'missing');
+  if (navigator.xr) { let s = false; try { s = await navigator.xr.isSessionSupported('immersive-vr'); } catch (e) { say('isSessionSupported threw: ' + e.message); } row('immersive-vr supported', s, s ? 'YES' : 'NO'); }
+})();
+document.getElementById('vr').onclick = async () => {
+  if (!navigator.xr) { say('No navigator.xr: this build has no WebXR.'); return; }
+  try {
+    const c = document.createElement('canvas'), gl = c.getContext('webgl2', { xrCompatible: true });
+    const s = await navigator.xr.requestSession('immersive-vr');
+    say('SESSION STARTED. Look in the headset: it should be green for 5 seconds.');
+    await gl.makeXRCompatible(); const layer = new XRWebGLLayer(s, gl); s.updateRenderState({ baseLayer: layer });
+    const ref = await s.requestReferenceSpace('local'); let frames = 0;
+    const draw = (t, f) => { frames++; const p = f.getViewerPose(ref); gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.clearColor(0.1, 0.9, 0.35, 1); gl.clear(gl.COLOR_BUFFER_BIT); s.requestAnimationFrame(draw); };
+    s.requestAnimationFrame(draw); setTimeout(() => s.end(), 5000);
+    s.addEventListener('end', () => say('Session ended after ' + frames + ' frames. ' + (frames > 100 ? 'RESULT: VR WORKS IN THIS BUILD.' : 'RESULT: session opened but drew few frames.')));
+  } catch (e) { say('RESULT: VR FAILED. ' + e.name + ': ' + e.message); }
+};
+document.getElementById('game').onclick = () => window.ych.game();
+</script>
+</body></html>

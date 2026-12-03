@@ -1,0 +1,26 @@
+# Builds the PC VR check app (desktop/): a Windows .exe that tests whether WebXR reaches a PC VR headset from inside Electron.
+# Run it from the Actions tab (Desktop VR check > Run workflow), then download the "YouCantHide-PC-VR-check" artifact.
+name: Desktop VR check
+on:
+  workflow_dispatch:
+  push:
+    branches: [quest-store]
+    paths: ['desktop/**', '.github/workflows/desktop-check.yml']
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Install Electron
+        working-directory: desktop
+        run: npm install
+      - name: Package for Windows
+        working-directory: desktop
+        run: npm run pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YouCantHide-PC-VR-check
+          path: desktop/dist/YouCantHide-win32-x64
+          retention-days: 14

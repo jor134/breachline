@@ -1,0 +1,16 @@
+{
+  "name": "you-cant-hide-desktop",
+  "productName": "You Can't Hide",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PC VR (Steam) wrapper for You Can't Hide. Stage 1: VR feasibility test.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-packager . YouCantHide --platform=win32 --arch=x64 --out=dist --overwrite"
+  },
+  "devDependencies": {
+    "electron": "latest",
+    "@electron/packager": "latest"
+  }
+}
