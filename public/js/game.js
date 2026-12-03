@@ -767,7 +767,9 @@ function pickMission(id) {
   ensureCustom(id).then(ok => { if (ok && S.nextMap === id) { net.send({ t: 'choose', m: id }); showLobbyPanel(); } });
 }
 // BODY FIT (training board, VR): slide your own body forward/back and up/down under the headset; kept on this device
-const FIT0 = { d: SELF_BACK.d, up: 0, gear: 0, gup: 0 };
+// BODY FIT defaults (and what RESET goes back to): body 16 cm up, vest and belt gear 10 cm forward
+const FIT0 = { d: SELF_BACK.d, up: 0.16, gear: 0.1, gup: 0 };
+SELF_BACK.up = FIT0.up; SELF_BACK.gear = FIT0.gear; SELF_BACK.gup = FIT0.gup;
 try { const f = JSON.parse(localStorage.getItem('bl_fit') || 'null'); if (f && Number.isFinite(f.d) && Number.isFinite(f.up)) { SELF_BACK.d = f.d; SELF_BACK.up = f.up; SELF_BACK.gear = Number.isFinite(f.gear) ? f.gear : Number.isFinite(f.nade) ? f.nade : 0; SELF_BACK.gup = Number.isFinite(f.gup) ? f.gup : 0; } } catch (e) { }
 function fitStep(k) {
   if (k === 'reset') { SELF_BACK.d = FIT0.d; SELF_BACK.up = FIT0.up; SELF_BACK.gear = FIT0.gear; SELF_BACK.gup = FIT0.gup; }
@@ -1663,7 +1665,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q181';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q182';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
