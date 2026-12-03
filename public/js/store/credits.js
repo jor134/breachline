@@ -17,7 +17,7 @@ export const CREDITS = [
   { use: 'Suspect voices', title: 'AAA Game Character English Henchman', by: 'Epic Stock Media', lic: 'Royalty-free licence', url: 'https://epicstockmedia.com', chg: 'trimmed and levelled' },
   { use: 'Airport jet', title: 'British Aerospace 146', by: 'helijah', lic: 'Sketchfab Standard', url: 'https://sketchfab.com/3d-models/british-aerospace-146-8ea4b2716a314fb6ad1aee15c0bd1922', chg: CHG },
   { use: 'Casino helicopter', title: 'Bell Huey helicopter', by: 'Duane\'s Mind', lic: BY, url: 'https://sketchfab.com/3d-models/bell-huey-helicopter-755d8518a06e41b19752c1b54c0da588', chg: CHG },
-  { use: 'Club furniture', title: 'Night Club', by: 'MBRODERI2', lic: BY, url: 'https://sketchfab.com/3d-models/night-club-51698a2a7171450ea40438a5dbc105f5', chg: CHG },
+  { use: 'Club furniture, the security laptop', title: 'Night Club', by: 'MBRODERI2', lic: BY, url: 'https://sketchfab.com/3d-models/night-club-51698a2a7171450ea40438a5dbc105f5', chg: CHG },
   { use: 'Club dancer', title: 'Belly Dance', by: 'zhuoyi0904', lic: BY, url: 'https://sketchfab.com/3d-models/belly-dance-3a3ff40c0fa04554954d89a8febbaa9d', chg: CHG },
   { use: 'Club DJ', title: 'Dancing girl', by: 'wk1978', lic: BY, url: 'https://sketchfab.com/3d-models/dancing-girl-735d6e8ce4944aa89a394d749d5ab6dd', chg: CHG },
   { use: 'Club dancer', title: 'Samba Dancing', by: 'reizibarrientos', lic: BY, url: 'https://sketchfab.com/3d-models/samba-dancing-47fa81811674452995e2d9cc189ff2ed', chg: CHG },

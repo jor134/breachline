@@ -245,6 +245,23 @@ export function buildLevel(id = 'mansion') {
     const b = d.box; for (let x = b.x0 - 0.3; x <= b.x1 + 0.3; x += U / 2) for (let z = b.z0 - 0.3; z <= b.z1 + 0.3; z += U / 2) { const id = cell(x, z); if (id >= 0 && x > b.x0 - 0.3 && x < b.x1 + 0.3 && z > b.z0 - 0.3 && z < b.z1 + 0.3) level.pcell.set(id, d.id); }
   }
   level.pf = { g: new Float32Array(LAYERS * N), from: new Int32Array(LAYERS * N), seen: new Uint32Array(LAYERS * N), closed: new Uint32Array(LAYERS * N), gen: 0 };
+  // The security laptop (the Technician hacks it to open every camera): on a desk, console or counter inside the building, the
+  // nearest one 8 m or more from the start (in, not at the door), with floor to stand on beside it. map.laptop: { f, x, y, z, yaw,
+  // sx, sz } (its spot on the top, which way its screen faces, where you stand to use it); none on the training map.
+  if (!map.training && map.laptop === undefined) {
+    const PREF = { cctv: 0, console: 0, desk: 0, counter: 6, table: 9 }, [sx0, sz0] = map.spawn[0];
+    const standAt = (f, x, z) => { const i = Math.floor((x - YARD.x0) / U), j = Math.floor((z - YARD.z0) / U); if (i < 0 || j < 0 || i >= NX || j >= NZ) return false; for (let l = 0; l < LAYERS; l++) { const id = l * N + j * NX + i; if (walk[id] && Math.abs(cy[id] - f * H) < 0.4) return true; } return false; };
+    let best = null, bs = 1e9;
+    for (const [f, x0, z0, x1, z1, h, kind] of map.furniture || []) {
+      if (PREF[kind] === undefined || h < 0.6 || h > 1.2 || x1 - x0 < 0.5 || z1 - z0 < 0.5) continue;
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, d = Math.hypot(cx - sx0, cz - sz0) + Math.abs(f * H - (map.spawnY || 0)) * 2; if (d < 6) continue;
+      // stand on the long side's middle, 0.5 m out, whichever side has floor
+      const sides = (x1 - x0 >= z1 - z0) ? [[cx, z0 - 0.5, 0], [cx, z1 + 0.5, Math.PI]] : [[x0 - 0.5, cz, -Math.PI / 2], [x1 + 0.5, cz, Math.PI / 2]];
+      const sd = sides.find(([x, z]) => standAt(f, x, z)); if (!sd) continue;
+      const sc = d + PREF[kind]; if (sc < bs) { bs = sc; best = { f, x: cx, y: f * H + h, z: cz, yaw: sd[2], sx: sd[0], sz: sd[1] }; }
+    }
+    map.laptop = best;
+  }
   cache.set(id, level);
   return level;
 }

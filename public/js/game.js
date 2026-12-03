@@ -308,7 +308,7 @@ function handOnGun(h) {
   // the hand holding a two-handed sledgehammer is drawn round its handle too
   else if (sledgeIn(h) && o.sledgeSup) { const m = h.tools.sledge; q.copy(m.quaternion).multiply(SLEDGE_UNROT); p.copy(m.position).sub(v3.copy(FIST).applyQuaternion(q)); }
   // the pump hand has a set grip, as the rifle's foregrip does: turned so its fist runs along the barrel, fingers round the pump
-  else if (h.pumpSup && shotgunIn(o)) { const m = o.tools.shotgun; q.copy(m.quaternion).multiply(PUMP_GRIP); m.localToWorld(p.copy(SG_PUMP).setZ(SG_PUMP.z + S.pump)).sub(v3.copy(FIST).applyQuaternion(q)); }
+  else if (h.pumpSup && shotgunIn(o)) { const m = o.tools.shotgun; q.copy(m.quaternion).multiply(PUMP_GRIP[h.i]); m.localToWorld(p.copy(SG_PUMP).setZ(SG_PUMP.z + S.pump)).sub(v3.copy(FIST).applyQuaternion(q)); }
   // the shotgun's own hand stays on the wrist grip, however the gun is aimed
   else if (shotgunIn(h)) { const m = h.tools.shotgun; q.copy(m.quaternion); m.localToWorld(p.copy(SG_WRIST)).sub(v3.copy(FIST).applyQuaternion(q)); }
   else return h;
@@ -337,7 +337,16 @@ const shotgunIn = o => S.tool === 'shotgun' && S.propHand === o.i && o.tools.sho
 const FIST = new THREE.Vector3(0, -0.025, 0.015), SLEDGE_ROT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.22), SLEDGE_UNROT = SLEDGE_ROT.clone().invert();
 // the shotgun: its wrist just behind the trigger guard (model space) goes in the fist, so the index finger reaches the trigger;
 // the pump (fore-end) is under the barrel, and racks back PUMP_TRAVEL
-const PUMP_GRIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -1.22), SG_WRIST = new THREE.Vector3(0, 0.05, -0.015), SG_PUMP = new THREE.Vector3(0, 0.062, -0.46), PUMP_TRAVEL = 0.09;
+// The pump hand cups the fore-end from underneath, palm up, fingers curling up round the far side: in the gun's space the line
+// through the fist runs along the barrel, the palm faces up, rolled 25 degrees toward the hand's own side. PUMP_GRIP[i] is that turn
+// for hand i (0 left: palm is its +x; 1 right: palm is its -x).
+const PUMP_GRIP = [1, -1].map(sg => {
+  const g = new THREE.Vector3(0, Math.cos(0.35), -Math.sin(0.35)), x = new THREE.Vector3(sg, 0, 0), hand = new THREE.Matrix4().makeBasis(x, g, new THREE.Vector3().crossVectors(x, g));
+  const Y = new THREE.Vector3(0, 1, 0), F = new THREE.Vector3(0, 0, -1), gun = new THREE.Matrix4().makeBasis(Y, F, new THREE.Vector3().crossVectors(Y, F));
+  const q = new THREE.Quaternion().setFromRotationMatrix(gun.multiply(hand.transpose()));
+  return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), sg * 0.44).multiply(q);
+});
+const SG_WRIST = new THREE.Vector3(0, 0.05, -0.015), SG_PUMP = new THREE.Vector3(0, 0.062, -0.46), PUMP_TRAVEL = 0.09;
 const fistAt = (h, out) => out.copy(FIST).applyQuaternion(h.quat).add(h.pos);
 const PISTOL_TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.3);
 // the rifle hangs across your front, muzzle to the left and a little down; the sledgehammer and shotgun hang head down on the left hip
@@ -520,6 +529,14 @@ const breaker = (() => { const g = new THREE.Group(); const box = (w, h, d, c, x
   const lever = new THREE.Group(); lever.position.set(0.08, 0, 0.07); lever.add(box(0.05, 0.2, 0.04, 0xc02020, 0, 0.09, 0.03)); const led = box(0.035, 0.035, 0.01, 0x30ff60, -0.1, 0.2, 0.062, true);
   g.add(box(0.42, 0.62, 0.12, 0x555a60, 0, 0, 0), box(0.36, 0.5, 0.01, 0x3a3e44, 0, -0.03, 0.062), box(0.2, 0.05, 0.012, 0xe8d040, -0.02, 0.26, 0.062, true), lever, led);
   for (let i = 0; i < 6; i++) g.add(box(0.06, 0.035, 0.02, 0x15171a, -0.1, 0.1 - i * 0.06, 0.07)); scene.add(g); return { g, lever, led, cur: 0 }; })();
+// The security laptop (map.laptop, chosen by core/level.js): the Technician hacks it to open the building's cameras to his tablet.
+// The model is the club kit's laptop (tools/glb_pick.py), whose screen opens toward -z; a small screen glow turns green once hacked.
+const laptop = (() => { const g = new THREE.Group(); g.visible = false; scene.add(g);
+  new ObfLoader().load('models/props/laptop.glb', gl => { gl.scene.traverse(o => { if (o.isMesh) o.castShadow = false; }); g.add(gl.scene); }, undefined, () => { });
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.17), new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: 0.35, depthWrite: false, fog: false })); glow.position.set(0, 0.13, -0.1); glow.rotation.x = -0.2; glow.rotation.y = Math.PI; g.add(glow);
+  return { g, glow }; })();
+const nearLaptop = (p, d) => !!M.laptop && !M.training && Math.hypot(p.x - M.laptop.x, p.y - M.laptop.y, p.z - M.laptop.z) < d;
+const camsOpen = () => S.camsOn || M.training || !M.laptop;
 const nearBreaker = (p, d) => !!M.breaker && Math.hypot(p.x - M.breaker.x, p.y - M.breaker.y, p.z - M.breaker.z) < d;
 const lookFog = { c: new THREE.Color(), bg: new THREE.Color(), d: 0, on: false };   // the scene's own fog, for smoke to thicken without re-running the whole look
 const applyLook = () => { GOG.night = S.night; world.look(S.night, S.nvg, S.wx); weather.set(S.wx, S.night, S.nvg); nvgMask.visible = S.nvg; irLamp.intensity = S.nvg ? (S.night ? 3.2 : 1.2) : 0; lookFog.on = false; };
@@ -879,6 +896,12 @@ function bezel(w, h, pad, front) {
 const wc = document.createElement('canvas'); wc.width = 512; wc.height = 352; const wtex = new THREE.CanvasTexture(wc); wtex.anisotropy = 4;
 const WRIST_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2));   // face +x (the palm side of a left hand), text up toward the fingers
 const wrist = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.11), new THREE.MeshBasicMaterial({ map: wtex, fog: false, toneMapped: false })); wrist.visible = false; wrist.add(bezel(0.16, 0.11, 0.008, false)); scene.add(wrist);
+// the wrist display's hide/show button: a small green disc with a dot (hidden display) or a bar (shown)
+const wBtn = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const tex = new THREE.CanvasTexture(c);
+  const m = new THREE.Mesh(new THREE.CircleGeometry(0.014, 20), new THREE.MeshBasicMaterial({ map: tex, transparent: true, fog: false, toneMapped: false })); m.visible = false; scene.add(m);
+  m.userData.draw = off => { g.clearRect(0, 0, 64, 64); g.fillStyle = '#0b2a15'; g.beginPath(); g.arc(32, 32, 30, 0, 7); g.fill(); g.strokeStyle = '#59ff8f'; g.lineWidth = 4; g.stroke(); g.fillStyle = '#59ff8f'; if (off) { g.beginPath(); g.arc(32, 32, 9, 0, 7); g.fill(); } else g.fillRect(18, 29, 28, 6); tex.needsUpdate = true; };
+  m.userData.draw(false); return m; })();
+try { S.wristOff = localStorage.getItem('bl_wrist') === 'off'; } catch (e) { } wBtn.userData.draw(S.wristOff);
 let hudT = 0;
 function hudText() {
   const t = Math.max(0, S.timer), mm = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
@@ -919,7 +942,7 @@ function applyInit(init) {
   if (init.map && (init.map !== M.id || (init.tod && init.tod !== world.tod))) { loadMap(init.map, init.tod); localStorage.setItem('bl_map', init.map); if (S.mode && S.watch) placeWatch(); else if (S.mode && S.phase !== 'active') placeAtSpawn(); }
   marks.clear(); for (const a of S.actors.values()) scene.remove(a.g, a.blob); S.actors.clear(); for (const b of S.bombs) scene.remove(b.g); S.bombs = []; S.hvtId = 0;
   S.hvtIds = []; for (const [id, kind, v, hvt] of init.npcs) { const a = new Human(kind, v, id); scene.add(a.g, a.blob); S.actors.set(id, a); if (hvt) { S.hvtId = id; S.hvtIds.push(id); } }
-  S.civs = init.npcs.filter(n => n[1] === 'c').length; if (S.night !== !!init.night || S.wx !== init.weather) { S.night = !!init.night; S.wx = init.weather || 'clear'; applyLook(); }
+  S.civs = init.npcs.filter(n => n[1] === 'c').length; S.camsOn = !!init.cams; if (S.night !== !!init.night || S.wx !== init.weather) { S.night = !!init.night; S.wx = init.weather || 'clear'; applyLook(); }
   for (const [x, y, z, wires, order, yaw] of init.bombs) { const b = new Bomb(x, y, z, wires, order, yaw); b.order = order; b.n = 0; scene.add(b.g); S.bombs.push(b); }
 }
 // Player-made maps: fetched from the library the first time anything names them, then registered like a built-in map.
@@ -1011,6 +1034,7 @@ function onEvent(e) {
     case 'revive': if (e.p === S.me.id) { sfx.ok(); if (e.by) sayAt(head.pos.x + head.fwd.x * 1.2, head.pos.y, head.pos.z + head.fwd.z * 1.2, 'BACK ON YOUR FEET', '#7dffa0'); } break;
     case 'hit': if (a) { a.flinch = 1; if (a.kind === 's' && (e.dead || Math.random() < 0.7)) sfx.vo(e.dead ? 'vo_s_die' : 'vo_s_pain', v1.set(a.g.position.x, a.g.position.y + 1.4, a.g.position.z));
       else if (a.kind === 'c') sfx.vo('vo_c_die_' + (a.female ? 'f' : 'm'), v1.set(a.g.position.x, a.g.position.y + 1.2, a.g.position.z), e.dead ? 1.6 : 1.1); } break;   // a hostage hit: their cry (a man's or a woman's)
+    case 'cams': S.camsOn = true; sfx.click(); if (myRole() === 'tech') hint(head.pos.x + head.fwd.x, head.pos.y, head.pos.z + head.fwd.z, 'CAMERAS ONLINE: ALL OF THEM ON YOUR TABLET'); break;
     case 'power': if (M.breaker) sfx.power(v1.set(M.breaker.x, M.breaker.y, M.breaker.z), e.on); break;
     case 'door': { const d = level.doors[e.d]; sfx.door(v1.set(d.cx, d.y + 1, d.cz), e.open); break; }
     case 'locked': { const d = level.doors[e.d]; sfx.rattle(v1.set(d.cx, d.y + 1, d.cz)); sayAt(d.cx, d.y + 1.5, d.cz, 'LOCKED', '#ffb060'); break; }
@@ -1083,7 +1107,7 @@ function techUse(at, h = null) {
   if (S.tool === 'shotgun' && myRole() === 'assault' && (!h || h.tools.shotgun.visible || S.propHand == null)) { fireShotgun(h); return true; }
   if (S.tool === 'sledge' && myRole() === 'breacher' && !h) { const i = nearDoor(head.pos, 1.8); if (i >= 0) net.send({ t: 'smash', d: i }); else hint(head.pos.x + head.fwd.x, head.pos.y, head.pos.z + head.fwd.z, 'SWING AT A DOOR OR A MARKED WALL'); return true; }
   if (myRole() !== 'tech') return false;
-  if (S.tool === 'cams') { tech.nextCam(1); return true; }
+  if (S.tool === 'cams') { if (camsOpen()) tech.nextCam(1); else hint(head.pos.x + head.fwd.x, head.pos.y, head.pos.z + head.fwd.z, 'NO ACCESS: HACK THE SECURITY LAPTOP'); return true; }
   if (S.tool === 'drone') { tech.droneUse(at, S.mode === 'vr' ? head.yaw : S.yaw); return true; }
   return false;
 }
@@ -1128,6 +1152,7 @@ function deskInteract() {
   if (shieldOn()) { if (S.me.holding) return net.send({ t: 'release' }); const n = nearestHostage(head.pos, 1.5); if (n != null) return net.send({ t: 'hold', n }); }
   for (let i = 0; i < S.bombs.length; i++) { const b = S.bombs[i]; if (!b.defused && b.g.position.distanceTo(head.pos) < 1.7) { const p = b.g.position; return myRole() === 'tech' && S.tool !== 'cutters' ? net.send({ t: 'hack', b: i }) : S.tool === 'cutters' ? net.send({ t: 'cut', b: i, w: b.order[b.n] }) : hint(p.x, p.y + 0.4, p.z, 'SELECT CUTTERS'); } }
   if (nearBreaker(head.pos, 1.7)) return net.send({ t: 'breaker' });
+  if (nearLaptop(head.pos, 1.7) && !camsOpen() && myRole() === 'tech') return net.send({ t: 'laptop' });
   const n = tangoTools() ? null : nearestCuffable(v1.copy(head.pos).setY(head.pos.y - 0.7), 1.6); if (n != null) return net.send({ t: 'cuff', n });
   const p = nearestDowned(head.pos, 2); if (p != null) return net.send({ t: 'revive', p });
   const bi = nearestDoor(head.pos, 2.2);
@@ -1329,6 +1354,7 @@ function grab(h, o) {   // grip pressed on hand h; o is the other hand
 function useWorld(h) {
   if (S.me.down) return false;
   if (nearBreaker(h.pos, 0.45)) { net.send({ t: 'breaker' }); buzz(h, 1, 60); return true; }
+  if (nearLaptop(h.pos, 0.5) && !camsOpen()) { if (myRole() === 'tech') { net.send({ t: 'laptop' }); buzz(h, 1, 60); } else hint(M.laptop.x, M.laptop.y + 0.3, M.laptop.z, 'SECURITY LAPTOP: TECHNICIAN ONLY'); return true; }
   const n = nearestCuffable(h.pos, 1.0); if (n != null) { h.hold = { kind: 'cuff', id: n, t: 0, need: 1.2 }; return true; }
   const p = nearestDowned(h.pos, 0.9); if (p != null) { h.hold = { kind: 'revive', id: p, t: 0, need: 3 }; return true; }
   const d = nearestDoor(h.pos, 0.95); if (d < 0) return false;
@@ -1470,13 +1496,16 @@ function doorCam(dt) {
   if (S.deskCam) { if ((S.deskCam.t -= dt) <= 0 || S.doorOpen[S.deskCam.id] || S.tool !== 'cam') S.deskCam = null; else { dcam.door = S.deskCam.id; dcam.hand = null; } }
   const i = dcam.door; dcam.door = -1;
   // the Technician's tablet: a security camera or the drone, over his free hand (bottom right of the screen on a desktop)
-  const tl = i < 0 && myRole() === 'tech' && S.phase === 'active' && !S.me.down ? tech.view(S.tool, dcam.cam.position, v3) : null;
+  const locked = S.tool === 'cams' && !camsOpen(), tl = i < 0 && myRole() === 'tech' && S.phase === 'active' && !S.me.down ? (locked ? (tech.view(S.tool, dcam.cam.position, v3) && 'NO ACCESS: FIND THE SECURITY LAPTOP') : tech.view(S.tool, dcam.cam.position, v3)) : null;
   if (dcam.lab && tl !== dcam.labText) { dcam.screen.remove(dcam.lab); dcam.lab.material.map.dispose(); dcam.lab.material.dispose(); dcam.lab = null; dcam.labText = ''; }
   if (tl) {
     if (!dcam.lab) { dcam.lab = label(tl, '#9fd8ff', 0, 48, 0.022); dcam.lab.position.set(0, 0.088, 0.001); dcam.screen.add(dcam.lab); dcam.labText = tl; }
     dcam.cam.lookAt(v3); const fh = S.mode === 'vr' ? (S.propHand != null ? hands[S.propHand] : hands[0].item ? hands[1] : hands[0]) : null; dcam.screen.visible = true;
     if (fh && fh.active) { dcam.screen.position.copy(fh.pos).y += 0.14; dcam.screen.lookAt(head.pos); } else { dcam.screen.position.copy(head.pos).addScaledVector(head.fwd, 0.55).addScaledVector(v1.set(1, 0, 0).applyQuaternion(head.quat), 0.24).addScaledVector(v1.set(0, 1, 0).applyQuaternion(head.quat), -0.12); dcam.screen.quaternion.copy(head.quat); }
     if (dcam.n++ % 2) return;
+    // cameras locked: a dark screen under the label, cleared once
+    if (locked) { if (!dcam.blank) { const rt = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(); renderer.setRenderTarget(dcam.rt); renderer.setClearColor(0x06090c, 1); renderer.clear(); renderer.setClearColor(cc, ca); renderer.setRenderTarget(rt); dcam.blank = true; } return; }
+    dcam.blank = false;
     const xe = renderer.xr.enabled, rt = renderer.getRenderTarget(); renderer.xr.enabled = false; dcam.screen.visible = false; myBody.g.visible = false; tech.feed(true);
     renderer.setRenderTarget(dcam.rt); renderer.render(scene, dcam.cam); renderer.setRenderTarget(rt); renderer.xr.enabled = xe; dcam.screen.visible = true; myBody.g.visible = S.mode === 'vr'; tech.feed(false); return;
   }
@@ -1484,7 +1513,9 @@ function doorCam(dt) {
   const d = level.doors[i], side = d.horiz ? (Math.sign(d.cz - head.pos.z) || 1) : (Math.sign(d.cx - head.pos.x) || 1);   // look away from whoever is holding it
   dcam.cam.position.set(d.cx + (d.horiz ? 0 : side * 0.22), d.y + 0.1, d.cz + (d.horiz ? side * 0.22 : 0)); dcam.cam.lookAt(d.cx + (d.horiz ? 0 : side * 3), d.y + 0.9, d.cz + (d.horiz ? side * 3 : 0));
   if (dcam.hand) { dcam.screen.position.copy(dcam.hand.pos).y += 0.14; dcam.screen.lookAt(head.pos); } else { dcam.screen.position.copy(head.pos).addScaledVector(head.fwd, 0.55).addScaledVector(v1.set(1, 0, 0).applyQuaternion(head.quat), 0.24).addScaledVector(v1.set(0, 1, 0).applyQuaternion(head.quat), -0.12); dcam.screen.quaternion.copy(head.quat); }
-  if (dcam.n++ % 2) return;                                             // refresh every other frame
+  // refresh every other frame
+  if (dcam.n++ % 2) return;
+  dcam.blank = false;
   const xe = renderer.xr.enabled, rt = renderer.getRenderTarget(); renderer.xr.enabled = false; dcam.screen.visible = false; myBody.g.visible = false;
   renderer.setRenderTarget(dcam.rt); renderer.render(scene, dcam.cam); renderer.setRenderTarget(rt); renderer.xr.enabled = xe; dcam.screen.visible = true; myBody.g.visible = S.mode === 'vr';
 }
@@ -1540,7 +1571,7 @@ function buildExitMark() {   // a marked rectangle on the ground at the map's wa
   for (const [x, z, sx, sz] of [[0, -d / 2, w, 0.08], [0, d / 2, w, 0.08], [-w / 2, 0, 0.08, d], [w / 2, 0, 0.08, d]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.01, sz), exitMat); b.position.set(x, 0.035, z); exitMark.add(b); }
   exitTag.scale.set(1.6, 0.2, 1); exitTag.position.set(0, 2.2, M.id === 'mansion' ? -d / 2 + 0.3 : 0); exitMark.add(exitTag); exitMark.position.set((E.x0 + E.x1) / 2, E.y || 0, (E.z0 + E.z1) / 2);
 }
-function placeMapProps() { breaker.g.visible = !!M.breaker; if (M.breaker) { breaker.g.position.set(M.breaker.x, M.breaker.y, M.breaker.z); breaker.g.rotation.y = breakerFacing(M.breaker); } buildExitMark(); }
+function placeMapProps() { const LT = M.laptop; laptop.g.visible = !!LT && !M.training; if (laptop.g.visible) { laptop.g.position.set(LT.x, LT.y, LT.z); laptop.g.rotation.y = Math.atan2(-(LT.sx - LT.x), -(LT.sz - LT.z)); } breaker.g.visible = !!M.breaker; if (M.breaker) { breaker.g.position.set(M.breaker.x, M.breaker.y, M.breaker.z); breaker.g.rotation.y = breakerFacing(M.breaker); } buildExitMark(); }
 // The panel's front is its +z: it turns to face away from the wall it hangs on (the nearest wall within 0.4 m at its height)
 function breakerFacing(b) {
   let best = null; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let r = 0.05; r <= 0.4; r += 0.05) {
@@ -1599,6 +1630,8 @@ function frame(t) {
   if (S.mode === 'vr' && S.watch) watchHands(); else if (S.mode === 'vr' && !holding()) { handVR(hands[0], hands[1], dt); handVR(hands[1], hands[0], dt); }
   else if (S.mode === 'desktop' && !S.watch && !holding()) { const h = hands[1], G = gunIn(h); if (G && !S.reloading) fire(h, G, hands[0]); mouseLPrev = mouseL; }
   if (S.deskPick) { const P = S.deskPick, d = level.doors[P.id]; if (S.doorOpen[P.id] && (P.lock || P.trap) || !(P.lock ? !S.doorLocked[P.id] : P.trap ? !S.doorTrap[P.id] : P.disarm ? S.doorTrap[P.id] : S.doorLocked[P.id]) || Math.hypot(d.cx - head.pos.x, d.cz - head.pos.z) > 2.2) S.deskPick = null; else if ((P.t += dt) >= 4) { net.send({ t: P.lock ? 'lockdoor' : P.trap ? 'trapdoor' : P.disarm ? 'disarm' : P.snip ? 'snip' : 'pick', d: P.id }); S.deskPick = null; } else if (Math.floor(P.t * 3) !== Math.floor((P.t - dt) * 3)) sfx.click(); }
+  laptop.glow.material.color.setHex(camsOpen() ? 0x30ff60 : 0xff3a2a);
+  if (myRole() === 'tech' && !camsOpen() && S.phase === 'active' && nearLaptop(head.pos, 2.5) && S.now - (S.lapHintT || -9) > 6) { S.lapHintT = S.now; hint(M.laptop.x, M.laptop.y + 0.35, M.laptop.z, S.mode === 'vr' ? 'SECURITY LAPTOP: TOUCH IT AND PULL THE TRIGGER' : 'SECURITY LAPTOP: USE IT TO HACK THE CAMERAS'); }
   vestHints(); tech.tick(dt); doorCam(dt); smokeDraw(); panel.tickScan(S.now);
   if (SG.rl > 0 && (SG.rl -= dt) <= 0) { SG.rl = 0; SG.shells = 2; SG.spare--; sfx.rack('rifle'); }
   if (smokeFog > 0.01 || smokeFogCur > 0.01) { if (!lookFog.on) { lookFog.on = true; lookFog.c.copy(scene.fog.color); lookFog.d = scene.fog.density; if (scene.background && scene.background.isColor) lookFog.bg.copy(scene.background); }
@@ -1643,8 +1676,14 @@ function frame(t) {
   veil.visible = vm.opacity > 0.01; downTag.visible = S.me.down && S.phase === 'active';
   // wrist display on the left forearm, floating 7 cm above it so the sleeve doesn't cut into it
   fuseTick(dt);
-  wrist.visible = S.mode === 'vr' && hands[0].active && !S.watch;
-  if (wrist.visible) { const h = hands[0]; wrist.position.copy(v1.set(0.07, -0.01, 0.12).applyQuaternion(h.quat).add(h.pos)); wrist.quaternion.copy(h.quat).multiply(WRIST_Q); }   // inside of the wrist: turn the palm up to read it
+  // inside of the wrist: turn the palm up to read it. Its round button (top right corner; alone in its place once the display is
+  // hidden) is tapped with the other hand's fingertip to hide or show it.
+  const wOn = S.mode === 'vr' && hands[0].active && !S.watch;
+  if (wOn) { const h = hands[0]; wrist.position.copy(v1.set(0.07, -0.01, 0.12).applyQuaternion(h.quat).add(h.pos)); wrist.quaternion.copy(h.quat).multiply(WRIST_Q); wrist.updateMatrixWorld(); }
+  wrist.visible = wOn && !S.wristOff; wBtn.visible = wOn;
+  if (wOn) { wBtn.position.copy(S.wristOff ? v1.set(0, 0, 0.004) : v1.set(0.072, 0.047, 0.004)).applyMatrix4(wrist.matrixWorld); wBtn.quaternion.copy(wrist.quaternion);
+    const t = hands[1]; if (t.active && !t.item && performance.now() / 1000 - (S.wristT || -9) > 0.7 && v2.set(0, -0.02, -0.09).applyQuaternion(t.quat).add(t.pos).distanceTo(wBtn.position) < 0.035) {
+      S.wristT = performance.now() / 1000; S.wristOff = !S.wristOff; wBtn.userData.draw(S.wristOff); try { localStorage.setItem('bl_wrist', S.wristOff ? 'off' : 'on'); } catch (e) { } sfx.click(); buzz(t, 0.5, 30); buzz(hands[0], 0.3, 30); } }
   if ((hudT -= dt) < 0) { hudT = 0.25; drawHud(); if (S.figT > 0) drawFig(); }
   S.figT = Math.max(0, S.figT - dt); fig.mesh.visible = S.figT > 0 && !!S.mode; fig.mesh.material.opacity = Math.min(1, S.figT);
   weather.update(dt, head.pos, () => sfx.thunder());
@@ -1720,10 +1759,10 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q187';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q188';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
 setTimeout(checkBuild, 3000);
-window.__bl = { TEST, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
+window.__bl = { TEST, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
 if (Q.get('auto')) { connect(true); begin(Q.get('auto') === 'touch' ? 'desktop' : Q.get('auto')); if (Q.get('auto') === 'touch') initTouch(); }

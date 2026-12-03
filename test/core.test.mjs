@@ -871,4 +871,17 @@ await t('breacher wall panels: on every map, solid to paths until smashed, then 
   const open = len(findPath(s.level, ax, az, d.y, bx, bz, d.y, false, undefined, s.doorOpen)); assert.ok(open < 3, 'straight through: ' + open);
   assert.ok(s.clear(ax, d.y + 1, az, bx, d.y + 1, bz), 'a line of sight through the hole');
 });
+await t('security laptop: on every mission map, guarded, only the Technician at it opens the cameras', () => {
+  for (const id of ['mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank']) { const L = buildLevel(id).map.laptop; assert.ok(L, id + ' has a laptop'); }
+  const host = new RoomHost(() => { }); host.join(1, 'A'); host.join(2, 'B');
+  host.message(1, { t: 'role', r: 'tech' }); host.message(2, { t: 'role', r: 'medic' }); host.message(1, { t: 'start', map: 'mansion' }); const s = host.sim; s.wait = 0;
+  const LT = s.M.laptop; assert.ok(s.npcs.some(q => q.lapGuard && Math.hypot(q.x - LT.sx, q.z - LT.sz) < 0.01), 'a suspect stands at it');
+  assert.equal(s.init().cams, false, 'locked at the start');
+  const T = s.players.get(1), Md = s.players.get(2);
+  Object.assign(T, { hx: LT.x + 5, hz: LT.z, y: LT.f * s.M.H }); host.message(1, { t: 'laptop' }); assert.equal(s.camsOn, false, 'too far');
+  Object.assign(Md, { hx: LT.sx, hz: LT.sz, y: LT.f * s.M.H }); host.message(2, { t: 'laptop' }); assert.equal(s.camsOn, false, 'not a Technician');
+  Object.assign(T, { hx: LT.sx, hz: LT.sz, y: LT.f * s.M.H }); host.message(1, { t: 'laptop' }); assert.equal(s.camsOn, true, 'hacked');
+  assert.ok(s.events.some(e => e.e === 'cams'), 'everyone hears of it'); assert.equal(s.init().cams, true);
+  host.message(1, { t: 'restart', map: 'mansion' }); assert.equal(host.sim.camsOn, false, 'locked again next mission');
+});
 console.log(n + ' tests passed');

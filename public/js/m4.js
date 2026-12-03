@@ -42,6 +42,9 @@ export function loadM4() {
     for (const o of meshes) {
       const m = o.material; m.envMap = envMap; m.userData.env = m.envMapIntensity = 0.55; pbrMats.push(m);
       if (m.emissiveMap) { m.emissiveMap = null; m.emissive.set(0); m.opacity = Math.min(m.opacity, 1); if (m.map) m.map = eraseReticle(m.map); }   // sight: drop the baked reticle (its glow, and the printed ring in the colour texture); housing and glass stay
+      // the sight's housing and glass share one blended material, so the housing was drawn see-through and sorted wrongly against
+      // windows and other glass: it is cut out instead (solid housing, the faint glass tint dropped: the window is simply clear)
+      if (m.transparent) { m.transparent = false; m.alphaTest = 0.5; m.depthWrite = true; }
       const geo = o.geometry.clone().applyMatrix4(o.matrixWorld), mesh = new THREE.Mesh(geo, m);
       if (m.name === 'lambert1') {   // split the magazine triangles out of the receiver
         const P = geo.attributes.position, I = geo.index.array, keep = [], mag = [];
@@ -83,7 +86,8 @@ export function loadSidearm() {
     // projected dot (the reticle) shows red
     sc.traverse(o => { if (o.isMesh && o.name.startsWith('sight') && o.material.transparent && o.material.emissiveMap) o.material = new THREE.MeshBasicMaterial({ color: 0xb8d4e0, transparent: true, opacity: 0.06, depthWrite: false }); });
     sc.traverse(o => { if (!o.isMesh) return; const m = o.material; m.envMap = envMap; m.userData.env = m.envMapIntensity = 0.5; if (!pbrMats.includes(m)) pbrMats.push(m);
-      if (m.transparent) m.depthWrite = false;   // the red dot's glass
+      // the red dot's own clear glass stays blended; any other blended part (the sight's housing) is cut out, solid, as on the rifle
+      if (m.transparent && !(m.isMeshBasicMaterial && m.opacity < 0.1)) { m.transparent = false; m.alphaTest = 0.5; m.depthWrite = true; } else if (m.transparent) m.depthWrite = false;
       const geo = o.geometry.clone().applyMatrix4(o.matrixWorld).applyMatrix4(T);
       if (o.name.startsWith('mag')) plate = { geo, mat: m }; else (o.name.startsWith('slide') ? slide : o.name.startsWith('supp') ? supp : frame).add(new THREE.Mesh(geo, m)); });
     packGroup(frame); packGroup(slide); packGroup(supp);

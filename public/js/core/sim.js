@@ -78,6 +78,10 @@ export class Sim {
       patrol: patrol && rnd() < 0.35 ? (sp => sp && Math.hypot(sp[1] - x, sp[2] - z) + Math.abs(sp[0] - f) * 8 <= (M.patrolMax || Infinity) ? sp : null)(spots[NS + (i % 4)]) : null, pt: 0, pwait: 3 + rnd() * 6, resolve: 0.3 + rnd() * 0.65, sweep: (rnd() - 0.5) * 0.8,
       fakeChance: rnd() < 0.18, fake: false, shouts: 0, spd: 0, strafe: false, path: null, pi: 0, react: 0, cool: 0, burst: 3, lost: 0, tA: 0, tS: 0, hold: false, tgt: 0, lk: null, armed: true, flagged: false });
     spots.slice(0, NS).forEach((s, i) => mk(s, i, true));
+    // the security laptop is guarded: the suspect nearest to it (not one of the map's set posts) stands where you would use it
+    this.camsOn = false;
+    { const LT = M.laptop, must = SM.length; if (LT) { let g = null, gd = 1e9; this.npcs.forEach((n, i) => { if (i < must) return; const d = Math.hypot(n.x - LT.x, n.z - LT.z) + Math.abs(n.y - LT.f * H) * 3; if (d < gd) { gd = d; g = n; } });
+      if (g) { g.x = LT.sx; g.z = LT.sz; g.y = this.yAt(LT.f, LT.sx, LT.sz); g.post = [g.x, g.z, g.y]; g.patrol = null; g.lapGuard = true; g.yaw = Math.atan2(LT.sx - LT.x, LT.sz - LT.z); } } }
     // the high-value target and his two bodyguards: fixed posts, hard to talk down
     { let k0 = NS; HV.forEach((hv, hi) => { const ng = (hv.guards || []).length; mk(hv.at, k0, false); (hv.guards || []).forEach((g, k) => mk(g, k0 + 1 + k, false)); const [b, ...gs] = this.npcs.slice(-(1 + ng)); b.hvt = true; b.hvi = hi; b.v = 4; b.resolve = 0.96; b.fakeChance = false; for (const g of gs) { g.guard = true; g.resolve = 0.85 + rnd() * 0.12; } k0 += 1 + ng; }); }
     const pads = M.pads ? pick(M.pads.map((p, i) => i), M.pads.length) : [], padCivs = (C.padCivs || 0);
@@ -85,12 +89,12 @@ export class Sim {
     // Most suspects will turn on a hostage once a firefight has gone on for a few rounds. Drawn from their own stream so the rest of the layout per seed is unchanged.
     { const rr = rng32(this.seed ^ 0x51ed27); for (const n of this.npcs) if (n.kind === 's') { n.ruthless = rr() < 0.75; n.fired = 0; n.execAfter = 3 + Math.floor(rr() * 5); n.exec = null; } }
     // about half the suspects defend the room they are in: they take cover there when they hear trouble and wait for you to come through the door
-    { const rd = rng32(this.seed ^ 0x2d0f3a); for (const n of this.npcs) if (n.kind === 's') { n.defend = n.hvt || n.guard || rd() < 0.55; n.patrol = null; } }
+    { const rd = rng32(this.seed ^ 0x2d0f3a); for (const n of this.npcs) if (n.kind === 's') { n.defend = n.hvt || n.guard || n.lapGuard || rd() < 0.55; n.patrol = null; } }
     // patrols: most suspects walk a beat instead of standing at one spot, round two or three points (their post and the nearest free
     // suspect spots): a defender keeps to his own room's neighbourhood (8 m), the rest range further (map.patrolMax, else 22 m). The
     // HVT and his guards hold their posts. Drawn from their own stream so the rest of the layout per seed is unchanged.
     { const rp = rng32(this.seed ^ 0x7a7e11), taken = new Set(this.npcs.filter(n => n.post).map(n => n.post[0] + ',' + n.post[1])), free = M.spots.s.filter(([f, x, z]) => !taken.has(x + ',' + z));
-      for (const n of this.npcs) { if (n.kind !== 's' || n.hvt || n.guard || rp() > 0.8) continue; const f = Math.round(n.post[2] / M.H), sp0 = M.spawn, reach = n.defend ? 8 : Math.min(M.patrolMax || 22, 22);
+      for (const n of this.npcs) { if (n.kind !== 's' || n.hvt || n.guard || n.lapGuard || rp() > 0.8) continue; const f = Math.round(n.post[2] / M.H), sp0 = M.spawn, reach = n.defend ? 8 : Math.min(M.patrolMax || 22, 22);
         const near = free.map(sp => [Math.hypot(sp[1] - n.post[0], sp[2] - n.post[1]) + Math.abs(sp[0] - f) * 8, sp]).filter(([d, sp]) => d > 2.5 && d <= reach && M.spawn.every(([sx, sz]) => Math.hypot(sp[1] - sx, sp[2] - sz) >= Math.min(25, Math.hypot(n.post[0] - sx, n.post[1] - sz))))   // (no beat brings him nearer where the squad starts).sort((a, b) => a[0] - b[0]).slice(0, 4);
         for (let i = near.length - 1; i > 0; i--) { const j = Math.floor(rp() * (i + 1)); [near[i], near[j]] = [near[j], near[i]]; }
         const pts = near.slice(0, 1 + (rp() < 0.5 ? 1 : 0)).map(([, [f2, x, z]]) => [x, z, this.yAt(f2, x, z)]);
@@ -149,7 +153,7 @@ export class Sim {
   }
   removePlayer(id) { this.players.delete(id); }
   init() {
-    return { seed: this.seed, map: this.mapId, night: this.night, weather: this.weather, tod: this.tod, rt: this.raceT, pvp: !!this.pvp, ph: this.phase, sp: Object.fromEntries([...this.players.values()].filter(p => p.spawn).map(p => [p.id, p.spawn])), npcs: this.npcs.map(n => [n.id, n.kind, n.v, n.hvt ? 1 : 0]), bombs: this.bombs.map(b => [b.x, b.y, b.z, b.wires, b.order, b.yaw]), time: this.M.time };
+    return { seed: this.seed, map: this.mapId, night: this.night, cams: !!this.camsOn, weather: this.weather, tod: this.tod, rt: this.raceT, pvp: !!this.pvp, ph: this.phase, sp: Object.fromEntries([...this.players.values()].filter(p => p.spawn).map(p => [p.id, p.spawn])), npcs: this.npcs.map(n => [n.id, n.kind, n.v, n.hvt ? 1 : 0]), bombs: this.bombs.map(b => [b.x, b.y, b.z, b.wires, b.order, b.yaw]), time: this.M.time };
   }
   pose(id, m) {
     const p = this.players.get(id); if (!p || !Array.isArray(m.h) || m.h.length < 7 || !m.h.every(Number.isFinite)) return;
@@ -312,6 +316,12 @@ export class Sim {
     for (const p of this.players.values()) if (this.inCar(p.hx, p.hz) && Math.abs(p.y - y0) < 1.5) { ids.push(p.id); p.y += dy; p.hy += dy; if (p.bot) { p.bot.y += dy; p.bot.path = null; } }
     for (const n of this.npcs) if (this.inCar(n.x, n.z) && Math.abs(n.y - y0) < 1.5) { n.y += dy; n.path = null; if (n.post) n.post = [n.x, n.z, n.y]; }
     L.at = L.to; L.ride = 0; this.liftDoors(); this.ev({ e: 'liftmove', dy, ids, at: L.at });
+  }
+  // The Technician at the security laptop: the building's cameras open to his tablet for the rest of the mission
+  laptop(id) {
+    const p = this.players.get(id), LT = this.M.laptop; if (!p || !LT || p.down || p.role !== 'tech' || this.camsOn || this.phase !== 'active') return;
+    if (Math.hypot(p.hx - LT.x, p.hz - LT.z) > 1.8 || Math.abs(p.y - LT.f * this.M.H) > 1.5) return;
+    this.camsOn = true; this.ev({ e: 'cams', p: id });
   }
   // Throwing the main breaker kills every light in the house. One suspect may come down to switch it back on.
   breaker(id) {
