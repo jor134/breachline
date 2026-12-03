@@ -58,6 +58,8 @@ export function createTech(ctx) {
     T.dr = { x: pos.x, y: pos.y + 0.25, z: pos.z, yaw, vx: 0, vy: 0, vz: 0, spin: 0 }; ctx.hint('DRONE UP  sticks: fly'); ctx.sfx.click();
   };
   T.flying = () => !!T.dr;
+  // the drone held in the hand before launch (the same model, a size smaller so it does not swallow the view)
+  T.handModel = () => { const g = new THREE.Group(); loadDrone().then(src => { const d = makeDrone(src); d.scale.setScalar(0.7); g.add(d); }); return g; };
   // fly: f forward, r strafe, turn, up (each -1..1); bumps stop it at walls, floors and ceilings (closed doors too)
   T.steer = (f, r, turn, up, dt) => {
     const D = T.dr; if (!D) return; const L = ctx.level(); D.yaw -= turn * 1.8 * dt;

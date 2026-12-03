@@ -277,14 +277,14 @@ const mkIn = () => ({ trig: 0, grip: 0, a: 0, b: 0, stick: 0, sx: 0, sy: 0, thum
 // each hand that gets the model once it has loaded
 const PROPS = { shotgun: 'models/props/shotgun.glb', sledge: 'models/props/sledge.glb', shield: 'models/props/shield.glb' }, propP = {};
 const propModel = k => propP[k] || (propP[k] = new Promise(res => (k === 'shield' ? new ObfLoader() : new GLTFLoader()).load(PROPS[k], g => res(g.scene), undefined, () => res(null))));
-// the sledgehammer is drawn at 80% of its model's size: its head sits SLEDGE_HEAD m from the grip
-const PROP_SCALE = { sledge: 0.8 }, SLEDGE_HEAD = 0.75 * PROP_SCALE.sledge;
+// the sledgehammer is drawn at 80% of its model's size (its head sits SLEDGE_HEAD m from the grip), the riot shield at 115%
+const PROP_SCALE = { sledge: 0.8, shield: 1.15 }, SLEDGE_HEAD = 0.75 * PROP_SCALE.sledge;
 // the riot shield's model came in with its printed front towards you: it is turned round so the back faces you, and moved so it
 // still sits in front of the hand (the plate is SHIELD_DEPTH deep, grip at its back); it is drawn solid (cut out, not blended), so
 // only its window, clear in the texture, is see-through
 const SHIELD_DEPTH = 0.13;
-function propSlot(k) { const g = new THREE.Group(); propModel(k).then(m => { if (m) { const c = m.clone(true); c.scale.multiplyScalar(PROP_SCALE[k] || 1); if (k === 'shield') { c.rotation.y = Math.PI; c.position.z = -SHIELD_DEPTH; c.traverse(o => { if (o.isMesh) { const mt = o.material = o.material.clone(); mt.transparent = false; mt.alphaTest = 0.5; mt.depthWrite = true; } }); } c.traverse(o => { if (o.isMesh) o.castShadow = false; }); g.add(c); } }); return g; }
-const hands = [0, 1].map(i => { const h = { i, pos: V(), quat: new THREE.Quaternion(), active: false, item: null, magKind: null, support: false, rackG: null, rackStart: V(), rackDone: false, hold: null, aT: 0, vel: V(), last: V(), zone: null, in: mkIn(), prev: mkIn(), pad: null, xr: null, mags: { rifle: makeMag('rifle', true), pistol: makeMag('pistol', true) }, tools: { pick: makeTool('pick'), cutters: makeTool('cutters'), cam: makeTool('cam'), shotgun: propSlot('shotgun'), shield: propSlot('shield'), sledge: propSlot('sledge') }, nades: { flash: makeNade('flash'), smoke: makeNade('smoke') } }; for (const m of [...Object.values(h.mags), ...Object.values(h.tools), ...Object.values(h.nades)]) { m.visible = false; scene.add(m); } return h; });
+function propSlot(k) { const g = new THREE.Group(); propModel(k).then(m => { if (m) { const c = m.clone(true); c.scale.multiplyScalar(PROP_SCALE[k] || 1); if (k === 'shield') { c.rotation.y = Math.PI; c.position.z = -SHIELD_DEPTH * PROP_SCALE.shield; c.traverse(o => { if (o.isMesh) { const mt = o.material = o.material.clone(); mt.transparent = false; mt.alphaTest = 0.5; mt.depthWrite = true; } }); } c.traverse(o => { if (o.isMesh) o.castShadow = false; }); g.add(c); } }); return g; }
+const hands = [0, 1].map(i => { const h = { i, pos: V(), quat: new THREE.Quaternion(), active: false, item: null, magKind: null, support: false, rackG: null, rackStart: V(), rackDone: false, hold: null, aT: 0, vel: V(), last: V(), zone: null, in: mkIn(), prev: mkIn(), pad: null, xr: null, mags: { rifle: makeMag('rifle', true), pistol: makeMag('pistol', true) }, tools: { pick: makeTool('pick'), cutters: makeTool('cutters'), cam: makeTool('cam'), shotgun: propSlot('shotgun'), shield: propSlot('shield'), sledge: propSlot('sledge'), drone: tech.handModel() }, nades: { flash: makeNade('flash'), smoke: makeNade('smoke') } }; for (const m of [...Object.values(h.mags), ...Object.values(h.tools), ...Object.values(h.nades)]) { m.visible = false; scene.add(m); } return h; });
 const press = (h, k) => h.in[k] > 0.5 && !(h.prev[k] > 0.5), released = (h, k) => !(h.in[k] > 0.5) && h.prev[k] > 0.5;
 const buzz = (h, s, ms) => { try { h.pad && h.pad.hapticActuators && h.pad.hapticActuators[0] && h.pad.hapticActuators[0].pulse(s, ms); } catch { } };
 const mkGun = (kind, mesh) => { scene.add(mesh); return { kind, st: createGun(kind), mesh, ud: mesh.userData, where: 'holster', mags: GUNS[kind].mags, kick: 0, flashT: 0 }; };
@@ -307,8 +307,10 @@ function handOnGun(h) {
   else if (h.sledgeSup && sledgeIn(o)) { const m = o.tools.sledge; q.copy(m.quaternion).multiply(SLEDGE_UNROT); sledgeHandle(m, fistAt(h, v3), p); p.sub(v3.copy(FIST).applyQuaternion(q)); }
   // the hand holding a two-handed sledgehammer is drawn round its handle too
   else if (sledgeIn(h) && o.sledgeSup) { const m = h.tools.sledge; q.copy(m.quaternion).multiply(SLEDGE_UNROT); p.copy(m.position).sub(v3.copy(FIST).applyQuaternion(q)); }
-  // the pump hand keeps its own turn (palm up, palm in: however you really hold it) and its fist closes round the pump
-  else if (h.pumpSup && shotgunIn(o)) { const m = o.tools.shotgun; q.copy(h.quat); m.localToWorld(p.copy(SG_PUMP).setZ(SG_PUMP.z + S.pump)).sub(v3.copy(FIST).applyQuaternion(q)); }
+  // the pump hand has a set grip, as the rifle's foregrip does: turned so its fist runs along the barrel, fingers round the pump
+  else if (h.pumpSup && shotgunIn(o)) { const m = o.tools.shotgun; q.copy(m.quaternion).multiply(PUMP_GRIP); m.localToWorld(p.copy(SG_PUMP).setZ(SG_PUMP.z + S.pump)).sub(v3.copy(FIST).applyQuaternion(q)); }
+  // the shotgun's own hand stays on the wrist grip, however the gun is aimed
+  else if (shotgunIn(h)) { const m = h.tools.shotgun; q.copy(m.quaternion); m.localToWorld(p.copy(SG_WRIST)).sub(v3.copy(FIST).applyQuaternion(q)); }
   else return h;
   return { pos: p, quat: q, pose: h.pose, i: h.i };
 }
@@ -335,7 +337,7 @@ const shotgunIn = o => S.tool === 'shotgun' && S.propHand === o.i && o.tools.sho
 const FIST = new THREE.Vector3(0, -0.025, 0.015), SLEDGE_ROT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.22), SLEDGE_UNROT = SLEDGE_ROT.clone().invert();
 // the shotgun: its wrist just behind the trigger guard (model space) goes in the fist, so the index finger reaches the trigger;
 // the pump (fore-end) is under the barrel, and racks back PUMP_TRAVEL
-const SG_WRIST = new THREE.Vector3(0, 0.05, -0.015), SG_PUMP = new THREE.Vector3(0, 0.062, -0.46), PUMP_TRAVEL = 0.09;
+const PUMP_GRIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -1.22), SG_WRIST = new THREE.Vector3(0, 0.05, -0.015), SG_PUMP = new THREE.Vector3(0, 0.062, -0.46), PUMP_TRAVEL = 0.09;
 const fistAt = (h, out) => out.copy(FIST).applyQuaternion(h.quat).add(h.pos);
 const PISTOL_TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.3);
 // the rifle hangs across your front, muzzle to the left and a little down; the sledgehammer and shotgun hang head down on the left hip
@@ -866,9 +868,17 @@ function tryPanel(o, d) {
 }
 
 // wrist display (VR) + DOM HUD (desktop)
+// a hand-held screen's frame: a dark rubber bezel with a thin green edge, sitting just behind the screen (pad: its width in metres)
+function bezel(w, h, pad, front) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = Math.round(256 * (h + 2 * pad) / (w + 2 * pad)); const g = c.getContext('2d');
+  g.fillStyle = '#14181c'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = '#3fae6a'; g.lineWidth = 3; g.strokeRect(2, 2, c.width - 4, c.height - 4);
+  g.strokeStyle = '#05070a'; g.lineWidth = 2; const ix = pad / (w + 2 * pad) * c.width, iy = pad / (h + 2 * pad) * c.height; g.strokeRect(ix - 1, iy - 1, c.width - 2 * ix + 2, c.height - 2 * iy + 2);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w + 2 * pad, h + 2 * pad), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), fog: false, toneMapped: false, depthTest: !front, side: THREE.DoubleSide }));
+  m.position.z = -0.002; if (front) m.renderOrder = 991; return m;
+}
 const wc = document.createElement('canvas'); wc.width = 512; wc.height = 352; const wtex = new THREE.CanvasTexture(wc); wtex.anisotropy = 4;
 const WRIST_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2));   // face +x (the palm side of a left hand), text up toward the fingers
-const wrist = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.11), new THREE.MeshBasicMaterial({ map: wtex, fog: false, toneMapped: false })); wrist.visible = false; scene.add(wrist);
+const wrist = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.11), new THREE.MeshBasicMaterial({ map: wtex, fog: false, toneMapped: false })); wrist.visible = false; wrist.add(bezel(0.16, 0.11, 0.008, false)); scene.add(wrist);
 let hudT = 0;
 function hudText() {
   const t = Math.max(0, S.timer), mm = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
@@ -1305,7 +1315,7 @@ function grab(h, o) {   // grip pressed on hand h; o is the other hand
     else if (z === 'fore') h.support = true;
     else if (z === 'sgrip') h.sledgeSup = true;
     else if (z === 'pump') { h.pumpSup = true; S.pumpBack = false; }
-    else if (z.startsWith('perk:')) { const k = perkSlot(z.slice(5)); if (k) { S.tool = k; S.propHand = h.i; o.sledgeSup = false; o.pumpSup = false; sfx.click(); } }
+    else if (z.startsWith('perk:')) { const k = perkSlot(z.slice(5)); if (k) { S.tool = k; S.propHand = h.i; o.sledgeSup = false; o.pumpSup = false; sfx.click(); if (k === 'drone' && !tech.flying()) hint(h.pos.x, h.pos.y + 0.12, h.pos.z, 'TRIGGER: LAUNCH  GRIP: PUT BACK'); } }
     else if (z === 'rifle' || z === 'pistol') { guns[z].where = h.i; h.item = z; sfx.click(); }
     else if (z === 'pouch') { const kind = OG ? OG.kind : 'rifle'; if (guns[kind].mags > 0) { guns[kind].mags--; h.item = 'mag'; h.magKind = kind; sfx.click(); } else sfx.beep(null, 200); }
     else if (z === 'flash' || z === 'smoke') { h.item = z; sfx.click(); }
@@ -1370,9 +1380,10 @@ function handVR(h, o, dt) {
   for (const k in h.nades) { const m = h.nades[k]; m.visible = h.item === k; if (m.visible) { m.position.copy(h.pos); m.quaternion.copy(h.quat); } }
   // the sledgehammer: a hard swing (the hand past 2.6 m/s) with its head on a closed door or wall panel smashes it
   { const m = h.tools.sledge; if (m.visible && h.vel && h.vel.length() > 2.6 && S.now - (S.smashT || 0) > 0.6) { const i = nearDoor(v3.set(0, 0, -SLEDGE_HEAD).applyQuaternion(m.quaternion).add(m.position), 0.6); if (i >= 0) { S.smashT = S.now; net.send({ t: 'smash', d: i }); buzz(h, 1, 120); } } }
-  for (const k in h.tools) { const m = h.tools[k], prop = !!PROPS[k]; m.visible = !h.item && S.tool === k && (isPerk(k) && S.propHand != null ? S.propHand === h.i : k === 'shield' ? h.i === 0 : (!!OG || h.i === 0)) && (!prop || !!myRole());
+  for (const k in h.tools) { const m = h.tools[k], prop = !!PROPS[k]; m.visible = !h.item && S.tool === k && (isPerk(k) && S.propHand != null ? S.propHand === h.i : k === 'shield' ? h.i === 0 : (!!OG || h.i === 0)) && !(k === 'drone' && (S.mode !== 'vr' || tech.flying())) && (!prop || !!myRole());
     // tools sit tilted up out of the fist, not straight along the pointing line; a second hand on the sledgehammer's handle aims it from the first hand to the second
     if (m.visible) { m.position.copy(h.pos); m.quaternion.copy(h.quat); if (!prop) m.quaternion.multiply(TOOL_TILT);
+      if (k === 'drone') { m.quaternion.copy(h.quat); m.position.copy(v1.set(0, -0.07, -0.1).applyQuaternion(h.quat).add(h.pos)); }
       if (k === 'sledge') { fistAt(h, m.position); m.quaternion.multiply(SLEDGE_ROT);
         // two hands: the handle runs from the first fist through the second
         if (o.sledgeSup && o.active && fistAt(o, v2).distanceTo(m.position) > 0.08) { v1.set(0, Math.cos(1.22), Math.sin(1.22)).applyQuaternion(h.quat); m1.lookAt(m.position, v2, v1); m.quaternion.setFromRotationMatrix(m1); } }
@@ -1454,7 +1465,7 @@ const dcam = { cam: new THREE.PerspectiveCamera(105, 4 / 3, 0.03, 40), rt: new T
 dcam.cam.layers.enable(5);   // (layer 5: people hidden from the headset view; nobody is any more, see q166)
 // the Technician's tablet: the same little screen as the door cam, with the camera's name over it
 dcam.lab = null; dcam.labText = '';
-dcam.screen = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.15), new THREE.MeshBasicMaterial({ map: dcam.rt.texture, fog: false, toneMapped: false, depthTest: false })); dcam.screen.renderOrder = 992; dcam.screen.visible = false; scene.add(dcam.screen);
+dcam.screen = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.15), new THREE.MeshBasicMaterial({ map: dcam.rt.texture, fog: false, toneMapped: false, depthTest: false })); dcam.screen.renderOrder = 992; dcam.screen.visible = false; dcam.screen.add(bezel(0.2, 0.15, 0.01, true)); scene.add(dcam.screen);
 function doorCam(dt) {
   if (S.deskCam) { if ((S.deskCam.t -= dt) <= 0 || S.doorOpen[S.deskCam.id] || S.tool !== 'cam') S.deskCam = null; else { dcam.door = S.deskCam.id; dcam.hand = null; } }
   const i = dcam.door; dcam.door = -1;
@@ -1709,7 +1720,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q186';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q187';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
