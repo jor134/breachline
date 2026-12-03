@@ -3,7 +3,7 @@
   "productName": "You Can't Hide",
   "version": "0.1.0",
   "private": true,
-  "description": "PC VR (Steam) wrapper for You Can't Hide. Stage 1: VR feasibility test.",
+  "description": "PC VR (Steam) wrapper for You Can't Hide. Stage 2: opens the game in an Edge app window (Edge drives PC VR through OpenXR).",
   "main": "main.js",
   "scripts": {
     "start": "electron .",

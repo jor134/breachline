@@ -21,6 +21,6 @@ jobs:
         run: npm run pack
       - uses: actions/upload-artifact@v4
         with:
-          name: YouCantHide-PC-VR-check
+          name: YouCantHide-PC-VR-test
           path: desktop/dist/YouCantHide-win32-x64
           retention-days: 14

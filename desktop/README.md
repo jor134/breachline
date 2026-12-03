@@ -1,6 +1,12 @@
 # You Can't Hide: PC VR (Steam) wrapper
 
-## Stage 1: VR feasibility check (now)
+## Result of stage 1 (2 Dec 2026)
+
+Stock Electron 45 has no OpenXR ("No XR hardware found"). Desktop Edge enters VR fine (Quest 3 over Virtual Desktop, VDXR
+runtime). So the app is now a launcher: it opens the game in an Edge app window with its own profile and stays running until that
+window closes. `YouCantHide.exe --check` still opens the stage 1 check page.
+
+## Stage 1: VR feasibility check
 
 The Steam version is the same game in Electron. The open question is whether Electron can drive a PC VR headset: its Chromium is
 normally built without the OpenXR backend that desktop Chrome uses for WebXR.
