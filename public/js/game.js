@@ -513,8 +513,8 @@ const TODS = ['random', 'day', 'night'], cycleTod = () => { S.todPick = TODS[(TO
 const ROLE_NAME = { breacher: 'BREACHER', tech: 'TECHNICIAN', assault: 'ASSAULT', medic: 'MEDIC' };
 // role gear is on your back: reach over a shoulder to draw it
 const ROLE_INFO = { breacher: 'Breacher: sledgehammer (on your back) for doors and marked walls.', tech: 'Technician: tablet over the left shoulder, drone over the right; defuses bombs by hand.', assault: 'Assault: pump shotgun (on your back), +2 rifle mags, +1 pistol mag, body armour.', medic: 'Medic: riot shield (on your back); heals officers who used their own med kit (4 a mission).' };
-// roles are behind the tester switch until all three stages are in
-const rolesOn = () => TEST.ok && !TEST.off;
+// SWAT roles are part of the main game (since q189; before that they were behind the tester switch)
+const rolesOn = () => true;
 const myRole = () => rolesOn() ? S.role : null;
 const cycleRole = () => { if (S.phase === 'active' && !M.training) return; S.role = ROLES[(ROLES.indexOf(S.role) + 1) % ROLES.length]; try { localStorage.setItem('bl_role', S.role); } catch (e) { } sfx.click(); net.send({ t: 'role', r: myRole() }); };
 const roleBtn = () => ['ROLE: ' + ROLE_NAME[S.role], 'role'];
@@ -1759,7 +1759,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q188';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q189';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
