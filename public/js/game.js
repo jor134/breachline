@@ -306,7 +306,8 @@ function handOnGun(h) {
   else if (h.sledgeSup && sledgeIn(o)) { const m = o.tools.sledge; q.copy(m.quaternion).multiply(SLEDGE_UNROT); sledgeHandle(m, fistAt(h, v3), p); p.sub(v3.copy(FIST).applyQuaternion(q)); }
   // the hand holding a two-handed sledgehammer is drawn round its handle too
   else if (sledgeIn(h) && o.sledgeSup) { const m = h.tools.sledge; q.copy(m.quaternion).multiply(SLEDGE_UNROT); p.copy(m.position).sub(v3.copy(FIST).applyQuaternion(q)); }
-  else if (h.pumpSup && shotgunIn(o)) { const m = o.tools.shotgun; q.copy(m.quaternion); m.localToWorld(p.copy(SG_PUMP).setZ(SG_PUMP.z + S.pump)).sub(v3.copy(FIST).applyQuaternion(q)); }
+  // the pump hand keeps its own turn (palm up, palm in: however you really hold it) and its fist closes round the pump
+  else if (h.pumpSup && shotgunIn(o)) { const m = o.tools.shotgun; q.copy(h.quat); m.localToWorld(p.copy(SG_PUMP).setZ(SG_PUMP.z + S.pump)).sub(v3.copy(FIST).applyQuaternion(q)); }
   else return h;
   return { pos: p, quat: q, pose: h.pose, i: h.i };
 }
@@ -333,8 +334,9 @@ const shotgunIn = o => S.tool === 'shotgun' && S.propHand === o.i && o.tools.sho
 // line through the fist (a pistol grip's slant). The sledgehammer's handle runs along that line, head up out of the top of the fist;
 // the shotgun's wrist sits in the fist like the rifle's grip. SLEDGE_ROT turns the hammer's model (handle along -z) onto that line.
 const FIST = new THREE.Vector3(0, -0.025, 0.015), SLEDGE_ROT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.22), SLEDGE_UNROT = SLEDGE_ROT.clone().invert();
-// the shotgun: its wrist (model space) goes in the fist; the pump (fore-end) is under the barrel, and racks back PUMP_TRAVEL
-const SG_WRIST = new THREE.Vector3(0, 0.035, 0.06), SG_PUMP = new THREE.Vector3(0, 0.062, -0.46), PUMP_TRAVEL = 0.09;
+// the shotgun: its wrist just behind the trigger guard (model space) goes in the fist, so the index finger reaches the trigger;
+// the pump (fore-end) is under the barrel, and racks back PUMP_TRAVEL
+const SG_WRIST = new THREE.Vector3(0, 0.05, -0.015), SG_PUMP = new THREE.Vector3(0, 0.062, -0.46), PUMP_TRAVEL = 0.09;
 const fistAt = (h, out) => out.copy(FIST).applyQuaternion(h.quat).add(h.pos);
 const PISTOL_TILT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.3);
 // the rifle hangs across your front, muzzle to the left and a little down; the sledgehammer and shotgun hang head down on the left hip
@@ -1704,7 +1706,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q184';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q185';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
