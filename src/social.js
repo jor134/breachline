@@ -43,6 +43,45 @@ export const makePass = (env, acct) => makeTag(env, 'full', acct, 2);   // short
 export const readPass = (env, t) => readTag(env, 'full', t);
 export const makeDevToken = env => makeTag(env, 'dev', 'dev', 365);   // a headset unlocked with the creator code (?dev=)
 export const readDevToken = async (env, t) => (await readTag(env, 'dev', t)) === 'dev';
+// Steam (PC VR): the launcher gets a Web API ticket from the Steam client and sends it to /api/steam. The Worker checks it with
+// Steam (publisher Web API key, Worker secret STEAM_WEB_API_KEY), asks whether that Steam user owns the full game, and answers with a
+// short-lived signed code (5 minutes) that the launcher hands to the game page. The page trades it at /api/me for its ticket and pass.
+// The account is a hash of the Steam id, so friends follow the Steam account to any PC.
+export const steamAcct = async steamid => (await sha('ych-acct:steam:' + steamid)).slice(0, 24);
+export const makeSteamCode = (env, acct, full) => makeTag(env, full ? 'steamF' : 'steamD', acct, 5 / 1440);
+export async function readSteamCode(env, c) {
+  const f = await readTag(env, 'steamF', c); if (f && f !== 'dev') return { acct: f, full: true };
+  const d = await readTag(env, 'steamD', c); if (d && d !== 'dev') return { acct: d, full: false };
+  return null;
+}
+export async function ticketFor(env, acct) {
+  const secret = socialSecret(env); if (!secret) return null; const exp = Math.floor(Date.now() / 1000) + 7 * 86400;
+  return { ticket: acct + '.' + exp + '.' + await sign(secret, acct + '.' + exp), acct };
+}
+// -> { steamid } or { error }
+const STEAM_API = 'https://partner.steam-api.com';
+export async function steamCheck(env, ticket, appid, identity) {
+  if (!env.STEAM_WEB_API_KEY) return { error: 'not set up' };
+  if (typeof ticket !== 'string' || !/^[0-9a-fA-F]{16,4096}$/.test(ticket)) return { error: 'bad ticket' };
+  try {
+    const q = new URLSearchParams({ key: env.STEAM_WEB_API_KEY, appid: String(appid), ticket });
+    if (identity) q.set('identity', identity);
+    const r = await fetch(STEAM_API + '/ISteamUserAuth/AuthenticateUserTicket/v1/?' + q), j = await r.json().catch(() => ({}));
+    const p = j && j.response && j.response.params;
+    if (!p || p.result !== 'OK' || !/^\d{15,20}$/.test(String(p.steamid || ''))) return { error: 'steam said no' + (j && j.response && j.response.error ? ': ' + String(j.response.error.errordesc || '').slice(0, 60) : '') };
+    if (p.publisherbanned) return { error: 'banned' };
+    return { steamid: String(p.steamid) };
+  } catch (e) { return { error: 'steam unreachable' }; }
+}
+// does this Steam user own the app? -> 'yes' | 'no' | an error string
+export async function steamOwns(env, steamid, appid) {
+  try {
+    const q = new URLSearchParams({ key: env.STEAM_WEB_API_KEY, steamid, appid: String(appid) });
+    const r = await fetch(STEAM_API + '/ISteamUser/CheckAppOwnership/v4/?' + q), j = await r.json().catch(() => ({}));
+    const o = j && j.appownership; if (!o) return 'steam error ' + r.status;
+    return o.ownsapp === true ? 'yes' : 'no';
+  } catch (e) { return 'steam unreachable'; }
+}
 // Meta: does this (app-scoped) user own the SKU? -> 'yes' | 'no' | an error string
 export async function metaOwns(env, uid, sku, appId) {
   if (!env.META_APP_SECRET) return 'not set up'; if (!/^\d{5,25}$/.test(String(uid || ''))) return 'no user id';

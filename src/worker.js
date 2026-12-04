@@ -5,7 +5,7 @@ import { buildLevel, findPath, registerMap, MAPS } from '../public/js/core/level
 import { MISSION_IDS } from '../public/js/core/level.js';
 import { compile, check } from '../public/js/core/maps/custom.js';
 import { cleanCallsign } from '../public/js/store/callsigns.js';
-import { Social, makeTicket, readTicket, ROOM_RE, makeTesterToken, readTesterToken, testerWhy, socialSecret, sameCode, makePass, readPass, makeDevToken, readDevToken, metaOwns } from './social.js';
+import { Social, makeTicket, readTicket, ROOM_RE, makeTesterToken, readTesterToken, testerWhy, socialSecret, sameCode, makePass, readPass, makeDevToken, readDevToken, metaOwns, steamAcct, makeSteamCode, readSteamCode, ticketFor, steamCheck, steamOwns } from './social.js';
 import { STORE } from '../public/js/store/config.js';
 export { Social };
 
@@ -45,8 +45,26 @@ export default {
       return diff ? json({ ok: false }, 403) : json({ ok: true, dev: await makeDevToken(env) });
     }
     // quest-store: accounts and friends (src/social.js). /api/me turns the full-game purchase token into a signed ticket.
+    // Steam (PC VR): the launcher sends the Steam client's Web API ticket; the answer is a 5-minute code for the game page (src/social.js)
+    if (url.pathname === '/api/steam' && req.method === 'POST') {
+      const b = await req.json().catch(() => ({})), S = STORE.steam, app = +b.app;
+      if (!S || !app || (app !== S.full && app !== S.demo)) return json({ error: 'unknown app' }, 400);
+      if (!socialSecret(env)) return json({ error: 'not set up' }, 503);
+      const c = await steamCheck(env, b.ticket, app, b.identity ? S.identity : '');
+      if (c.error) return json({ error: c.error }, c.error === 'not set up' ? 503 : 403);
+      // running the full app already means Steam let them in, but ask anyway: the demo app asks the same question
+      const owns = await steamOwns(env, c.steamid, S.full), acct = await steamAcct(c.steamid);
+      return json({ code: await makeSteamCode(env, acct, owns === 'yes'), full: owns === 'yes', check: owns });
+    }
     if (url.pathname === '/api/me' && req.method === 'POST') {
-      const b = await req.json().catch(() => ({})), t = await makeTicket(env, b.token);
+      const b0 = await req.json().catch(() => ({}));
+      // a Steam player: the code from /api/steam decides the account and the full game
+      if (b0.steam) {
+        const sc = await readSteamCode(env, b0.steam), st = sc && await ticketFor(env, sc.acct);
+        if (!st) return json({ error: 'Steam sign-in expired: restart the game from Steam' }, 403);
+        return json({ ticket: st.ticket, acct: st.acct.slice(0, 6), full: sc.full, check: 'steam', pass: sc.full ? await makePass(env, st.acct) : '' });
+      }
+      const b = b0, t = await makeTicket(env, b.token);
       if (!t) return json({ error: 'Friends are switched off' }, 503);
       // and whether this player owns the full game: Meta says so (by the user's app-scoped id), or the headset was unlocked with the creator code
       const dev = await readDevToken(env, b.dev), owns = dev ? 'dev' : b.uid ? await metaOwns(env, b.uid, STORE.sku, STORE.appId) : 'no user id';

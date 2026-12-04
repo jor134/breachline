@@ -8,7 +8,7 @@ const get = k => { try { return localStorage.getItem(k); } catch (e) { return nu
 const skuOf = p => p && (p.itemId || p.sku || p.itemID);
 
 export function makeUnlock() {
-  const U = { gate: STORE.gate === 'iap', owned: false, token: '', uid: '', devTok: get('bl_devtok') || '', dev: get('bl_dev') === '1', store: false, svc: null, price: '', err: '' };
+  const U = { gate: STORE.gate === 'iap', owned: false, token: '', uid: '', devTok: get('bl_devtok') || '', dev: get('bl_dev') === '1', store: false, svc: null, price: '', err: '', platform: 'web', steamMe: null };
   U.ready = (async () => {
     const code = new URLSearchParams(location.search).get('dev');
     if (code === 'off') { try { localStorage.removeItem('bl_dev'); localStorage.removeItem('bl_devtok'); localStorage.removeItem('bl_full'); } catch (e) { } U.dev = false; U.devTok = ''; history.replaceState(null, '', location.pathname); }   // ?dev=off: back to what a buyer sees
@@ -16,6 +16,22 @@ export function makeUnlock() {
       try { const r = await fetch('api/unlock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) }); if (r.ok) { const j = await r.json().catch(() => ({})); put('bl_dev', '1'); U.dev = true; if (j.dev) { put('bl_devtok', j.dev); U.devTok = j.dev; } } } catch (e) { }
       history.replaceState(null, '', location.pathname);   // the code never stays in the address bar
     }
+    // Steam (PC VR): the launcher opens the game with ?steam=<code> from /api/steam. Trade it for the account and the full-game
+    // answer now; social.js reuses the result instead of signing in again
+    const sc = new URLSearchParams(location.search).get('steam');
+    if (sc) {
+      U.platform = 'steam'; put('bl_steam', '1'); history.replaceState(null, '', location.pathname);
+      try {
+        const r = await fetch('api/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ steam: sc }) }), j = await r.json();
+        if (j.ticket) { U.steamMe = j; U.owned = !!j.full; put('bl_full', U.owned ? '1' : '0'); }
+        else U.err = j.error || 'Steam sign-in failed';
+      } catch (e) {
+        // offline: trust the last check
+        U.owned = get('bl_full') === '1';
+      }
+      return;
+    }
+    if (get('bl_steam') === '1') { U.platform = 'steam'; U.owned = get('bl_full') === '1'; }
     if (typeof window.getDigitalGoodsService !== 'function') return;
     try {
       U.svc = await window.getDigitalGoodsService(STORE.billing); U.store = true;

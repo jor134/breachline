@@ -76,4 +76,27 @@ a.ws.close(); await sleep(200); assert.equal(rooms.get('ABCDEF').timer, null, 'r
   r2.webSocket.send(JSON.stringify({ t: 'choose', m: 'winery', tt: await makeTesterToken(envT) })); r2.webSocket.send(JSON.stringify({ t: 'restart', map: 'winery', tt: await makeTesterToken(envT) })); await sleep(300);
   const room = rm.get('TESTAB'); assert.ok(!m2.some(m => m.t === 'testonly'), 'a pick carrying the token is taken'); assert.equal(room.host.sim.mapId, 'winery', 'and the mission starts on the winery');
   r2.webSocket.close(); await sleep(50); }
+// Steam: the launcher's ticket is checked with Steam (publisher key), ownership of the full app is asked, and the 5-minute code it
+// gets back is traded by the game page at /api/me for a ticket (and a pass for owners). The code cannot be forged or reused late.
+{ const { STORE } = await import('../public/js/store/config.js'), keep = { ...STORE.steam }; STORE.steam.full = 4000001; STORE.steam.demo = 4000002;
+  const realFetch = globalThis.fetch, calls = [];
+  globalThis.fetch = async u => { const url = new URL(String(u)); if (url.host === 'partner.steam-api.com') { calls.push(url);
+      if (url.pathname.includes('AuthenticateUserTicket')) { const t = url.searchParams.get('ticket'); return { status: 200, json: async () => (t === 'beefbeefbeefbeef01' ? { response: { params: { result: 'OK', steamid: '76561198000000001' } } } : t === 'beefbeefbeefbeef02' ? { response: { params: { result: 'OK', steamid: '76561198000000002' } } } : { response: { error: { errorcode: 101, errordesc: 'Invalid ticket' } } }) }; }
+      return { status: 200, json: async () => ({ appownership: { ownsapp: url.searchParams.get('steamid') === '76561198000000001' } }) }; }
+    return realFetch(u); };
+  const envS = { ...env, CREATOR_CODE: 's3cret', META_APP_SECRET: 'appsecret', STEAM_WEB_API_KEY: 'pubkey' };
+  const post = (path, body, e = envS) => worker.fetch(new Request('https://x.dev' + path, { method: 'POST', body: JSON.stringify(body) }), e).then(r => ({ status: r.status, j: r.body ? JSON.parse(r.body) : {} }));
+  assert.equal((await post('/api/steam', { app: 4000001, ticket: 'beefbeefbeefbeef01' }, { ...envS, STEAM_WEB_API_KEY: '' })).status, 503, 'no key: not set up');
+  assert.equal((await post('/api/steam', { app: 123, ticket: 'beefbeefbeefbeef01' })).status, 400, 'only our two apps');
+  assert.equal((await post('/api/steam', { app: 4000001, ticket: 'not hex!' })).status, 403);
+  assert.equal((await post('/api/steam', { app: 4000001, ticket: 'beefbeefbeefbeef99' })).status, 403, 'Steam refuses the ticket');
+  calls.length = 0;
+  const own = await post('/api/steam', { app: 4000001, ticket: 'beefbeefbeefbeef01', identity: true }), demo = await post('/api/steam', { app: 4000002, ticket: 'beefbeefbeefbeef02' });
+  assert.ok(own.j.full && own.j.code, 'the owner gets a full code'); assert.ok(!demo.j.full && demo.j.code, 'a demo player gets a demo code');
+  assert.equal(calls[0].searchParams.get('identity'), 'youcanthide'); assert.equal(calls[0].searchParams.get('appid'), '4000001'); assert.equal(calls[1].searchParams.get('appid'), '4000001', 'ownership is asked for the full app');
+  const me1 = (await post('/api/me', { steam: own.j.code })).j, me2 = (await post('/api/me', { steam: demo.j.code })).j, again = (await post('/api/me', { steam: own.j.code })).j;
+  assert.ok(me1.full && me1.pass && me1.check === 'steam'); assert.ok(!me2.full && !me2.pass && me2.ticket); assert.equal(again.acct, me1.acct, 'the same Steam account every time');
+  assert.equal((await post('/api/me', { steam: own.j.code.replace(/.$/, c => c === '0' ? '1' : '0') })).status, 403, 'a changed code is refused');
+  const realNow = Date.now; Date.now = () => realNow() + 6 * 60e3; assert.equal((await post('/api/me', { steam: own.j.code })).status, 403, 'and an old one'); Date.now = realNow;
+  Object.assign(STORE.steam, keep); globalThis.fetch = realFetch; }
 console.log('worker tests passed'); process.exit(0);

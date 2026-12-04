@@ -121,6 +121,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     const what2 = { swat: 'You are on the terrorist side for it.', swatmid: 'they are back in the lobby, and play it as a terrorist.' }[why];
     const lines = [what, ...(what2 ? [what2] : []), '', 'The demo: the mansion online, with friends and AI officers,', '   and any mission as a terrorist in someone else\'s room.', 'The full game adds:', '   the container terminal, Grand Prix, airport, casino tower,', '   stadium, club and winery to lead as SWAT, and the map editor.'];
     if (U.buyErr) lines.push('', /CANCEL/i.test(U.buyErr) ? 'The purchase was cancelled or is not available yet.' : 'The purchase did not go through: ' + clip(U.buyErr, 44));   // Meta answers RESULT_CANCELED both when you back out and when the item can't be sold yet
+    if (unlock.platform === 'steam') { lines.push('', 'Buy You Can\'t Hide on Steam, then start it from your Steam library.'); return panel.draw('FULL GAME', 'Steam', lines, [['OK', 'st:nobuy']]); }
     if (!unlock.store) { lines.push('', 'Get You Can\'t Hide on the Meta Horizon Store to unlock it.'); return panel.draw('FULL GAME', 'Meta Horizon Store', lines, [['OK', 'st:nobuy']]); }
     panel.draw('FULL GAME', unlock.price ? 'One purchase, ' + unlock.price : 'One purchase', lines, [['BUY THE FULL GAME' + (unlock.price ? '  ' + unlock.price : ''), 'st:buy'], ['NOT NOW', 'st:nobuy']]);
   }

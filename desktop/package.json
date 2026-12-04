@@ -1,9 +1,9 @@
 {
   "name": "you-cant-hide-desktop",
   "productName": "You Can't Hide",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "PC VR (Steam) wrapper for You Can't Hide. Stage 2: opens the game in an Edge app window (Edge drives PC VR through OpenXR).",
+  "description": "PC VR (Steam) launcher for You Can't Hide: Steam sign-in, then the game in an Edge app window (Edge drives PC VR through OpenXR).",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -12,5 +12,8 @@
   "devDependencies": {
     "electron": "latest",
     "@electron/packager": "latest"
+  },
+  "dependencies": {
+    "steamworks.js": "0.4.0"
   }
 }

@@ -1191,6 +1191,17 @@ function readVR() {
     h.in.trig = b[0] ? b[0].value : 0; h.in.grip = b[1] ? b[1].value : 0; h.in.stick = b[3] && b[3].pressed ? 1 : 0; h.in.a = b[4] && b[4].pressed ? 1 : 0; h.in.b = b[5] && b[5].pressed ? 1 : 0;
     h.in.thumb = [3, 4, 5].some(k => b[k] && (b[k].touched || b[k].pressed)) ? 1 : 0; h.in.trigT = b[0] && (b[0].touched || b[0].value > 0.05) ? 1 : 0;   // capacitive touch: a resting thumb or finger
     h.in.sx = a.length >= 4 ? a[2] : (a[0] || 0); h.in.sy = a.length >= 4 ? a[3] : (a[1] || 0);
+    // Steam: HTC Vive wands have a touchpad and no thumbstick or A/B. The pad moves (left) and snap-turns (right) only while the
+    // thumb is on it; clicking it gives B at the top, A at the bottom and the stick click in the middle
+    if (!b[4] && b[2] && a.length < 4) {
+      const pad = b[2], on = pad.touched || pad.pressed, px = a[0] || 0, py = a[1] || 0;
+      h.in.sx = on ? px : 0; h.in.sy = on ? py : 0;
+      const zone = !pad.pressed ? '' : py < -0.4 ? 'b' : py > 0.4 ? 'a' : 'stick';
+      h.in.a = zone === 'a' ? 1 : 0; h.in.b = zone === 'b' ? 1 : 0; h.in.stick = zone === 'stick' ? 1 : 0;
+      h.in.thumb = on ? 1 : 0;
+      // a pad click is not a walk or a turn
+      if (pad.pressed) { h.in.sx = 0; h.in.sy = 0; }
+    }
   }
   for (const h of hands) if (!h.active) Object.assign(h.in, mkIn());
 }
@@ -1759,7 +1770,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q191';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q192';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

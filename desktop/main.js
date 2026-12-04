@@ -2,14 +2,37 @@
 // Electron's own Chromium is built without OpenXR, but Microsoft Edge (on every Windows 10/11 PC) drives PC VR headsets through
 // the system OpenXR runtime (SteamVR, Virtual Desktop's VDXR, Meta Link). So this app opens the game in an Edge app window
 // (no address bar or tabs) with its own profile, and stays running until that window closes, so Steam sees the game as running.
-// Later stages: bundled game files instead of the website, and Steam login/ownership (steamworks.js) passed to the game.
+// Steam: the app starts the Steam API (steamworks.js), gets a Web API ticket and trades it at the Worker (/api/steam) for a
+// 5-minute code. The game page gets that code as ?steam=<code> and the Worker decides from it whether this Steam account owns the
+// full game. The same exe ships as the paid game and as the free demo; edition.json (written by the build) says which.
 // Run with --check to get the stage 1 check page instead.
 const { app, BrowserWindow, session, ipcMain, dialog } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const GAME = 'https://youcanthidegame.com/play.html';
+const SITE = 'https://youcanthidegame.com/';
+const GAME = SITE + 'play.html';
+const STEAM = require('./steam.json');
+const EDITION = (() => { try { return require('./edition.json').edition; } catch (e) { return 'full'; } })();
+const APP_ID = EDITION === 'demo' ? STEAM.demo : STEAM.full;
+
+// Steam sign-in -> the code for the game page ('' when Steam or the Worker can't be reached: the page then uses its last answer)
+async function steamCode() {
+  if (!APP_ID) return '';
+  let sw, client;
+  try { sw = require('steamworks.js'); client = sw.init(APP_ID); } catch (e) { return ''; }
+  let ticket = null, identity = false;
+  try {
+    // a Web API ticket made for our identity; older steamworks.js builds only have session tickets
+    if (client.auth.getAuthTicketForWebApi) { ticket = await client.auth.getAuthTicketForWebApi(STEAM.identity, 10); identity = true; }
+    else ticket = await client.auth.getSessionTicketWithSteamId(client.localplayer.getSteamId().steamId64, 10);
+    const r = await fetch(SITE + 'api/steam', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: APP_ID, ticket: ticket.getBytes().toString('hex'), identity }) });
+    const j = await r.json();
+    return j.code || '';
+  } catch (e) { return ''; }
+  finally { try { if (ticket) ticket.cancel(); } catch (e) { } }
+}
 
 // where Edge (or, failing that, Chrome) is installed
 function findBrowser() {
@@ -19,7 +42,9 @@ function findBrowser() {
   return null;
 }
 
-function launch() {
+async function launch() {
+  // started from the exe instead of Steam: Steam starts it again properly and this copy quits
+  if (APP_ID) { try { if (require('steamworks.js').restartAppIfNecessary(APP_ID)) { app.quit(); return; } } catch (e) { } }
   const exe = findBrowser();
   if (!exe) {
     dialog.showErrorBox("You Can't Hide", 'Microsoft Edge was not found. Install or repair Edge from microsoft.com/edge, then start the game again.');
@@ -27,8 +52,9 @@ function launch() {
   }
   // its own profile: the game window is never mixed into the player's normal browsing, and Edge stays open as its own process
   const profile = path.join(app.getPath('userData'), 'edge-profile');
+  const code = await steamCode();
   const args = [
-    '--app=' + GAME, '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', '--start-maximized',
+    '--app=' + GAME + (code ? '?steam=' + encodeURIComponent(code) : ''), '--user-data-dir=' + profile, '--no-first-run', '--no-default-browser-check', '--start-maximized',
     '--autoplay-policy=no-user-gesture-required', '--disable-features=msEdgeSidebarV2,msHubApps,msImplicitSignin',
   ];
   const child = spawn(exe, args, { stdio: 'ignore', windowsHide: false });
