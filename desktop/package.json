@@ -7,7 +7,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "pack": "electron-packager . YouCantHide --platform=win32 --arch=x64 --out=dist --overwrite"
+    "pack": "electron-packager . YouCantHide --platform=win32 --arch=x64 --out=dist --overwrite --asar.unpackDir=node_modules/steamworks.js --ignore=node_modules/steamworks.js/dist/(linux64|osx) --ignore=edition.example.json"
   },
   "devDependencies": {
     "electron": "latest",
