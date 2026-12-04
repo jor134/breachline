@@ -131,7 +131,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
   U.lockTag = id => unlock.mapOk(id) ? '' : '   [FULL GAME]';
   // the game redraws its own panels twice a second; while the start menu is up it redraws this instead
   U.redraw = () => { if (S.panel === 'roomplayers') { if (U.pview.startsWith('pl:')) showPlayer(+U.pview.slice(3)); else showPlayers(); } else if (S.panel === 'tpad') showTestPad(); else if (S.panel === 'buy') showBuy(U.buyWhy, U.buyFrom); else if (S.panel === 'friend') showFriendPad(); else if (S.panel === 'keypad') showKeypad(); else if (S.panel === 'credits') showCredits(U.page); else if (S.panel === 'privacy') showPrivacy(); else if (S.panel === 'friends') showFriends(); else if (S.panel === 'friend1') showFriend1(); else if (S.panel === 'mm') showMatch(); else if (S.panel === 'qp') showQuick(); };
-  U.holdsPanel = () => ['roomplayers', 'keypad', 'friend', 'buy', 'online', 'friends', 'friend1', 'mm', 'qp', 'tpad'].includes(S.panel) || S.panel === 'privacy' || (S.panel === 'credits' && U.prev);
+  U.holdsPanel = () => ['roomplayers', 'keypad', 'friend', 'buy', 'online', 'friends', 'friend1', 'mm', 'qp', 'tpad', 'rooms', 'room1'].includes(S.panel) || S.panel === 'privacy' || (S.panel === 'credits' && U.prev);
 
   // a 6-character room code typed on an on-panel keyboard (no system keyboard inside VR)
   function showKeypad(msg) {
@@ -184,7 +184,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     if (pages > 1) btns.push(['NEXT PAGE', 'st:fl:' + (U.fpage + 1)]);
     // (2 Dec) other players: quick play, quick match as a terrorist, and the players in this room (deleting your friends data is in
     // SETTINGS > CREDITS > PRIVACY & MY DATA)
-    if (S.net === 'online') btns.push(['QUICK PLAY (SWAT)', 'st:qp'], ['PLAY AS TERRORIST', 'st:qm'], ...(humans().length ? [['PLAYERS IN THIS ROOM', 'st:players']] : []));
+    if (S.net === 'online') btns.push(['QUICK PLAY (SWAT)', 'st:qp'], ['PLAY AS TERRORIST', 'st:qm'], ...(U.inMenu ? [] : [['OPEN ROOMS', 'st:rooms:online']]), ...(humans().length ? [['PLAYERS IN THIS ROOM', 'st:players']] : []));
     else lines.push('', 'OFFLINE MODE: friends and other players need a connection.');
     btns.push(U.inMenu ? ['CLOSE', 'close'] : ['BACK', 'st:ohome']);
     panel.draw('FRIENDS & PLAYERS', social.ticket ? social.friends.length + ' friend' + (social.friends.length === 1 ? '' : 's') + ', ' + social.online() + ' online' + (pages > 1 ? '   ·   page ' + (U.fpage + 1) + ' of ' + pages : '') : 'Not signed in', lines, btns);
@@ -195,6 +195,49 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     if (fresh.kind === 'req') return panel.draw('FRIEND REQUEST', fresh.call, [fresh.call + ' wants to be friends.', 'Friends see when each other are online', 'and can join each other\'s rooms without a code.', ...(U.fmsg ? ['', U.fmsg] : [])], [['ACCEPT', 'st:facc'], ['DECLINE', 'st:fdec'], ['BLOCK', 'st:fblk'], ['BACK', 'st:fl']]);
     const state = fresh.canJoin ? 'In a room with a free place.' : fresh.inRoom ? 'In a room, but it is full.' : fresh.online ? 'Online, not in a room.' : 'Offline.';
     panel.draw('FRIEND', fresh.call, [state, '', 'REMOVE ends the friendship on both sides.', 'BLOCK also keeps you out of each other\'s games.', ...(U.fmsg ? ['', U.fmsg] : [])], [...(fresh.canJoin ? [['JOIN ' + fresh.call, 'st:fjoin']] : []), ...(fresh.inRoom ? [['SPECTATE ' + fresh.call, 'st:fwatch']] : []), ['REMOVE FRIEND', 'st:frem'], ['BLOCK', 'st:fblk'], ['BACK', 'st:fl']]);
+  }
+  // OPEN ROOMS: rooms opened to other players and friends' rooms (src/social.js /rooms), six to a page. Pick one for JOIN SWAT, JOIN AS
+  // TERRORIST or WATCH. Rooms come by a handle, never their code. U.rlist: the last list, U.rsel: the room picked, U.rmsg: a message
+  const RPER = 6, mapName = id => (U.mapName && U.mapName(id)) || (id ? id.toUpperCase() : 'TRAINING');
+  const roomLine = r => (r.friend ? '[FRIEND] ' : '') + r.host + '   ' + mapName(r.map) + '   SWAT ' + r.swat + '/4' + (r.tango ? ' · TERRORISTS ' + r.tango : '') + '   ' + (r.lobby ? (r.n >= 8 ? 'FULL' : 'IN LOBBY') : 'IN MISSION');
+  function showRooms() {
+    S.panel = 'rooms'; placeBoard(); panel.mesh.visible = true;
+    const list = U.rlist, pages = Math.max(1, Math.ceil((list || []).length / RPER)); U.rpage = Math.min(U.rpage || 0, pages - 1);
+    const lines = [], btns = [];
+    if (!list) lines.push('Looking for rooms...');
+    else if (!list.length) lines.push('No open rooms right now.', '', 'QUICK PLAY puts you in the next one, or start your own:', 'PLAY AS SWAT with OTHER PLAYERS: WELCOME.');
+    else list.slice(U.rpage * RPER, U.rpage * RPER + RPER).forEach((r, i) => { lines.push(clip(roomLine(r))); btns.push([(r.friend ? '★ ' : '') + r.host + '  ' + mapName(r.map).slice(0, 12) + (r.lobby ? '' : '  (WATCH)'), 'st:rsel:' + (U.rpage * RPER + i)]); });
+    if (U.rmsg) lines.push('', U.rmsg);
+    btns.push(['REFRESH', 'st:rooms:again']); if (pages > 1) btns.push(['NEXT PAGE', 'st:rpage:' + (U.rpage + 1) % pages]);
+    btns.push(['BACK', U.rback === 'online' ? 'st:online' : 'st:ohome']);
+    panel.draw('OPEN ROOMS', list ? list.length + ' room' + (list.length === 1 ? '' : 's') + (pages > 1 ? '   ·   page ' + (U.rpage + 1) + ' of ' + pages : '') : 'Online', lines, btns);
+  }
+  function loadRooms() {
+    if (S.net !== 'online' || !social.ticket) { U.rlist = []; U.rmsg = 'Open rooms need a connection and a sign-in.'; return showRooms(); }
+    social.api('rooms').then(j => { U.rlist = j.rooms || []; if (j.error) U.rmsg = 'Could not list rooms: ' + j.error; if (S.panel === 'rooms') showRooms(); else if (S.panel === 'room1') showRoom1(); });
+  }
+  function showRoom1() {
+    const r = U.rsel; if (!r) return showRooms(); S.panel = 'room1'; placeBoard(); panel.mesh.visible = true;
+    const swatLocked = !unlock.mapOk(r.map), btns = [];
+    if (r.swatOk) btns.push(['JOIN SWAT' + (swatLocked ? '  [FULL GAME]' : ''), 'st:rjoin:swat']);
+    if (r.tangoOk) btns.push(['JOIN AS TERRORIST', 'st:rjoin:tango']);
+    if (r.watchOk) btns.push(['WATCH', 'st:rjoin:watch']);
+    btns.push(['BACK', 'st:rooms:list']);
+    const lines = [(r.friend ? 'Your friend ' + r.friend + ' is here.   ' : '') + 'Host: ' + r.host, 'Mission: ' + mapName(r.map), 'SWAT ' + r.swat + ' of 4   ·   terrorists ' + r.tango + '   ·   ' + r.n + ' of 8 players',
+      r.lobby ? 'In the lobby: join now.' : 'In a mission: you can watch, and join when they are back in the lobby.', ...(r.open ? ['Other players start muted. MENU > PLAYERS to unmute.'] : [])];
+    if (U.rmsg) lines.push('', U.rmsg);
+    panel.draw('ROOM', r.host, lines, btns);
+  }
+  function roomJoin(side) {
+    const r = U.rsel; if (!r) return showRooms();
+    if (side === 'swat' && !unlock.mapOk(r.map)) return showBuy('swat', 'rooms');
+    U.rmsg = side === 'watch' ? 'Joining as a spectator...' : 'Joining...'; showRoom1();
+    social.api('rjoin', { h: r.h, side }).then(j => {
+      if (!j.room) { U.rmsg = j.error || 'Could not join.'; return showRoom1(); }
+      U.rmsg = ''; U.code = j.room; U.brJoin = j.room;
+      if (j.as === 'qp') { U.qpJoin = 1; U.qpCode = j.room; } else if (j.as === 'mm') { U.mmJoin = 1; U.mmCode = j.room; }
+      go(false, false, j.as === 'spec');
+    });
   }
   // QUICK MATCH: ask for an open SWAT room every few seconds, for up to two minutes
   function showMatch() {
@@ -270,7 +313,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
   }
   function go(solo, tut, watch) {
     S.panel = null; panel.mesh.visible = false;
-    if (!solo && U.mmCode !== U.code) U.mmJoin = 0; if (!solo && U.qpCode !== U.code) U.qpJoin = 0; if (U.created !== U.code) U.qpOpen = false;
+    if (!solo && U.mmCode !== U.code) U.mmJoin = 0; if (!solo && U.qpCode !== U.code) U.qpJoin = 0; if (U.created !== U.code) U.qpOpen = false; if (U.brJoin !== U.code) U.brJoin = '';
     U.watchCode = watch ? U.code : ''; voice.listenOnly = !!watch;   // spectators only listen: no microphone
     if (watch) { play(false, call, U.code, false); return; }
     play(solo, call, solo ? 'SOLO' : U.code, tut);   // connect first: the microphone prompt below can take the headset out of VR
@@ -325,13 +368,17 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     else if (what === 'fl') { U.fmsg = ''; U.forget = false; showFriends(arg === undefined ? U.fpage : +arg); hello(); }
     else if (what === 'forget') { if (!U.forget) { U.forget = true; U.fmsg = 'Deletes your friends, requests and blocks on our server. Press again.'; return showFriends(), true; }
       U.forget = false; social.api('forget').then(j => { social.friends = []; social.requests = []; U.fmsg = j.error || 'Deleted. Your friends list is empty now.'; showFriends(0); }); }
+    else if (what === 'rooms') { if (arg === 'home' || arg === 'online') { U.rback = arg; U.rpage = 0; } if (arg !== 'list') { U.rlist = null; U.rmsg = ''; loadRooms(); } else U.rmsg = ''; showRooms(); }
+    else if (what === 'rpage') { U.rpage = +arg || 0; showRooms(); }
+    else if (what === 'rsel') { U.rmsg = ''; U.rsel = (U.rlist || [])[+arg] || null; showRoom1(); }
+    else if (what === 'rjoin') roomJoin(arg);
     else if (what === 'fsel') { U.fmsg = ''; U.fsel = entries()[+arg] || null; showFriend1(); }
     else if (what === 'facc' || what === 'fdec' || what === 'frem' || what === 'fblk') { const e = U.fsel; if (!e) return showFriends(), true;
       U.fmsg = '...'; showFriend1(); social.api({ facc: 'accept', fdec: 'decline', frem: 'remove', fblk: 'block' }[what], { id: e.id }).then(j => hello().then(() => { U.fmsg = j.error || { facc: 'You and ' + e.call + ' are now friends.', fdec: 'Request declined.', frem: e.call + ' removed.', fblk: e.call + ' blocked.' }[what]; if (what === 'facc' && !j.error) { U.fsel = { ...e, kind: 'friend' }; showFriend1(); } else showFriends(); })); }
     else if (what === 'fwatch') { const e = U.fsel; if (!e) return showFriends(), true; U.fmsg = 'Joining as a spectator...'; showFriend1(); social.api('join', { id: e.id, watch: true }).then(j => { if (j.room) { U.fmsg = ''; U.code = j.room; go(false, false, true); } else { U.fmsg = j.error || 'Could not spectate.'; showFriend1(); } }); }
     else if (what === 'fjoin') { const e = U.fsel; if (!e) return showFriends(), true; U.fmsg = 'Joining...'; showFriend1(); social.api('join', { id: e.id }).then(j => { if (j.room) { U.fmsg = ''; U.code = j.room; go(false, false); } else { U.fmsg = j.error || 'Could not join.'; showFriend1(); } }); }
     else if (what === 'buy') { unlock.buy().then(ok => { if (ok) { U.bought = true; sendPass(); showBuy(U.buyWhy, U.buyFrom); } }).catch(e => { U.buyErr = String(e && e.message || e); showBuy(U.buyWhy, U.buyFrom); }); }
-    else if (what === 'nobuy') { U.bought = false; U.buyErr = ''; if (U.buyFrom === 'start') U.home(); else { S.panel = null; back2(); } }
+    else if (what === 'nobuy') { U.bought = false; U.buyErr = ''; if (U.buyFrom === 'start') U.home(); else if (U.buyFrom === 'rooms') showRoom1(); else { S.panel = null; back2(); } }
     else if (what === 'friend') { if (!unlock.full()) return showBuy('editor', 'board'), true; U.fcode = ''; showFriendPad(''); }
     else if (what === 'fkey') { if (U.fcode.length < 8) U.fcode += arg; showFriendPad(''); }
     else if (what === 'fdel') { U.fcode = U.fcode.slice(0, -1); showFriendPad(''); }
@@ -377,13 +424,15 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     if (m.t === 'friendres') { const n = nameOf(m.p); status({ sent: 'Friend request sent to ' + n + '.', friend: 'You and ' + n + ' are now friends.', limit: 'Too many friend requests today.', full: 'A friends list is full (100).', noacct: n + ' cannot be added: no full game on their account.', no: n + ' cannot be added.' }[m.res] || 'Could not add ' + n + '.'); hello(); redrawPlayers(); return true; }
     if (m.t === 'friendreq') { notify(m.res === 'friend' ? 'NOW FRIENDS WITH ' + nameOf(m.p) : nameOf(m.p) + ' WANTS TO BE FRIENDS: MENU > PLAYERS'); hello(); return true; }
     if (m.t === 'specfull') { status('That room already has four spectators.'); return true; }
+    // a room picked in OPEN ROOMS that filled up or started before we got there: back to the list, not quick play
+    if ((m.t === 'qpgone' || m.t === 'mmgone') && U.brJoin) { U.brJoin = ''; U.rlist = null; U.rmsg = 'That room filled up or started. Pick another.'; notify('THAT ROOM IS NO LONGER OPEN'); U.home(); U.act('st:rooms:again'); return true; }
     if (m.t === 'qpgone') { status('That squad filled up or started. Looking again...'); notify('THAT SQUAD IS NO LONGER OPEN'); setTimeout(() => U.act('st:qp'), 1500); return true; }
     if (m.t === 'mmgone') { status('That game stopped taking terrorists. Try QUICK MATCH again.'); notify('THAT GAME IS NO LONGER OPEN'); return true; }
     return false;
   };
   U.started = () => S.net === 'online' || S.net === 'solo' || S.net === 'lost';
   U.room = () => S.net === 'online' || S.net === 'lost' ? S.room : '';
-  U.left = () => { S.mode = null; U.watchCode = ''; U.specs = []; U.mmJoin = 0; U.mmCode = ''; U.qpJoin = 0; U.qpCode = ''; U.qpOpen = false; U.sentOpen = false; U.rel = {}; U.mmIds = []; U.auto.clear(); };
+  U.left = () => { U.brJoin = ''; S.mode = null; U.watchCode = ''; U.specs = []; U.mmJoin = 0; U.mmCode = ''; U.qpJoin = 0; U.qpCode = ''; U.qpOpen = false; U.sentOpen = false; U.rel = {}; U.mmIds = []; U.auto.clear(); };
   // extra WebSocket query for a room: my ticket (account), a QUICK MATCH join (1; 2 when rejoining after a drop), and whether a
   // room I made is open to strangers
   U.specIds = () => U.specs;

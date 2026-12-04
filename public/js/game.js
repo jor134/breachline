@@ -810,11 +810,11 @@ function showBoard() {
   S.panel = 'lobby'; panel.mesh.visible = true; const P = M.lobby; panel.place(P.x, P.y, P.z, P.tx, P.tz, BOARD_K); const T = trainLine(), cu = S.customList.find(c => c.id === S.nextMap), nx = MAPS[S.nextMap] || (cu ? { name: cu.name + ' (LOADING)', op: cu.name + '  (by ' + cu.creator + ')' } : MAPS[MISSION_IDS[0]]);
   const sub = 'Training facility  -  ' + (S.net === 'online' ? roomTag() : S.net === 'solo' ? (TUT ? 'Tutorial' : 'Offline') : 'connecting'), range = 'Range: hits ' + T.hits + '/' + T.shots + ' (' + T.acc + '%)   kill house ' + T.run + ' (best ' + T.best + ')';
   const label = (id, m) => (m ? m.name + (m.test ? ' (TEST)' : '') : id) + storeUI.lockTag(id).replace('   [FULL GAME]', ' [FULL]');
-  // the menu (quest-store, 2 Dec): SETTINGS, FRIENDS & PLAYERS, LAUNCH MISSION; offline, it says so at the top
+  // the menu (quest-store, 2 Dec): SETTINGS, FRIENDS & PLAYERS, LAUNCH MISSION, and online OPEN ROOMS; offline, it says so at the top
   if (S.bstep === 'menu' || !S.bstep) {
     const req = storeUI.requests ? storeUI.requests() : 0, off = S.net !== 'online';
     return panel.draw(off ? 'OFFLINE MODE' : "YOU CAN'T HIDE", off ? 'No connection: you play alone, with AI officers' : sub, [squadLine(), ...(off ? ['Friends and other players come back when the connection does.'] : ['Friends can join you here. LAUNCH MISSION picks the job;', 'its settings open your squad to other players.']), range],
-      [['LAUNCH MISSION', 'bmaps'], ['FRIENDS & PLAYERS' + (req ? '  (' + req + ' NEW)' : ''), 'st:online'], ['SETTINGS', 'set:open']]);
+      [['LAUNCH MISSION', 'bmaps'], ...(off ? [] : [['OPEN ROOMS', 'st:rooms:home']]), ['FRIENDS & PLAYERS' + (req ? '  (' + req + ' NEW)' : ''), 'st:online'], ['SETTINGS', 'set:open']]);
   }
   if (!storeUI.isOwner()) return panel.draw('MISSION BOARD', sub, [squadLine(), 'Next: ' + nx.op + '  (' + nx.name + ')', ...(nx.story || []).map(l => '  ' + l), 'Weather ' + S.wxPick.toUpperCase() + (nx.tods ? ', time ' + S.todPick.toUpperCase() : '') + (S.khPick ? ',  KILL HOUSE' : ''), '', 'The room owner picks the mission and starts it.', range], [teamBtn(), ...(rolesOn() ? [roleBtn()] : []), ['MAP EDITOR', 'edit'], ['BACK', 'bmenu']]);
   // step 1: which mission. The world map shows the regions; pick one to zoom in to its missions (player-made and unplaced maps: PLAYER MAPS)
@@ -1003,6 +1003,8 @@ S.customList = [];
 function loadCustomList() { return fetch('api/maps', { cache: 'no-store' }).then(r => r.ok ? r.json() : { maps: [] }).then(j => { S.customList = (j.maps || []).map(m => ({ id: 'u_' + m.id, name: String(m.name || '').toUpperCase(), creator: m.creator })); }).catch(() => { }); }
 loadCustomList();
 // quest-store: maps players share with friends (8-digit codes; js/store/ui.js has the keypad, src/worker.js the library)
+// OPEN ROOMS shows each room's mission by name
+storeUI.mapName = id => (MAPS[id] && MAPS[id].name) || '';
 storeUI.friendMap = code => ensureCustom('s_' + code).then(ok => { if (!ok) return false; S.nextMap = 's_' + code; S.bstep = 'opts'; net.send({ t: 'choose', m: S.nextMap }); showLobbyPanel(); return true; });
 storeUI.reportMap = () => { const id = S.nextMap; if (!id.startsWith('s_')) return; fetch('api/share/' + id.slice(2) + '/report', { method: 'POST' }).catch(() => { });
   S.nextMap = MISSION_IDS[0]; net.send({ t: 'choose', m: S.nextMap }); status('Map reported. It is hidden from everyone until it has been looked at.'); showLobbyPanel(); };
@@ -1817,7 +1819,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q193';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q194';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

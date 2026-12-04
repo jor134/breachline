@@ -7,7 +7,8 @@
 //
 // Rooms report themselves here (open to strangers or not, how many SWAT and terrorist players, lobby or mission, which mission) so
 // QUICK MATCH can put a stranger, as a TERRORIST, into a SWAT room whose owner opened it, and QUICK PLAY one as SWAT. Room codes are only ever given to friends and matchmade
-// players, never listed.
+// players, never listed. OPEN ROOMS lists the rooms opened to other players and friends' rooms by a handle (a random token per room),
+// with the host's preset callsign, the mission and the teams; joining by handle goes through the same checks as quick play and match.
 import { cleanCallsign } from '../public/js/store/callsigns.js';
 
 const enc = new TextEncoder();
@@ -108,6 +109,8 @@ export class Social {
     q.exec('CREATE TABLE IF NOT EXISTS room (code TEXT PRIMARY KEY, open INTEGER, swat INTEGER, tango INTEGER, n INTEGER, lobby INTEGER, accts TEXT, at INTEGER)');
     // the mission the room is set for (QUICK PLAY: demo players only into the mansion)
     try { q.exec('ALTER TABLE room ADD COLUMN map TEXT'); } catch (e) { }
+    // OPEN ROOMS: the handle a room is listed by (never its code)
+    try { q.exec('ALTER TABLE room ADD COLUMN tok TEXT'); } catch (e) { }
     // KILL HOUSE leaderboard: each squad's best time per map (who: the squad's accounts, else callsigns, sorted)
     q.exec('CREATE TABLE IF NOT EXISTS kh (map TEXT, who TEXT, names TEXT, n INTEGER, ms INTEGER, at INTEGER, PRIMARY KEY (map, who))');
   }
@@ -146,7 +149,8 @@ export class Social {
       if (p === '/internal/room') {
         if (!ROOM_RE.test(b.code || '')) return json({ ok: false });
         if (!b.n) { this.sql.exec('DELETE FROM room WHERE code = ?', b.code); return json({ ok: true }); }
-        this.sql.exec('INSERT OR REPLACE INTO room (code, open, swat, tango, n, lobby, accts, at, map) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', b.code, b.open ? 1 : 0, b.swat | 0, b.tango | 0, b.n | 0, b.lobby ? 1 : 0, JSON.stringify((b.accts || []).filter(Boolean).slice(0, 8)), now, String(b.map || '').slice(0, 24));
+        const tok = (this.one('SELECT tok FROM room WHERE code = ?', b.code) || {}).tok || crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+        this.sql.exec('INSERT OR REPLACE INTO room (code, open, swat, tango, n, lobby, accts, at, map, tok) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', b.code, b.open ? 1 : 0, b.swat | 0, b.tango | 0, b.n | 0, b.lobby ? 1 : 0, JSON.stringify((b.accts || []).filter(Boolean).slice(0, 8)), now, String(b.map || '').slice(0, 24), tok);
         return json({ ok: true });
       }
       if (p === '/internal/rels') {   // [[playerId, acct], ...] -> for each player: what each other player is to them
@@ -209,6 +213,40 @@ export class Social {
           return json({ room: r.code });
         }
         return json({ wait: true, open: this.one('SELECT COUNT(*) AS n FROM room WHERE open = 1 AND at > ?', now - ROOM_FRESH).n });
+      }
+      // OPEN ROOMS: rooms opened to other players, and friends' rooms, newest reports only, none with someone either side blocked
+      if (p === '/rooms') {
+        const friends = new Set(this.all('SELECT b FROM friend WHERE a = ?', me).map(r => r.b)), out = [];
+        for (const r of this.all('SELECT * FROM room WHERE at > ? ORDER BY n DESC, at DESC LIMIT 200', now - ROOM_FRESH)) {
+          const accts = JSON.parse(r.accts || '[]'), fr = accts.find(a => friends.has(a)) || '';
+          if (!r.tok || accts.includes(me) || (!r.open && !fr) || accts.some(a => this.blocked(me, a))) continue;
+          const call = a => (a && (this.one('SELECT call FROM acct WHERE id = ?', a) || {}).call) || 'OFFICER';
+          const lobby = !!r.lobby, room = r.n < 8;
+          out.push({ h: r.tok, host: call(accts[0]), friend: fr ? call(fr) : '', map: r.map || '', swat: r.swat, tango: r.tango, n: r.n, lobby, open: !!r.open,
+            swatOk: lobby && room && r.swat < 4 && (r.open || !!fr), tangoOk: lobby && room && r.open && r.swat >= 1 && r.tango < 4, watchOk: true });
+          if (out.length >= 30) break;
+        }
+        out.sort((a, b) => (b.friend ? 1 : 0) - (a.friend ? 1 : 0) || (b.lobby ? 1 : 0) - (a.lobby ? 1 : 0));
+        return json({ rooms: out });
+      }
+      // OPEN ROOMS: join one by its handle. as: 'qp' (SWAT, a stranger), 'mm' (terrorist, a stranger), '' (a friend's room), 'spec'
+      if (p === '/rjoin') {
+        const r = typeof b.h === 'string' && /^[0-9a-f]{16}$/.test(b.h) ? this.one('SELECT * FROM room WHERE tok = ? AND at > ?', b.h, now - ROOM_FRESH) : null;
+        if (!r) return json({ error: 'That room has closed.' }, 404);
+        const accts = JSON.parse(r.accts || '[]'), fr = accts.some(a => this.isFriend(me, a));
+        if (accts.some(a => this.blocked(me, a))) return json({ error: 'That room has closed.' }, 404);
+        if (!r.open && !fr) return json({ error: 'That room is no longer open to other players.' }, 403);
+        if (b.side === 'watch') return json({ room: r.code, as: 'spec' });
+        if (!r.lobby) return json({ error: 'They are in a mission: watch, or try again when they are back in the lobby.' }, 409);
+        if (r.n >= 8) return json({ error: 'That room is full.' }, 409);
+        if (b.side === 'tango') {
+          if (!r.open || r.swat < 1 || r.tango >= 4) return json({ error: 'That room is not taking terrorists.' }, 409);
+          this.sql.exec('UPDATE room SET n = n + 1, tango = tango + 1 WHERE code = ?', r.code); return json({ room: r.code, as: 'mm' });
+        }
+        if (r.swat >= 4) return json({ error: 'The SWAT squad is full.' }, 409);
+        this.sql.exec('UPDATE room SET n = n + 1, swat = swat + 1 WHERE code = ?', r.code);
+        // a friend's room: an ordinary join (their room need not be open); a stranger's: as quick play does
+        return json({ room: r.code, as: fr ? '' : 'qp' });
       }
       if (p === '/qp') {   // QUICK PLAY: a stranger, as SWAT, into an open room in its training room with an officer's place free (a demo player: only a room set for the mansion)
         const rooms = this.all('SELECT * FROM room WHERE open = 1 AND lobby = 1 AND swat >= 1 AND swat < 4 AND n < 8 AND at > ?' + (b.demo ? " AND map = 'mansion'" : '') + ' ORDER BY swat DESC, at DESC', now - ROOM_FRESH);

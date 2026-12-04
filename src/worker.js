@@ -13,7 +13,7 @@ const ASSET_LINKS = [{ relation: ['delegate_permission/common.handle_all_urls'],
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const library = env => env.LIBRARY.get(env.LIBRARY.idFromName('library'));
 const social = env => env.SOCIAL && env.SOCIAL.get(env.SOCIAL.idFromName('social'));
-const SOCIAL_API = ['hello', 'accept', 'decline', 'remove', 'block', 'join', 'match', 'qp', 'forget'];
+const SOCIAL_API = ['hello', 'accept', 'decline', 'remove', 'block', 'join', 'match', 'qp', 'forget', 'rooms', 'rjoin'];
 
 export default {
   async fetch(req, env) {

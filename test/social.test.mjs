@@ -126,4 +126,32 @@ plain.ws.close(); tst.ws.close(); await sleep(80);
   const late = await join('/ws/' + room + '?name=LATE'); assert.ok(late.last('swatlocked') && late.last('swatlocked').mid, 'no joining a full-game mission under way as SWAT'); assert.ok(![...sim.players.values()].some(p => p.name === 'LATE'));
   for (const c of [own, fr]) c.ws.close(); await sleep(50); delete env.META_APP_SECRET;
 }
+// OPEN ROOMS: open rooms and friends' rooms are listed by handle (never by code), with the host's callsign, the mission and the
+// teams; joining by handle goes through the same rules (lobby only, room for the side, strangers only into open rooms)
+{
+  const tok = await Promise.all(['purchase-token-orla-00101', 'purchase-token-pete-00102', 'purchase-token-quin-00103', 'purchase-token-rita-00104'].map(t => post('/api/me', { token: t })));
+  const [O, P, Q, R] = tok, id = t => t.ticket.split('.')[0], room = b => soc.fetch(new Request('https://social/internal/room', { method: 'POST', body: JSON.stringify(b) }));
+  for (const [t, c] of [[O, 'HAWK-11'], [P, 'VIPER-27'], [Q, 'HAWK-12'], [R, 'VIPER-28']]) await post('/api/social/hello', { call: c }, t.ticket);
+  // P and R are friends
+  soc.befriend(id(P), id(R));
+  await room({ code: 'WPENAA', open: true, swat: 2, tango: 0, n: 2, lobby: true, accts: [id(O)], map: 'terminal' });
+  await room({ code: 'SHUTBB', open: false, swat: 1, tango: 0, n: 1, lobby: true, accts: [id(P)], map: 'mansion' });
+  await room({ code: 'BUSYCC', open: true, swat: 4, tango: 1, n: 5, lobby: false, accts: [id(Q)], map: 'airport' });
+  const mine = r => ['HAWK-11', 'VIPER-27', 'HAWK-12', 'VIPER-28'].includes(r.host), listR = (await post('/api/social/rooms', {}, R.ticket)).rooms.filter(mine), listQ = (await post('/api/social/rooms', {}, Q.ticket)).rooms;
+  assert.ok(!JSON.stringify(listR).includes('WPENAA') && !JSON.stringify(listR).includes('SHUTBB'), 'codes are never listed');
+  assert.deepEqual(listR.map(r => r.host), ['VIPER-27', 'HAWK-11', 'HAWK-12'], "the friend's closed room first, then open rooms in the lobby, then rooms in a mission");
+  assert.equal(listR[0].friend, 'VIPER-27'); assert.equal(listR[1].map, 'terminal'); assert.equal(listR[1].swat, 2);
+  assert.ok(!listQ.some(r => r.host === 'VIPER-27'), "a stranger does not see a friends-only room"); assert.ok(!listQ.some(r => r.host === 'HAWK-12'), 'nor your own');
+  const busy = listR[2]; assert.ok(!busy.swatOk && !busy.tangoOk && busy.watchOk, 'a room in a mission: watch only');
+  const rj = (h, side, t = R) => post('/api/social/rjoin', { h, side }, t.ticket);
+  assert.equal((await rj(busy.h, 'swat')).error.slice(0, 22), 'They are in a mission:');
+  assert.deepEqual(await rj(busy.h, 'watch'), { room: 'BUSYCC', as: 'spec' });
+  assert.deepEqual(await rj(listR[0].h, 'swat'), { room: 'SHUTBB', as: '' }, "a friend's room: an ordinary join");
+  assert.equal((await rj(listR[0].h, 'tango')).error, 'That room is not taking terrorists.', 'terrorists only into rooms opened to other players');
+  assert.deepEqual(await rj(listR[1].h, 'tango'), { room: 'WPENAA', as: 'mm' }); assert.deepEqual(await rj(listR[1].h, 'swat'), { room: 'WPENAA', as: 'qp' });
+  assert.equal((await rj(listR[0].h, 'swat', Q)).error, 'That room is no longer open to other players.', "a stranger cannot use a friends-only room's handle");
+  assert.equal((await rj('0123456789abcdef', 'swat')).error, 'That room has closed.');
+  // blocking hides the room
+  soc.block(id(R), id(O)); assert.ok(!(await post('/api/social/rooms', {}, R.ticket)).rooms.some(r => r.host === 'HAWK-11'), 'a blocked player\'s room is hidden');
+}
 console.log('social tests passed'); process.exit(0);
