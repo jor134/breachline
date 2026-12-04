@@ -31,6 +31,8 @@ jobs:
       - name: Check the Steam API files are in the package
         shell: bash
         run: |
+          echo "steamworks.js files:"; find desktop/node_modules/steamworks.js -maxdepth 3 | head -40
+          echo "in the package:"; find desktop/dist/YouCantHide-win32-x64/resources -path '*steamworks*' -maxdepth 6 | head -40
           find desktop/dist/YouCantHide-win32-x64 -iname 'steam_api64.dll' | grep -q . || { echo "steam_api64.dll missing from the package"; exit 1; }
           find desktop/dist/YouCantHide-win32-x64 -iname '*.node' | head
       - uses: actions/upload-artifact@v4
