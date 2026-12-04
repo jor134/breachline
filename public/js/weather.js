@@ -34,7 +34,12 @@ export function makeWeather(scene, getLevel) {   // getLevel(): the current map'
       S.first = false; if (S.n) rgeo.attributes.position.needsUpdate = true;
       if (splash.p.visible) { for (let i = 0; i < NS; i++) { if ((life[i] -= dt) > 0) continue; life[i] = 0.08 + r() * 0.12; let x = hx + (r() * 2 - 1) * 9, z = hz + (r() * 2 - 1) * 9; splash.a[i * 3] = x; splash.a[i * 3 + 1] = roofAt(x, z) + 0.04; splash.a[i * 3 + 2] = z; } splash.g.attributes.position.needsUpdate = true; }
       if (mist.p.visible) { for (let i = 0; i < NM; i++) { const k = i * 3; let x = mist.a[k] + (0.25 + wx * 0.12) * dt, z = mist.a[k + 2] + 0.1 * dt; if (x - hx > 22) x -= 44; else if (x - hx < -22) x += 44; if (z - hz > 22) z -= 44; else if (z - hz < -22) z += 44; mist.a[k] = x; mist.a[k + 2] = z; { const ry = roofAt(x, z); mist.a[k + 1] = L.inside(x, z, ry - 1) ? -50 : ry + 0.9 + (i % 5) * 0.35; } } mist.g.attributes.position.needsUpdate = true; }
-      for (let i = 0; i < ND; i++) { const k = i * 3; for (let c = 0; c < 3; c++) { let v = dust.a[k + c] + dv[k + c] * dt; if (v > 4) v -= 8; else if (v < -4) v += 8; dust.a[k + c] = v; } } dust.p.position.set(hx, hy, hz); dust.g.attributes.position.needsUpdate = true;
+      // dust hangs in the world and drifts slowly, so you walk through it. A mote more than 4 m from your head on any axis wraps
+      // round to the far side of that 8 m box (in one step, even after a jump to a new map), so there is always dust about you
+      const H = [hx, hy, hz];
+      if (S.dustFirst !== false) { for (let i = 0; i < ND * 3; i++) dust.a[i] += H[i % 3]; S.dustFirst = false; }
+      for (let i = 0; i < ND; i++) { const k = i * 3; for (let c = 0; c < 3; c++) { let v = dust.a[k + c] + dv[k + c] * dt; const d = v - H[c]; if (d > 4 || d < -4) v = H[c] + (((d + 4) % 8 + 8) % 8) - 4; dust.a[k + c] = v; } }
+      dust.g.attributes.position.needsUpdate = true;
       let flash = 0;
       if (S.wx === 'storm') { if ((S.next -= dt) <= 0) { S.next = 7 + r() * 15; S.boltT = 0.42; if (onThunder) setTimeout(onThunder, 350 + r() * 2200); } }
       if (S.boltT > 0) { S.boltT -= dt; const t = S.boltT; flash = t > 0.3 ? 1 : t > 0.22 ? 0.15 : t > 0.12 ? 0.8 : t / 0.12 * 0.5; }

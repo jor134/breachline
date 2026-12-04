@@ -659,11 +659,16 @@ const BOARD_K = 1.3;   // quest-store: the start menu and mission board on the w
 // menu boards are drawn 20% larger than their 1.6 x 1.2 m plane
 const PANEL_SCALE = 1.2;
 const TAC = { bg: '#030c06', grid: 'rgba(80,255,130,0.06)', dim: '#1f6a38', mid: '#5fd88a', hi: '#59ff8f', text: '#b8f5c9' };
-// where each mission sits on the world map (the mission selector): city, longitude, latitude, and where its label goes
-const GEO = { mansion: ['LOS ANGELES', -118.2, 34.1, 100, 300], terminal: ['ROTTERDAM', 4.5, 51.9, 610, 196], grandprix: ['SPA', 5.9, 50.5, 610, 286], airport: ['FRANKFURT', 8.7, 50.1, 610, 241],
-  casino: ['MACAU', 113.5, 22.2, 770, 330], stadium: ['LONDON', -0.1, 51.5, 360, 156], club: ['BERLIN', 13.4, 52.5, 610, 151], winery: ['MENDOZA', -68.8, -32.9, 380, 420], bank: ['NEW YORK', -74.0, 40.7, 120, 200] };
-const MAPBOX = { x: 40, y: 150, w: 944, h: 357 }, geoXY = (lon, lat) => [MAPBOX.x + (lon + 180) / 360 * MAPBOX.w, MAPBOX.y + (78 - lat) / 136 * MAPBOX.h];
-const WORLD_IMG = new Image(); WORLD_IMG.src = 'img/worldmap.png';
+// where each mission sits on the mission selector's maps: city, longitude, latitude, region
+const GEO = { mansion: ['LOS ANGELES', -118.2, 34.1, 'na'], terminal: ['ROTTERDAM', 4.5, 51.9, 'eu'], grandprix: ['SPA', 5.9, 50.5, 'eu'], airport: ['FRANKFURT', 8.7, 50.1, 'eu'],
+  casino: ['MACAU', 113.5, 22.2, 'as'], stadium: ['LONDON', -0.1, 51.5, 'eu'], club: ['BERLIN', 13.4, 52.5, 'eu'], winery: ['MENDOZA', -68.8, -32.9, 'sa'], bank: ['NEW YORK', -74.0, 40.7, 'na'] };
+// the world map shows regions; picking one zooms in to its missions. Region: name, west, east, top, bottom (degrees), where its
+// label sits on the world map. Keep the bounds in step with tools/region_maps.py, which draws img/worldmap.png and img/map-<id>.png
+const REGIONS = { na: ['NORTH AMERICA', -128, -62, 50.5, 25.5, 60, 300], sa: ['SOUTH AMERICA', -90, -30, -16.7, -39.3, 60, 420],
+  eu: ['EUROPE', -8, 20, 56.3, 45.7, 260, 196], as: ['ASIA', 95, 135, 33.6, 18.4, 764, 360] };
+const WORLD = [-180, 180, 78, -58];
+const MAPBOX = { x: 40, y: 150, w: 944, h: 357 }, geoXY = (lon, lat, v = WORLD) => [MAPBOX.x + (lon - v[0]) / (v[1] - v[0]) * MAPBOX.w, MAPBOX.y + (v[2] - lat) / (v[2] - v[3]) * MAPBOX.h];
+const MAP_IMG = {}, mapImg = id => MAP_IMG[id] || (MAP_IMG[id] = Object.assign(new Image(), { src: id === 'world' ? 'img/worldmap.png' : 'img/map-' + id + '.png' }));
 class Panel {
   constructor() {
     this.c = document.createElement('canvas'); this.c.width = 1024; this.c.height = 768; this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace;
@@ -707,21 +712,56 @@ class Panel {
     for (const b of this.btns) this.button(g, b);
     this.tex.needsUpdate = true;
   }
-  // the mission selector: the world map with a blip and a labelled box for each mission (the box is its button), buttons below
-  drawMap(sub, items, btns, info) {
-    const key = 'map' + sub + items.map(m => m.id + m.locked).join() + btns.join('|') + info + (WORLD_IMG.complete ? 1 : 0); if (key === this.key) return; this.key = key; this.mapOn = true;
-    const g = this.c.getContext('2d'); this.frame(g, 'SELECT MISSION', sub); const M0 = MAPBOX;
-    g.strokeStyle = TAC.dim; g.lineWidth = 1; for (let lon = -150; lon < 180; lon += 30) { const [x] = geoXY(lon, 0); g.beginPath(); g.moveTo(x, M0.y); g.lineTo(x, M0.y + M0.h); g.stroke(); } for (let lat = 60; lat > -60; lat -= 30) { const [, y] = geoXY(0, lat); g.beginPath(); g.moveTo(M0.x, y); g.lineTo(M0.x + M0.w, y); g.stroke(); }
-    if (WORLD_IMG.complete && WORLD_IMG.naturalWidth) { g.globalAlpha = 0.55; g.drawImage(WORLD_IMG, M0.x, M0.y, M0.w, M0.h); g.globalAlpha = 1; } else WORLD_IMG.onload = () => { this.key = ''; showLobbyPanel(); };
+  // the mission selector. region null: the world, with a labelled box per region that has missions (the box and the region are its
+  // button). A region: its zoomed map, with a blip and a labelled box per mission (the box is its button). Buttons below.
+  drawMap(sub, items, btns, info, region) {
+    const img = mapImg(region || 'world'), key = 'map' + (region || '') + sub + items.map(m => m.id + m.locked).join() + btns.join('|') + info + (img.complete ? 1 : 0); if (key === this.key) return; this.key = key; this.mapOn = true;
+    const R = region && REGIONS[region], view = R ? R.slice(1, 5) : WORLD, xy = (lon, lat) => geoXY(lon, lat, view);
+    const g = this.c.getContext('2d'); this.frame(g, R ? R[0] : 'SELECT MISSION', sub); const M0 = MAPBOX;
+    // grid lines every 30 degrees on the world, every 5 on a region
+    const gs = R ? 5 : 30; g.strokeStyle = TAC.dim; g.lineWidth = 1;
+    for (let lon = Math.ceil(view[0] / gs) * gs; lon < view[1]; lon += gs) { const [x] = xy(lon, 0); g.beginPath(); g.moveTo(x, M0.y); g.lineTo(x, M0.y + M0.h); g.stroke(); }
+    for (let lat = Math.floor(view[2] / gs) * gs; lat > view[3]; lat -= gs) { const [, y] = xy(0, lat); g.beginPath(); g.moveTo(M0.x, y); g.lineTo(M0.x + M0.w, y); g.stroke(); }
+    if (img.complete && img.naturalWidth) { g.globalAlpha = 0.55; g.drawImage(img, M0.x, M0.y, M0.w, M0.h); g.globalAlpha = 1; } else img.onload = () => { this.key = ''; showLobbyPanel(); };
     g.strokeStyle = TAC.dim; g.lineWidth = 2; g.strokeRect(M0.x, M0.y, M0.w, M0.h);
     this.btns = [];
-    for (const m of items) {
-      const col = m.locked ? '#e0b040' : TAC.hi, bw = 176, bh = 44, [bx, by] = [m.bx, m.by];
-      g.strokeStyle = col; g.globalAlpha = 0.7; g.lineWidth = 2; g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(bx + (bx > m.x ? 0 : bw), by + bh / 2); g.stroke(); g.globalAlpha = 1;
-      g.fillStyle = col; g.beginPath(); g.arc(m.x, m.y, 6, 0, 6.283); g.fill(); g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.arc(m.x, m.y, 12, 0, 6.283); g.stroke();
-      g.fillStyle = 'rgba(3,14,7,0.88)'; g.fillRect(bx, by, bw, bh); g.strokeStyle = col; g.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
-      g.textAlign = 'left'; g.fillStyle = m.locked ? '#ffe0a0' : '#d8ffe2'; g.font = 'bold 19px monospace'; g.fillText((m.name + (m.test ? ' (TEST)' : '')).slice(0, 15), bx + 8, by + 19); g.fillStyle = m.locked ? '#c09040' : TAC.mid; g.font = '14px monospace'; g.fillText(m.city + (m.locked ? '  [FULL]' : ''), bx + 8, by + 37);
-      this.btns.push({ x: bx, y: by, w: bw, h: bh, text: m.name, act: 'pick:' + m.id }, { x: m.x - 14, y: m.y - 14, w: 28, h: 28, text: '', act: 'pick:' + m.id });
+    const box = (bx, by, bw, bh, col, top, bottom, locked) => {
+      g.fillStyle = 'rgba(3,14,7,0.88)'; g.fillRect(bx, by, bw, bh); g.strokeStyle = col; g.lineWidth = 2; g.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+      g.textAlign = 'left'; g.fillStyle = locked ? '#ffe0a0' : '#d8ffe2'; g.font = 'bold 19px monospace'; g.fillText(top, bx + 8, by + 19); g.fillStyle = locked ? '#c09040' : TAC.mid; g.font = '14px monospace'; g.fillText(bottom, bx + 8, by + 37);
+    };
+    const blip = (x, y, col, big) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, big ? 6 : 4, 0, 6.283); g.fill(); if (big) { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 12, 0, 6.283); g.stroke(); } };
+    if (!R) {
+      // the world: each region with missions gets a bracket round its area, small blips for its missions and a label box
+      for (const id of Object.keys(REGIONS)) {
+        const ms = items.filter(m => m.region === id); if (!ms.length) continue;
+        const [name, w, e, n, s, lx, ly] = REGIONS[id], [x0, y0] = xy(w, n), [x1, y1] = xy(e, s), all = ms.every(m => m.locked), col = all ? '#e0b040' : TAC.hi, bw = 210, bh = 44;
+        g.strokeStyle = col; g.lineWidth = 2; g.setLineDash([6, 5]); g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.setLineDash([]);
+        for (const m of ms) blip(m.wx, m.wy, m.locked ? '#e0b040' : TAC.hi, false);
+        const cx = Math.max(x0, Math.min(x1, lx + bw / 2)), cy = Math.max(y0, Math.min(y1, ly + bh / 2)), ex = lx + bw < x0 ? lx + bw : lx > x1 ? lx : lx + bw / 2, ey = ly + bh < y0 ? ly + bh : ly > y1 ? ly : ly + bh / 2;
+        g.strokeStyle = col; g.globalAlpha = 0.7; g.beginPath(); g.moveTo(ex, ey); g.lineTo(cx, cy); g.stroke(); g.globalAlpha = 1;
+        box(lx, ly, bw, bh, col, name, ms.length + (ms.length > 1 ? ' MISSIONS' : ' MISSION') + (all ? '  [FULL]' : ''), all);
+        const pad = 12, rx = Math.min(x0, (x0 + x1) / 2 - 30) - pad, ry = Math.min(y0, (y0 + y1) / 2 - 20) - pad;
+        this.btns.push({ x: lx, y: ly, w: bw, h: bh, text: name, act: 'region:' + id }, { x: rx, y: ry, w: Math.max(x1 - x0, 60) + 2 * pad, h: Math.max(y1 - y0, 40) + 2 * pad, text: '', act: 'region:' + id });
+      }
+    } else {
+      // a region: the missions' label boxes stand in two columns at the map's sides (left half's missions on the left), each in
+      // line with its blip where there is room, with a line to the blip
+      const bw = 176, bh = 44, gap = 8, side = { L: [], R: [] };
+      for (const m of items) { [m.x, m.y] = xy(m.lon, m.lat); side[m.x < M0.x + M0.w / 2 ? 'L' : 'R'].push(m); }
+      for (const k of ['L', 'R']) {
+        const col = side[k].sort((a, b) => a.y - b.y); let y = M0.y + 6;
+        for (const m of col) { m.by = Math.max(y, m.y - bh / 2); y = m.by + bh + gap; }
+        const over = y - gap - (M0.y + M0.h - 6); if (over > 0) for (const m of col) m.by -= over;
+        // a blip too close to the map's edge for the column: its box goes on the blip's inner side instead of covering it
+        for (const m of col) m.bx = k === 'L' ? (m.x - 30 < M0.x + 10 + bw ? m.x + 30 : M0.x + 10) : (m.x + 30 > M0.x + M0.w - 10 - bw ? m.x - 30 - bw : M0.x + M0.w - 10 - bw);
+      }
+      for (const m of items) {
+        const col = m.locked ? '#e0b040' : TAC.hi, bx = m.bx, by = m.by;
+        g.strokeStyle = col; g.globalAlpha = 0.7; g.lineWidth = 2; g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(bx + (bx > m.x ? 0 : bw), by + bh / 2); g.stroke(); g.globalAlpha = 1;
+        blip(m.x, m.y, col, true);
+        box(bx, by, bw, bh, col, (m.name + (m.test ? ' (TEST)' : '')).slice(0, 15), m.city + (m.locked ? '  [FULL]' : ''), m.locked);
+        this.btns.push({ x: bx, y: by, w: bw, h: bh, text: m.name, act: 'pick:' + m.id }, { x: m.x - 14, y: m.y - 14, w: 28, h: 28, text: '', act: 'pick:' + m.id });
+      }
     }
     g.textAlign = 'center'; g.fillStyle = TAC.text; g.font = '24px sans-serif'; g.fillText(info, 512, 548);
     const n = btns.length, bw = n > 3 ? 292 : 300, per = n > 3 ? 3 : n, rows = Math.ceil(n / per);
@@ -777,11 +817,15 @@ function showBoard() {
       [['LAUNCH MISSION', 'bmaps'], ['FRIENDS & PLAYERS' + (req ? '  (' + req + ' NEW)' : ''), 'st:online'], ['SETTINGS', 'set:open']]);
   }
   if (!storeUI.isOwner()) return panel.draw('MISSION BOARD', sub, [squadLine(), 'Next: ' + nx.op + '  (' + nx.name + ')', ...(nx.story || []).map(l => '  ' + l), 'Weather ' + S.wxPick.toUpperCase() + (nx.tods ? ', time ' + S.todPick.toUpperCase() : '') + (S.khPick ? ',  KILL HOUSE' : ''), '', 'The room owner picks the mission and starts it.', range], [teamBtn(), ...(rolesOn() ? [roleBtn()] : []), ['MAP EDITOR', 'edit'], ['BACK', 'bmenu']]);
-  if (S.bstep === 'maps') {   // step 1: which mission, on the world map (player-made and unplaced maps: PLAYER MAPS)
-    const geo = missions().filter(id => GEO[id]), items = geo.map(id => { const [city, lon, lat, bx, by] = GEO[id], [x, y] = geoXY(lon, lat), m = MAPS[id]; return { id, name: m.name, city, x, y, bx, by, locked: !!storeUI.lockTag(id), test: !!m.test }; });
-    const others = [...missions().filter(id => !GEO[id]), ...S.customList.map(c => c.id).filter(id => !MISSION_IDS.includes(id))];
-    return panel.drawMap(sub, items, [...(others.length ? [['PLAYER MAPS (' + others.length + ')', 'blist']] : []), ["FRIEND'S MAP", 'st:friend'], ...(S.mode === 'vr' ? [['MAP EDITOR', 'edit']] : []), ...(storeUI.unlock && !storeUI.unlock.full() ? [['BUY THE FULL GAME', 'st:buyopen']] : []), ['BACK', 'bmenu']],
-      'Point at a mission and pull the trigger.' + (storeUI.unlock && !storeUI.unlock.full() ? '  Gold: full game.' : ''));
+  // step 1: which mission. The world map shows the regions; pick one to zoom in to its missions (player-made and unplaced maps: PLAYER MAPS)
+  if (S.bstep === 'maps') {
+    const geo = missions().filter(id => GEO[id]), items = geo.map(id => { const [city, lon, lat, region] = GEO[id], [wx, wy] = geoXY(lon, lat), m = MAPS[id]; return { id, name: m.name, city, lon, lat, region, wx, wy, locked: !!storeUI.lockTag(id), test: !!m.test }; });
+    if (S.bcont && !items.some(m => m.region === S.bcont)) S.bcont = null;
+    const others = [...missions().filter(id => !GEO[id]), ...S.customList.map(c => c.id).filter(id => !MISSION_IDS.includes(id))], buy = storeUI.unlock && !storeUI.unlock.full();
+    if (S.bcont) return panel.drawMap(sub, items.filter(m => m.region === S.bcont), [['WORLD MAP', 'bworld'], ...(buy ? [['BUY THE FULL GAME', 'st:buyopen']] : []), ['BACK', 'bmenu']],
+      'Point at a mission and pull the trigger.' + (buy ? '  Gold: full game.' : ''), S.bcont);
+    return panel.drawMap(sub, items, [...(others.length ? [['PLAYER MAPS (' + others.length + ')', 'blist']] : []), ["FRIEND'S MAP", 'st:friend'], ...(S.mode === 'vr' ? [['MAP EDITOR', 'edit']] : []), ...(buy ? [['BUY THE FULL GAME', 'st:buyopen']] : []), ['BACK', 'bmenu']],
+      'Point at a region to see its missions.' + (buy ? '  Gold: full game.' : ''), null);
   }
   if (S.bstep !== 'opts') {   // the list: player-made maps and any mission not on the world map
     const ids = [...missions().filter(id => !GEO[id]), ...S.customList.map(c => c.id).filter(id => !MISSION_IDS.includes(id))], pages = Math.max(1, Math.ceil(ids.length / BOARD_PAGE)); S.bpage = ((S.bpage | 0) % pages + pages) % pages;
@@ -872,7 +916,10 @@ function tryPanel(o, d) {
   if (act === 'supp') { setSuppressor(!SUPP.on); sfx.click(); if (S.panel === 'settings') showSettings(); else toggleMenu(true); return true; }   // quest-store: the pistol's suppressor
   if (act === 'map') { cycleMap(); return true; }
   if (act.startsWith('pick:')) { pickMission(act.slice(5)); return true; }
-  if (act === 'bmaps') { sfx.click(); S.bstep = 'maps'; showLobbyPanel(); return true; }
+  // from the menu the selector opens on the world; from CHANGE MISSION, on the region it was left at
+  if (act === 'bmaps') { sfx.click(); if (S.bstep === 'menu' || !S.bstep) S.bcont = null; S.bstep = 'maps'; showLobbyPanel(); return true; }
+  if (act.startsWith('region:')) { sfx.click(); S.bcont = act.slice(7); showLobbyPanel(); return true; }
+  if (act === 'bworld') { sfx.click(); S.bcont = null; showLobbyPanel(); return true; }
   if (act === 'blist') { sfx.click(); S.bstep = 'list'; S.bpage = 0; showLobbyPanel(); return true; }
   if (act === 'bmenu') { sfx.click(); S.bstep = 'menu'; showLobbyPanel(); return true; }
   if (act === 'set:open') { sfx.click(); showSettings(); return true; }
@@ -1770,7 +1817,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q192';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q193';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

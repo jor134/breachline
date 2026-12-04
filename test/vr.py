@@ -10,7 +10,12 @@ with sync_playwright() as p:
     pg.add_init_script(path='test/xrmock.js')
     pg.goto('http://localhost:8765/play.html?' + (os.environ.get('BL_Q0') or 'lite=1&') + 'classic=1' + (os.environ.get('BL_QS') or '')); pg.wait_for_timeout(1500)
     pg.evaluate("document.getElementById('solo').checked = true"); pg.click('#vr'); pg.wait_for_timeout(1500)
-    r = pg.evaluate(open(sys.argv[1]).read()); print('RESULT', json.dumps(r, indent=0)[:4000])
+    r = pg.evaluate(open(sys.argv[1]).read())
+    # panel pictures the test sent back (data URLs) are saved as /tmp/shot-<name>.png instead of printed
+    if isinstance(r, dict) and isinstance(r.get('shots'), dict):
+        import base64
+        for k, v in r.pop('shots').items(): open('/tmp/shot-' + k + '.png', 'wb').write(base64.b64decode(v.split(',', 1)[1]))
+    print('RESULT', json.dumps(r, indent=0)[:4000])
     pg.wait_for_timeout(400); pg.screenshot(path=sys.argv[2])
     print('\n'.join(logs[:25]) or 'no console errors')
     b.close()
