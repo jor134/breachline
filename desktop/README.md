@@ -1,5 +1,7 @@
 # You Can't Hide: PC VR (Steam) wrapper
 
+Steam setup, uploading builds and the release checklist: see docs/STEAM.md.
+
 ## Result of stage 1 (2 Dec 2026)
 
 Stock Electron 45 has no OpenXR ("No XR hardware found"). Desktop Edge enters VR fine (Quest 3 over Virtual Desktop, VDXR
