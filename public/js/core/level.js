@@ -11,6 +11,16 @@ import club from './maps/club.js';
 import winery from './maps/winery.js';
 import bank from './maps/bank.js';
 export const MAPS = { training, mansion, terminal, grandprix, airport, casino, stadium, club, winery, bank };
+// Scheduled releases: a test map becomes part of the full game by itself at this moment (quest-store, 4 Dec 2026: the Meta holiday
+// sale). Until then it is a test map; from then on everyone (clients and the server, which share this file) treats it as released,
+// with no push needed. `test` is read live each time, so a page or room that stayed open across the moment changes over too.
+// To change the date, edit it here; to release now, delete the map's line; to hold a map back, delete its line and keep test: true
+// in the map file.
+export const RELEASE_AT = { stadium: '2026-12-13T00:00:00-05:00', winery: '2026-12-13T00:00:00-05:00', bank: '2026-12-13T00:00:00-05:00' };
+for (const [id, at] of Object.entries(RELEASE_AT)) {
+  const m = MAPS[id], t = Date.parse(at), was = !!m.test;
+  if (was) Object.defineProperty(m, 'test', { get: () => Date.now() < t, enumerable: true, configurable: true });
+}
 const cache = new Map();
 export const MAP_IDS = Object.keys(MAPS);
 export const MISSION_IDS = MAP_IDS.filter(k => !MAPS[k].training);

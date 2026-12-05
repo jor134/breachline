@@ -890,4 +890,15 @@ await t('an open door leaf stops bullets and sight; smashed off its hinges it st
   const ray = st => { const dO = open.slice(); dO[d.id] = st; return rayStatic(L, dO, o[0], o[1], o[2], across[0], 0, across[1], 1, 'bullet'); };
   assert.ok(ray(true) < 0.9, 'open: the leaf is in the way'); assert.ok(ray(2) >= 1 - 1e-6 || ray(2) > ray(true) + 0.2, 'smashed: no leaf');
 });
+await t('scheduled release: the test maps become full-game maps by themselves on 13 Dec 2026 (Toronto midnight)', async () => {
+  const { MAPS, RELEASE_AT } = await import('../public/js/core/level.js'), real = Date.now;
+  try {
+    for (const id of ['stadium', 'winery', 'bank']) {
+      assert.ok(RELEASE_AT[id], id + ' has a release date');
+      Date.now = () => Date.parse('2026-12-13T04:59:00Z'); assert.equal(MAPS[id].test, true, id + ': still a test map a minute before');
+      Date.now = () => Date.parse('2026-12-13T05:00:00Z'); assert.equal(MAPS[id].test, false, id + ': released at midnight in Toronto');
+    }
+    assert.ok(!MAPS.club.test && !MAPS.mansion.test, 'released maps stay released');
+  } finally { Date.now = real; }
+});
 console.log(n + ' tests passed');
