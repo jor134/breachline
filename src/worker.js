@@ -15,6 +15,11 @@ const library = env => env.LIBRARY.get(env.LIBRARY.idFromName('library'));
 const social = env => env.SOCIAL && env.SOCIAL.get(env.SOCIAL.idFromName('social'));
 const SOCIAL_API = ['hello', 'accept', 'decline', 'remove', 'block', 'join', 'match', 'qp', 'forget', 'rooms', 'rjoin'];
 
+// play stats: tell the friends server a signed-in player opened the game today (never holds up sign-in if it fails)
+async function seen(env, acct, full, plat) {
+  if (!social(env)) return;
+  try { await social(env).fetch(new Request('https://social/internal/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ acct, full, plat }) })); } catch (e) { }
+}
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), m = url.pathname.match(/^\/ws\/([A-Za-z0-9]{1,12})$/);
@@ -62,6 +67,7 @@ export default {
       if (b0.steam) {
         const sc = await readSteamCode(env, b0.steam), st = sc && await ticketFor(env, sc.acct);
         if (!st) return json({ error: 'Steam sign-in expired: restart the game from Steam' }, 403);
+        await seen(env, st.acct, sc.full, 'steam');
         return json({ ticket: st.ticket, acct: st.acct.slice(0, 6), full: sc.full, check: 'steam', pass: sc.full ? await makePass(env, st.acct) : '' });
       }
       const b = b0, t = await makeTicket(env, b.token);
@@ -69,6 +75,7 @@ export default {
       // and whether this player owns the full game: Meta says so (by the user's app-scoped id), or the headset was unlocked with the creator code
       const dev = await readDevToken(env, b.dev), owns = dev ? 'dev' : b.uid ? await metaOwns(env, b.uid, STORE.sku, STORE.appId) : 'no user id';
       const full = owns === 'yes' || owns === 'dev';
+      await seen(env, t.acct, full, owns === 'dev' ? 'dev' : b.plat === 'quest' ? 'quest' : 'web');
       return json({ ticket: t.ticket, acct: t.acct.slice(0, 6), full, check: owns, pass: full ? await makePass(env, t.acct) : '' });
     }
     // quest-store: test mode. /api/tester takes the TEST_CODE (Worker secret; 20 tries a day per address) and returns a tester token.
@@ -87,6 +94,13 @@ export default {
       return social(env).fetch(new Request('https://social/' + sm[1], { method: 'POST', headers: { 'content-type': 'application/json', 'x-acct': acct }, body: await req.text() }));
     }
     if (url.pathname.startsWith('/api/admin/')) await new Promise(r => setTimeout(r, 400));   // slows guessing the creator code
+    // play stats (/stats.html): the creator code, then the numbers from the friends server (src/social.js /internal/stats)
+    if (url.pathname === '/api/admin/stats' && req.method === 'POST') {
+      const b = await req.json().catch(() => ({}));
+      if (!sameCode(String(b.code || ''), env.CREATOR_CODE || '')) return json({ error: 'Wrong code' }, 403);
+      if (!social(env)) return json({ error: 'The friends server is not set up' }, 503);
+      return social(env).fetch(new Request('https://social/internal/stats', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ days: b.days }) }));
+    }
     if (url.pathname.startsWith('/api/')) {
       // the creator code travels to the library in a header, set by this Worker from its secret, never from the client
       const fwd = new Request(req); fwd.headers.set('x-creator-code', env.CREATOR_CODE || ''); return library(env).fetch(fwd);

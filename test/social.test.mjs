@@ -154,4 +154,27 @@ plain.ws.close(); tst.ws.close(); await sleep(80);
   // blocking hides the room
   soc.block(id(R), id(O)); assert.ok(!(await post('/api/social/rooms', {}, R.ticket)).rooms.some(r => r.host === 'HAWK-11'), 'a blocked player\'s room is hidden');
 }
+// play stats: one row per account per day; first day, full-game ownership (and the day it was bought, when that came later),
+// platform. Retention counts players who came back the next day / within 7 days. Developer headsets are left out.
+{
+  const { statDay } = await import('../src/social.js'), realNow = Date.now, base = Date.parse('2027-01-10T17:00:00Z'), day = n => base + n * 86400e3;
+  const seen = (acct, full, plat, at) => { Date.now = () => at; return soc.fetch(new Request('https://social/internal/seen', { method: 'POST', body: JSON.stringify({ acct, full, plat }) })); };
+  const A = 'a'.repeat(24), B2 = 'b'.repeat(24), C = 'c'.repeat(24), D = 'd'.repeat(24);
+  await seen(A, false, 'quest', day(0)); await seen(A, false, 'quest', day(1)); await seen(A, true, 'quest', day(1)); await seen(A, true, 'quest', day(9));
+  await seen(B2, true, 'steam', day(0));
+  await seen(C, false, 'quest', day(0)); await seen(C, false, 'quest', day(5));
+  await seen(D, true, 'dev', day(0)); await seen(D, true, 'dev', day(1));
+  Date.now = () => day(10);
+  const st = await soc.fetch(new Request('https://social/internal/stats', { method: 'POST', body: JSON.stringify({ days: 14 }) })).then(r => r.json());
+  Date.now = realNow;
+  const mine = st;
+  assert.ok(mine.players >= 3 && mine.owners >= 2, 'players and owners counted');
+  const d0 = mine.daily.find(x => x.day === new Date(statDay(day(0)) * 86400e3).toISOString().slice(0, 10)), d1 = mine.daily.find(x => x.day === new Date(statDay(day(1)) * 86400e3).toISOString().slice(0, 10));
+  assert.equal(d0.new, 3, 'three new players on day 0 (the developer headset left out)'); assert.equal(d0.active, 3);
+  assert.equal(d0.backNextDay, 1, 'one came back the next day'); assert.equal(d0.backIn7, 2, 'two came back within a week');
+  assert.equal(d1.bought, 1, 'A bought the full game on day 1, after trying the demo'); assert.equal(d1.active, 1, 'one row per player per day');
+  assert.equal(mine.plats.dev, undefined, 'developer headsets are not counted');
+  assert.ok(mine.plats.steam >= 1 && mine.plats.quest >= 2);
+  assert.ok((await soc.fetch(new Request('https://social/internal/seen', { method: 'POST', body: JSON.stringify({ acct: 'not-an-account', full: true }) }))).status === 400);
+}
 console.log('social tests passed'); process.exit(0);

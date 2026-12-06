@@ -112,6 +112,12 @@ export class Social {
     // OPEN ROOMS: the handle a room is listed by (never its code)
     try { q.exec('ALTER TABLE room ADD COLUMN tok TEXT'); } catch (e) { }
     // KILL HOUSE leaderboard: each squad's best time per map (who: the squad's accounts, else callsigns, sorted)
+    // play stats (quest-store, 6 Dec 2026; /stats.html behind the creator code): per account, the first day played, whether it owns
+    // the full game (and the day it was first seen owning it, if that came after its first day) and the platform; and each day it
+    // played. Days are whole days in Toronto standard time. Accounts are the same one-way hashes as the friends accounts. DELETE ALL
+    // MY DATA removes them too.
+    q.exec('CREATE TABLE IF NOT EXISTS pstat (acct TEXT PRIMARY KEY, first INTEGER, full INTEGER, bought INTEGER, plat TEXT)');
+    q.exec('CREATE TABLE IF NOT EXISTS pday (acct TEXT, d INTEGER, PRIMARY KEY (acct, d))');
     q.exec('CREATE TABLE IF NOT EXISTS kh (map TEXT, who TEXT, names TEXT, n INTEGER, ms INTEGER, at INTEGER, PRIMARY KEY (map, who))');
   }
   all(q, ...a) { return [...this.sql.exec(q, ...a)]; }
@@ -158,6 +164,35 @@ export class Social {
         for (const [id, a] of list) { out[id] = {}; for (const [id2, a2] of list) if (id2 !== id && a && a2) { const r = this.rel(a, a2); if (r) out[id][id2] = r; } }
         return json({ rels: out });
       }
+      // play stats: a signed-in player opened the game today
+      if (p === '/internal/seen') {
+        const d = statDay(now), a = String(b.acct || ''), full = b.full ? 1 : 0, plat = ['quest', 'steam', 'web', 'dev'].includes(b.plat) ? b.plat : 'web';
+        if (!/^[0-9a-f]{24}$/.test(a)) return json({ error: 'bad account' }, 400);
+        this.sql.exec('INSERT OR IGNORE INTO pday (acct, d) VALUES (?, ?)', a, d);
+        const o = this.one('SELECT * FROM pstat WHERE acct = ?', a);
+        if (!o) this.sql.exec('INSERT INTO pstat (acct, first, full, bought, plat) VALUES (?, ?, ?, NULL, ?)', a, d, full, plat);
+        else this.sql.exec('UPDATE pstat SET full = ?, bought = ?, plat = ? WHERE acct = ?', full || o.full, full && !o.full && o.bought == null ? d : o.bought, plat, a);
+        return json({ ok: true });
+      }
+      // play stats for /stats.html (the Worker checks the creator code first). Your own developer headsets (plat 'dev') are left out
+      if (p === '/internal/stats') {
+        const today = statDay(now), days = Math.min(90, Math.max(7, +b.days || 30));
+        const ps = this.all("SELECT * FROM pstat WHERE plat != 'dev'"), real = new Set(ps.map(r => r.acct));
+        const byAcct = new Map(); for (const r of this.all('SELECT acct, d FROM pday')) { if (!real.has(r.acct)) continue; (byAcct.get(r.acct) || byAcct.set(r.acct, new Set()).get(r.acct)).add(r.d); }
+        const back = (r, from, to) => { const s = byAcct.get(r.acct); if (!s) return false; for (let d = r.first + from; d <= r.first + to; d++) if (s.has(d)) return true; return false; };
+        const rate = (rows, from, to) => rows.length ? { n: rows.length, back: rows.filter(r => back(r, from, to)).length } : { n: 0, back: 0 };
+        const daily = []; for (let d = today - days + 1; d <= today; d++) {
+          let active = 0; for (const s of byAcct.values()) if (s.has(d)) active++;
+          const cohort = ps.filter(r => r.first === d);
+          daily.push({ day: dayName(d), active, new: cohort.length, bought: ps.filter(r => r.bought === d).length,
+            backNextDay: d < today ? rate(cohort, 1, 1).back : null, backIn7: d <= today - 7 ? rate(cohort, 1, 7).back : null });
+        }
+        const plats = {}; for (const r of ps) plats[r.plat] = (plats[r.plat] || 0) + 1;
+        let played = 0; for (const s of byAcct.values()) played += s.size;
+        return json({ since: ps.length ? dayName(Math.min(...ps.map(r => r.first))) : null, today: dayName(today), players: ps.length, owners: ps.filter(r => r.full).length,
+          boughtLater: ps.filter(r => r.bought != null).length, day1: rate(ps.filter(r => r.first <= today - 1), 1, 1), day7: rate(ps.filter(r => r.first <= today - 7), 1, 7),
+          avgDays: ps.length ? +(played / ps.length).toFixed(2) : 0, plats, daily });
+      }
       if (p === '/internal/try') {   // at most 20 tester-code attempts per network address per day
         const day = Math.floor(now / 864e5), r = this.one('SELECT n FROM tries WHERE ip = ? AND day = ?', b.ip || '', day), n = r ? r.n : 0;
         if (n >= 20) return json({ ok: false });
@@ -195,6 +230,7 @@ export class Social {
       if (p === '/remove') { this.unfriend(me, other); return json({ ok: true }); }
       if (p === '/block') { this.block(me, other); return json({ ok: true }); }
       if (p === '/forget') {   // privacy: delete everything about this account (presence, friends both ways, requests, blocks)
+        this.sql.exec('DELETE FROM pstat WHERE acct = ?', me); this.sql.exec('DELETE FROM pday WHERE acct = ?', me);
         this.sql.exec('DELETE FROM acct WHERE id = ?', me); this.sql.exec('DELETE FROM friend WHERE a = ? OR b = ?', me, me); this.sql.exec('DELETE FROM req WHERE src = ? OR dst = ?', me, me); this.sql.exec('DELETE FROM block WHERE a = ? OR b = ?', me, me);
         return json({ ok: true });
       }
@@ -277,4 +313,7 @@ export async function readTesterToken(env, t) {
   const m = t.match(/^tst\.(\d{10})\.([0-9a-f]{32})$/); if (!m || +m[1] < Date.now() / 1000) return false;
   const want = await sign(secret, 'tester.' + m[1]); let d = 0; for (let i = 0; i < 32; i++) d |= want.charCodeAt(i) ^ m[2].charCodeAt(i); return !d;
 }
+// play stats count whole days in Toronto standard time (UTC-5 all year: a day never splits in two)
+export const statDay = t => Math.floor((t - 5 * 3600e3) / 86400e3);
+const dayName = d => new Date(d * 86400e3).toISOString().slice(0, 10);
 export function sameCode(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || !b) return false; let d = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) | 0) ^ (b.charCodeAt(i) | 0); return !d; }

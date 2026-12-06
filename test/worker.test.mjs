@@ -99,4 +99,10 @@ a.ws.close(); await sleep(200); assert.equal(rooms.get('ABCDEF').timer, null, 'r
   assert.equal((await post('/api/me', { steam: own.j.code.replace(/.$/, c => c === '0' ? '1' : '0') })).status, 403, 'a changed code is refused');
   const realNow = Date.now; Date.now = () => realNow() + 6 * 60e3; assert.equal((await post('/api/me', { steam: own.j.code })).status, 403, 'and an old one'); Date.now = realNow;
   Object.assign(STORE.steam, keep); globalThis.fetch = realFetch; }
+// play stats: /api/admin/stats needs the creator code; sign-in records the day played
+{ const envC = { ...env, CREATOR_CODE: 's3cret' }, post = (body, e = envC) => worker.fetch(new Request('https://x.dev/api/admin/stats', { method: 'POST', body: JSON.stringify(body) }), e);
+  assert.equal((await post({ code: 'nope' })).status, 403, 'wrong code');
+  assert.equal((await post({ code: '' }, { ...env, CREATOR_CODE: '' })).status, 403, 'no creator code set: closed');
+  // the right code gets through to the friends server (not bound in this test: 503; test/social.test.mjs checks the numbers)
+  const ok = await post({ code: 's3cret' }); assert.equal(ok.status, 503); assert.equal(JSON.parse(ok.body).error, 'The friends server is not set up'); }
 console.log('worker tests passed'); process.exit(0);
