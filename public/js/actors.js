@@ -1,7 +1,7 @@
 // Characters, the player's own body, weapons and bombs. Each rigid piece is one merged mesh with vertex colours (one draw call).
 import * as THREE from '../vendor/three.module.min.js';
 import { loadM4, loadSidearm, loadNades } from './m4.js';
-import { CHARS_ON, SUSPECT_MODELS, CIV_FILES, civIndex, loadChar, loadCivilian, Skin, mirror, align2 } from './chars.js';
+import { CHARS_ON, SUSPECT_MODELS, CIV_FILES, CIV_FEMALE, civIndex, loadChar, loadCivilian, Skin, mirror, align2 } from './chars.js';
 const HQ = typeof location === 'undefined' || !new URLSearchParams(location.search).get('lite') || !!new URLSearchParams(location.search).get('m4');   // ?lite=1 (tests) keeps the built-in rifle unless &m4=1
 import { sheen, vertexSheen } from './mats.js';
 // motion-captured legs (quest-store, 8 Dec 2026): walking, running and standing come from real recorded movement
@@ -181,9 +181,9 @@ export class Human {
     body.add(merge([[BOX(0.4, 0.18, 0.24), leg, 0, 0.86, 0]], 'cloth'));
     if (s && v === 4) { this.gun = makePistol(false, true); this.gun.position.set(0, -0.3, 0.03); this.gun.rotation.set(-HP, 0, Math.PI); this.arms[1].el.add(this.gun); }
     else if (s) { this.gun = makeRifle(); this.gun.position.set(0, -0.3, 0.03); this.gun.rotation.set(-HP, 0, Math.PI); this.arms[1].el.add(this.gun); }
-    this.did = id; this.kind = kind; this.st = ''; this.first = true; this.flashT = 0; this.flinch = 0; this.phase = Math.random() * 6; this.idle = Math.random() * 9; this.speed = 0;
+    this.did = id; this.v0 = v; this.kind = kind; this.st = ''; this.first = true; this.flashT = 0; this.flinch = 0; this.phase = Math.random() * 6; this.idle = Math.random() * 9; this.speed = 0;
     this.fwd = 1; this.side = 0; this.fl = 0; this.fl0 = 0; this.rlT = 0; this.buckle = 0; this.footSink = 0; this.phase0 = Math.random() * 6;
-    this.female = !s && /^female/.test(CIV_FILES[civIndex(id, v)]);   // the civilian model loadCivilian picks below (hostage voices match it)
+    this.female = !s && !!CIV_FEMALE[CIV_FILES[civIndex(id, v)]];   // the civilian model loadCivilian picks below (hostage voices match it)
     this.p0 = new THREE.Vector3(); this.p1 = new THREE.Vector3(); this.y0 = 0; this.y1 = 0; this.it = 0; this.dur = 0.07; this.lastT = 0;
     this.cur = Object.assign({}, REST); this.tgt = Object.assign({}, REST); this.blob = makeBlob(0.5); g.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
     // everyone wears a downloaded model (suspects, the boss in his suit, civilians); the stick rig above keeps animating, invisibly, and drives its bones
@@ -234,7 +234,7 @@ export class Human {
     if (this.hitT !== undefined && this.hitT >= 0) { this.hitT += dt; if (this.hitT > C.h_hit.dur) this.hitT = -1; }
     let want = null;
     if (this.hitT >= 0 && (st === 'w' || st === 'y')) want = 'h_hit';
-    else if (st === 'w') { let near = false; for (const q of NEAR) if (Math.abs(q.y - p.y - 1.5) < 2 && Math.hypot(q.x - p.x, q.z - p.z) < 10) { near = true; break; } want = near ? ((this.did | 0) % 2 ? 'h_wave' : 'h_wave_hurt') : 'h_defeat'; }
+    else if (st === 'w') { let near = false; for (const q of NEAR) if (Math.abs(q.y - p.y - 1.5) < 2 && Math.hypot(q.x - p.x, q.z - p.z) < 10) { near = true; break; } want = near ? ((this.did | 0) % 2 ? 'h_wave' : 'h_wave_hurt') : C.h_worker && ((this.did | 0) * 5 + (this.v0 | 0)) % 3 === 0 ? 'h_worker' : 'h_defeat'; }   // waiting: despair, or (a third of them) the worker's weary idle
     // a new clip fades the layer out, swaps, and fades back in (the flinch cuts in at once)
     if (want !== this.lay) { if (want === 'h_hit' || !this.lay || this.layW < 0.05) { this.lay = want; this.layT = want === 'h_hit' ? this.hitT : (this.did | 0) * 1.7; } }
     const tw = want && want === this.lay ? 1 : 0; this.layW = (this.layW || 0) + (tw - (this.layW || 0)) * Math.min(1, dt * (this.lay === 'h_hit' ? 8 : 3));

@@ -83,16 +83,22 @@ export const charReady = id => ready[id] || null;
 // tools/civ_to_obj.py out, tools/dae_to_glb.py back). Until then they came without a skeleton and the game fitted one and guessed the
 // skin weights, which pulled the chest out of shape whenever the arms went up. One file per person, loaded the first time someone
 // needs that person; metres, feet on the floor.
-export const CIV_FILES = ['male_civ_v1', 'female_civ_v1', 'male_civ_v2', 'female_civ_v4', 'male_civ_v5', 'male_pol_v1', 'female_pol_v2'];
-// which of the seven a hostage is: from the hostage's id first, so consecutive hostages are different people and every one of the
-// seven turns up (the old pick, (id * 7 + v * 3) % 7, came down to the variant alone: four of the seven, and three never appeared)
-export const civIndex = (id, v) => (((id * 3 + (v | 0)) % CIV_FILES.length) + CIV_FILES.length) % CIV_FILES.length;
+// q208: three Mixamo dancers (new_dancer_1-3) join everywhere, and a construction worker on the terminal, airport and Grand Prix
+// (tools/fbx_char.py from Mixamo's FBX). WORKER_MAPS: where the worker is one of the people a hostage can be.
+export const CIV_FILES = ['male_civ_v1', 'female_civ_v1', 'male_civ_v2', 'female_civ_v4', 'male_civ_v5', 'male_pol_v1', 'female_pol_v2', 'new_dancer_1', 'new_dancer_2', 'new_dancer_3', 'worker'];
+export const CIV_FEMALE = { female_civ_v1: 1, female_civ_v4: 1, female_pol_v2: 1, new_dancer_2: 1 };
+const WORKER_MAPS = { terminal: 1, airport: 1, grandprix: 1 };
+let civPool = CIV_FILES.slice(0, 10).map((f, i) => i);
+export function setCivMap(id) { civPool = CIV_FILES.map((f, i) => i).filter(i => CIV_FILES[i] !== 'worker' || WORKER_MAPS[id]); }
+// which person a hostage is: from the hostage's id first, so consecutive hostages are different people and everyone turns up
+// (the old pick, (id * 7 + v * 3) % 7, came down to the variant alone: four of the seven, and three never appeared)
+export const civIndex = (id, v) => civPool[(((id * 3 + (v | 0)) % civPool.length) + civPool.length) % civPool.length];
 const civP = {};
 export function loadCivilian(k) {
   const i = ((k % CIV_FILES.length) + CIV_FILES.length) % CIV_FILES.length, f = CIV_FILES[i];
   const lp = civP[f] ? null : lodFile('models/civ/' + f + '.glb');
   return civP[f] || (civP[f] = track(new Promise((res, rej) => new GLTFLoader().load('models/civ/' + f + '.glb', async g => {
-    attachLods(g, await lp); const sc = g.scene; sc.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(sc), k2 = bb.max.y - bb.min.y > 10 ? 0.01 : 1;   // centimetres
+    attachLods(g, await lp); const sc = g.scene; sc.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(sc), hh = bb.max.y - bb.min.y, k2 = hh > 250 ? 1.8 / hh : hh > 10 ? 0.01 : 1;   // centimetres (one Mixamo download came at twice that: made 1.8 m)
     // hair cards and lashes: cut out, not blended (blending sorts badly)
     sc.traverse(o => { if (o.isMesh) { const m = o.material; m.side = THREE.DoubleSide; m.metalness = 0; if (m.transparent) { m.transparent = false; m.alphaTest = 0.5; m.depthWrite = true; } m.envMap = envMap; m.userData.env = m.envMapIntensity = 0.2; if (!pbrMats.includes(m)) pbrMats.push(m); o.castShadow = false; o.receiveShadow = true; } });
     packRig(sc);

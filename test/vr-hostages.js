@@ -4,8 +4,8 @@
 (async () => { const OUT = {}; return Promise.race([new Promise(r => setTimeout(() => r({ out: Object.assign({ timedOut: true }, OUT) }), 150000)), (async () => {
   const B = window.__bl, THREE = B.THREE, wait = ms => new Promise(r => setTimeout(r, ms)), out = OUT, shots = {}; await wait(4000);
   const M = await import('./js/mocap.js'); await M.loadMocap(); out.step = 'mocap'; out.clips = ['h_taken', 'h_die_exec', 'h_die_kick', 'h_defeat', 'h_hit', 'h_wave_hurt', 'h_wave'].filter(k => M.MOCAP.clips[k]).length;
-  const { Human, NEAR } = await import('./js/actors.js'); const C = await import('./js/chars.js');
-  const seen = new Set(); for (let id = 101; id < 115; id++) for (let v = 0; v < 4; v++) seen.add(C.civIndex(id, v)); out.rosterPeople = seen.size;
+  const { Human, NEAR } = await import('./js/actors.js'); const C = await import('./js/chars.js'); C.setCivMap('terminal');
+  const seen = new Set(); for (let id = 101; id < 140; id++) for (let v = 0; v < 4; v++) seen.add(C.civIndex(id, v)); out.rosterPeople = seen.size;
   out.firstSeven = [101, 102, 103, 104, 105, 106, 107].map(id => C.CIV_FILES[C.civIndex(id, 1)]);
   let scene = B.camera; while (scene.parent) scene = scene.parent;
   const cam = new THREE.Vector3(), fwd = new THREE.Vector3(); B.camera.getWorldPosition(cam); B.camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
@@ -16,7 +16,7 @@
     const c2 = cv.getContext('2d'), img = c2.createImageData(700, 500); for (let y = 0; y < 500; y++) img.data.set(buf.subarray((499 - y) * 2800, (500 - y) * 2800), y * 2800); c2.putImageData(img, 0, 0); shots[name] = cv.toDataURL('image/png'); };
   // all seven, side by side, each in a different state
   const states = ['w', 'w', 'y', 'x', 'u', 'w', 'd'], hs = [];
-  for (let k = 0; k < 7; k++) { const h = new Human('c', 1, 101 + k); scene.add(h.g); hs.push(h); }
+  for (let k = 0; k < 7; k++) { const h = new Human('c', 1, 107 + k); scene.add(h.g); hs.push(h); }
   out.step = 'loading'; for (let i = 0; i < 160 && hs.some(h => !h.skin); i++) await wait(250); out.step = 'loaded';
   out.people = hs.map(h => h.skin && h.skin.tpl.name);
   out.step = 'posing'; out.skins = hs.filter(h => h.skin).length;

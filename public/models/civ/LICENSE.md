@@ -13,3 +13,5 @@ Collada back as a skinned glb (Mixamo skeleton and skin weights; the texture fro
 - `female_civ_v4.glb`: "Female civilian v4", https://sketchfab.com/3d-models/female-civilian-v4-c9d2cc4b52be4319a564228cfd0f4fb4
 - `male_pol_v1.glb`: "Male police v1", https://sketchfab.com/3d-models/male-police-v1-61d17fc13ecd4b88b33e47b2ee5ac39c
 - `female_pol_v2.glb`: "Female police v2", https://sketchfab.com/3d-models/female-police-v2-3e8aedd37db14e8ea9e57310e9840daf
+
+- `new_dancer_1.glb`, `new_dancer_2.glb`, `new_dancer_3.glb`, `worker.glb` (q208): Mixamo characters (Adobe Mixamo, https://www.mixamo.com) under Mixamo's terms, converted by tools/fbx_char.py. The worker's idle is a Mixamo clip (hostage.json, h_worker).
