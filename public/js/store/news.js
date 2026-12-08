@@ -8,9 +8,7 @@ const mapsOut = T(RELEASE_AT.stadium || '2026-12-13T00:00:00-05:00');
 export const NEWS = [
   { to: mapsOut, text: 'NEW MISSIONS 13 DEC: Stadium (London), Winery (Mendoza)', more: 'and Bank (New York) join the full game.' },
   { from: mapsOut, to: T('2027-01-31T00:00:00-05:00'), text: 'OUT NOW: three new missions in the full game:', more: 'Stadium (London), Winery (Mendoza), Bank (New York).' },
-  { full: false, to: T('2026-12-14T00:00:00-05:00'), text: 'HOLIDAY SALE: the full game 50% off, 14 Dec to 4 Jan.' },
-  { full: false, from: T('2026-12-14T00:00:00-05:00'), to: T('2027-01-05T00:00:00-05:00'), text: 'HOLIDAY SALE NOW: the full game 50% off until 4 Jan.' },
-  { to: T('2027-01-31T00:00:00-05:00'), text: 'Through the holidays: physics and graphics upgrades', more: 'on every map, with real recorded movement for everyone.' },
+  { to: T('2027-01-31T00:00:00-05:00'), text: 'Through the holidays: physics and graphics upgrades', more: 'and improved animations on every map.' },
 ];
 
 // the lines for the board: a heading, then each item showing now (at most four lines in all, so the board keeps its room)
