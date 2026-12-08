@@ -7,7 +7,11 @@ The player is moved to each viewpoint first, so the rooms, lamps and models that
 - `run.py [map ...]`: renders those candidates (cap.tmpl.js): four corners of each room at eye height and high, and the outside views.
 - `custom.py [map ...]`: renders hand-placed views from views.json (custom.tmpl.js): `[name, camera xyz, look-at xyz, fov, exposure, floor y]`.
 - `sheet.py <map>`: a contact sheet of a map's candidates to choose from.
+- A view's 7th value is a burst count: that many pictures 0.35 s apart (the Grand Prix's cars). The player stands 3 m behind the
+  camera so his own body stays out of shot. `VIEWS=<file> custom.py` uses another views file.
 
-Pictures in the game (8 Dec 2026): mansion (outside, dusk), terminal (cranes at dusk), grandprix (a garage with its car), airport (the
-terminal at night), casino (the slot floor), stadium (the pitch and stands at night), club (the stage from the balcony), winery (the
-barrel cellar), bank (the banking hall). Saved at 960x540, JPEG quality 80.
+Pictures in the game (8 Dec 2026): mansion (outside, dusk), terminal (low in the yard, a container truck under the cranes, the ship behind), grandprix (on the
+circuit with cars coming down the straight and the pits and lounges to the left: three frames of the same camera combined, as the
+cars come by one at a time), airport (the
+terminal at night), casino (the slot floor), stadium (the pitch and stands at night), club (the stage from the balcony), winery (from a drone: the roof terrace party, the
+front stairs up to it), bank (the banking hall). Saved at 960x540, JPEG quality 80.

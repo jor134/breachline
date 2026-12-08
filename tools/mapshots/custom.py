@@ -1,5 +1,5 @@
 import json, subprocess, os, sys
-V = json.load(open('/tmp/shots/views.json')); tmpl = open('/tmp/shots/custom.tmpl.js').read()
+V = json.load(open(os.environ.get('VIEWS','/tmp/shots/views.json'))); tmpl = open('/tmp/shots/custom.tmpl.js').read()
 for mid, cfg in V.items():
     if len(sys.argv) > 1 and mid not in sys.argv[1:]: continue
     js = tmpl.replace('__MAP__', mid).replace('__TOD__', cfg.get('tod', '')).replace('__VIEWS__', json.dumps(cfg['views'])).replace('__WAIT__', str(cfg.get('wait', 6000)))
