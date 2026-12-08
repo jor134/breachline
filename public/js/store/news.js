@@ -6,9 +6,9 @@ import { RELEASE_AT } from '../core/level.js';
 const T = s => Date.parse(s);
 const mapsOut = T(RELEASE_AT.stadium || '2026-12-13T00:00:00-05:00');
 export const NEWS = [
-  { to: mapsOut, text: 'NEW MISSIONS 13 DEC: Stadium (London), Winery (Mendoza)', more: 'and Bank (New York) join the full game.' },
-  { from: mapsOut, to: T('2027-01-31T00:00:00-05:00'), text: 'OUT NOW: three new missions in the full game:', more: 'Stadium (London), Winery (Mendoza), Bank (New York).' },
-  { to: T('2027-01-31T00:00:00-05:00'), text: 'Through the holidays: physics and graphics upgrades', more: 'and improved animations on every map.' },
+  { to: mapsOut, text: 'NEW MISSIONS 13 DEC: three join the full game.', imgs: ['stadium', 'winery', 'bank'] },
+  { from: mapsOut, to: T('2027-01-31T00:00:00-05:00'), text: 'OUT NOW: three new missions in the full game.', imgs: ['stadium', 'winery', 'bank'] },
+  { to: T('2027-01-31T00:00:00-05:00'), text: 'Coming through the holidays: better physics, graphics', more: 'and animations on every map.' },
 ];
 
 // the lines for the board: a heading, then each item showing now (at most four lines in all, so the board keeps its room)
@@ -16,7 +16,7 @@ export function newsLines(now = Date.now(), full = false) {
   const out = [];
   for (const n of NEWS) {
     if (n.from && now < n.from) continue; if (n.to && now >= n.to) continue; if (n.full === true && !full) continue; if (n.full === false && full) continue;
-    out.push('  ' + n.text); if (n.more) out.push('    ' + n.more);
+    out.push('  ' + n.text); if (n.more) out.push('    ' + n.more); if (n.imgs) out.push({ imgs: n.imgs, h: 150 });
   }
-  return out.length ? ['NEWS', ...out.slice(0, 5)] : [];
+  return out.length ? ['NEWS', ...out.slice(0, 6)] : [];
 }
