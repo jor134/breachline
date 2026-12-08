@@ -28,7 +28,12 @@
   out.suspect = { plantedSlidePerMetre: +(slide / travel).toFixed(2), nan, mocapWeight: +(h.mw || 0).toFixed(2) };
   // standing still: weight goes to the idle clip
   for (let i = 0; i < 90; i++) { h.update(1 / 60); } out.suspectStill = +(h.mw || 0).toFixed(2);
-  snap('suspectIdle', h.g.position); root.remove(h.g);
+  snap('suspectIdle', h.g.position);
+  // shot down: a recorded death plays; the body ends on the floor (hips low), and nothing turns NaN
+  h.target(h.p1.x, h.p1.y, h.p1.z, yaw, 'd', 0); out.deathClip = h.death && h.death.name;
+  for (let i = 0; i < 200; i++) { h.update(1 / 60); h.g.updateMatrixWorld(true); if (i === 25 || i === 60 || i === 199) snap('death' + i, h.g.position); }
+  const hy = sk.gp[sk.role.hips].clone().applyMatrix4(h.g.matrixWorld).y - h.g.position.y; out.deathHipsHeight = +hy.toFixed(2); out.deathNaN = !Number.isFinite(hy);
+  root.remove(h.g);
   // a squad member (Officer) walking across the view
   const oo = new Officer('TEST', new THREE.Object3D()); root.add(oo.g); const o = oo.body; for (let i = 0; i < 100 && !o.skin; i++) await wait(250); out.officerSkin = !!o.skin;
   const head = new THREE.Vector3(), hq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw + Math.PI); let e = -1.5; const feetY = base.y;
@@ -36,7 +41,12 @@
     if (i === 90 || i === 95) snap('officer' + i, new THREE.Vector3(head.x, feetY, head.z));
     if (i > 60) for (const S of ['L', 'R']) { const sk2 = o.skin, fi = sk2.role.foot[S], ti = sk2.par.indexOf(fi), dd = sk2.gp[ti].clone().sub(sk2.gp[fi]); (out['fh' + S] = out['fh' + S] || []).push(Math.round(Math.atan2(dd.x, dd.z) * 180 / Math.PI)); } }
   out.officer = { mocap: !!o.G.mocap, nan: !Number.isFinite(o.skin.gp[o.skin.role.foot.L].x) };
+  // the officer goes down (no feet height = lying): a recorded death, then revived: back on his feet
+  for (let i = 0; i < 150; i++) { o.lastT = performance.now() - 1000 / 60; o.update(head, yaw, [null, null], NaN, hq, { down: true }); oo.g.updateMatrixWorld(true); if (i === 30 || i === 149) snap('odeath' + i, new THREE.Vector3(head.x, feetY, head.z)); }
+  const ohy = o.skin.gp[o.skin.role.hips].clone().applyMatrix4(o.holder.matrixWorld).y - feetY; out.officerDownHips = +ohy.toFixed(2); out.officerDeath = o.G.dead && o.G.dead.name;
+  for (let i = 0; i < 90; i++) { o.lastT = performance.now() - 1000 / 60; o.update(head, yaw, [null, null], feetY, hq, {}); }
+  out.officerUpAgain = !o.G.dead;
   root.remove(oo.g);
-  out.ok = out.loaded > 40 && out.suspectSkin && out.suspect.mocapWeight > 0.95 && !out.suspect.nan && out.suspectStill < 0.1 && out.officer.mocap && !out.officer.nan;
+  out.ok = out.loaded > 40 && out.suspectSkin && out.suspect.mocapWeight > 0.95 && !out.suspect.nan && out.suspectStill < 0.1 && out.officer.mocap && !out.officer.nan && !!out.deathClip && out.deathHipsHeight < 0.4 && !out.deathNaN && !!out.officerDeath && out.officerDownHips < 0.45 && out.officerUpAgain;
   return { out, shots };
 })()
