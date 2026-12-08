@@ -10,8 +10,8 @@ The player is moved to each viewpoint first, so the rooms, lamps and models that
 - A view's 7th value is a burst count: that many pictures 0.35 s apart (the Grand Prix's cars). The player stands 3 m behind the
   camera so his own body stays out of shot. `VIEWS=<file> custom.py` uses another views file.
 
-Pictures in the game (8 Dec 2026): mansion (outside, dusk), terminal (low in the yard, a container truck under the cranes, the ship behind), grandprix (on the
-circuit with cars coming down the straight and the pits and lounges to the left: three frames of the same camera combined, as the
+Pictures in the game (8 Dec 2026): mansion (outside, dusk), terminal (low in a corridor between container stacks, the cranes and a truck at its end), grandprix (on the circuit beside
+the pit wall, cars coming down the straight and the pits and lounges to the left: two frames of the same camera combined, as the
 cars come by one at a time), airport (the
-terminal at night), casino (the slot floor), stadium (the pitch and stands at night), club (the stage from the balcony), winery (from a drone: the roof terrace party, the
-front stairs up to it), bank (the banking hall). Saved at 960x540, JPEG quality 80.
+terminal at night), casino (the slot floor), stadium (the pitch and stands at night), club (the stage from the balcony), winery (from a drone over the west corner at dusk,
+brightened: the roof terrace party and the front stairs up to it), bank (the banking hall). Saved at 960x540, JPEG quality 80.
