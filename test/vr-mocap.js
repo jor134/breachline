@@ -26,6 +26,17 @@
     if (i > 40 && prev[lo]) { slide += Math.hypot(p.x - prev[lo].x, p.z - prev[lo].z); travel += 1.4 / 60; } prev.L = L; prev.R = R;
     if (i === 96 || i === 101 || i === 106) snap('suspect' + i, h.g.position); }
   out.suspect = { plantedSlidePerMetre: +(slide / travel).toFixed(2), nan, mocapWeight: +(h.mw || 0).toFixed(2) };
+  // slide of a foot while it is on the ground (within 2 cm of the lowest it gets), per metre walked, at the suspects' speeds:
+  // a real step keeps it near 0; shuffling feet slide
+  out.groundSlide = {};
+  for (const v of [1.0, 2.2, 2.6, 3.3]) { let gs = 0, tr = 0; const lowY = { L: 9, R: 9 }, pv = {};
+    for (let i = 0; i < 240; i++) { d += v / 60; if (i % 4 === 0) h.target(base.x + side.x * d, base.y, base.z + side.z * d, yaw, 'a', 1); h.update(1 / 60); h.g.updateMatrixWorld(true);
+      // per contact: how far the foot ended up from where it touched down (the net drift, so the test's own uneven stepping of
+      // the body between network updates does not count)
+      for (const S of ['L', 'R']) { const f = fpos(S), on = i > 120 && f.y < lowY[S] + 0.02; if (i > 60) lowY[S] = Math.min(lowY[S], f.y);
+        if (on && !pv[S]) pv[S] = f; else if (on) pv[S + 'e'] = f; else if (pv[S]) { if (pv[S + 'e']) gs += Math.hypot(pv[S + 'e'].x - pv[S].x, pv[S + 'e'].z - pv[S].z); pv[S] = null; pv[S + 'e'] = null; } }
+      if (i > 120) tr += v / 60; }
+    out.groundSlide[v] = +(gs / tr).toFixed(2); }
   // standing still: weight goes to the idle clip
   for (let i = 0; i < 90; i++) { h.update(1 / 60); } out.suspectStill = +(h.mw || 0).toFixed(2);
   snap('suspectIdle', h.g.position);
@@ -47,6 +58,6 @@
   for (let i = 0; i < 90; i++) { o.lastT = performance.now() - 1000 / 60; o.update(head, yaw, [null, null], feetY, hq, {}); }
   out.officerUpAgain = !o.G.dead;
   root.remove(oo.g);
-  out.ok = out.loaded > 40 && out.suspectSkin && out.suspect.mocapWeight > 0.95 && !out.suspect.nan && out.suspectStill < 0.1 && out.officer.mocap && !out.officer.nan && !!out.deathClip && out.deathHipsHeight < 0.4 && !out.deathNaN && !!out.officerDeath && out.officerDownHips < 0.45 && out.officerUpAgain;
+  out.ok = out.loaded > 40 && out.suspectSkin && out.suspect.mocapWeight > 0.95 && Object.values(out.groundSlide).every(x => x < 0.25) && !out.suspect.nan && out.suspectStill < 0.1 && out.officer.mocap && !out.officer.nan && !!out.deathClip && out.deathHipsHeight < 0.4 && !out.deathNaN && !!out.officerDeath && out.officerDownHips < 0.45 && out.officerUpAgain;
   return { out, shots };
 })()

@@ -298,7 +298,7 @@ export class Human {
     this.mlx = up ? vs : 0; this.mlz = up ? vf : 0; this.mdt = dt;
     // only while he is moving: standing, the clips' rifle stance (body turned 55 degrees, feet planted wide) fought his upper body,
     // which faces ahead with the rifle low, so a suspect standing still keeps the hand-made stance (quest-store, 8 Dec)
-    { const moving = Math.max(0, Math.min(1, (this.speed - 0.25) / 0.6)), want = MOCAP.on() && up && !(this.fl & 8) && this.st !== 'z' ? moving : 0; this.mw = (this.mw || 0) + (want - (this.mw || 0)) * Math.min(1, dt * 5); }
+    { const moving = Math.max(0, Math.min(1, (this.speed - 0.15) / 0.35)), want = MOCAP.on() && up && !(this.fl & 8) && this.st !== 'z' ? moving : 0; this.mw = (this.mw || 0) + (want - (this.mw || 0)) * Math.min(1, dt * 5); }
     const yawRate = (fy - (this.lastYaw ?? fy)) / Math.max(dt, 1e-3); this.lastYaw = fy;
     const turning = up && this.speed < 0.4 && Math.abs(yawRate) > 0.9, w = up ? Math.max(Math.min(1, this.speed / 1.3), turning ? 0.35 : 0) : 0, run = up ? Math.max(0, Math.min(1, (this.speed - 1.6) / 1.4)) : 0;
     const sideK = up ? Math.min(1, this.side * this.side * 1.3) : 0;   // sidestepping: shorter, quicker steps, so the feet never cross

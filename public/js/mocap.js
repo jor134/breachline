@@ -13,7 +13,7 @@ export const MOCAP = { ready: false, clips: null, roles: null, R: {}, off: (() =
   set(on) { this.off = !on; try { localStorage.setItem('bl_mocap', on ? '1' : '0'); } catch (e) { } } };
 // directions, counter-clockwise from forward: the angle of travel atan2(x, z), x being the character's left
 const DIRS = [['f', 0], ['fl', 45], ['l', 90], ['bl', 135], ['b', 180], ['br', -135], ['r', -90], ['fr', -45]];
-// gaits by speed (m/s): the clip's own speed is used for the step rate; below the walk the steps get shorter, not slower
+// gaits, slowest first: one is picked by speed (locomote)
 const GAITS = ['walk', 'run', 'sprint'];
 
 let loading = null;
@@ -55,29 +55,37 @@ function end(P) { if (P.w <= 0) return; for (const q of P.q) { if (q.lengthSq() 
 // Returns the blended pose and stride (0..1: how far the feet travel compared with the clip; slow walking takes shorter steps).
 // legLen: this character's leg length (m): a longer-legged character covers more ground per step, so its steps come slower.
 export function locomote(S, P, dt, lx, lz, crouch = 0, idle = 'idle', legLen = 0) {
-  const C = MOCAP.clips, spd = Math.hypot(lx, lz);
+  // speed eased over about a sixth of a second: positions arrive in steps (a network update every ~70 ms), and a frame that
+  // happened to show no movement dropped the stride to nothing and snapped the feet together (the shuffle, quest-store 8 Dec)
+  const C = MOCAP.clips, raw = Math.hypot(lx, lz); S.sp = (S.sp ?? raw) + (raw - (S.sp ?? raw)) * Math.min(1, dt * 6); const spd = S.sp;
   S.u = S.u || 0; S.t = (S.t || 0) + dt;
   // direction, eased (a stop keeps the last direction so the feet settle the way they were going)
-  if (spd > 0.15) { const a = Math.atan2(lx, lz); if (S.dir === undefined) S.dir = a; let d = a - S.dir; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; S.dir += d * Math.min(1, dt * 8); }
+  if (raw > 0.15) { const a = Math.atan2(lx, lz); if (S.dir === undefined) S.dir = a; let d = a - S.dir; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; S.dir += d * Math.min(1, dt * 8); }
   const dir = S.dir || 0;
   // move amount, eased: 0 standing .. 1 at walking speed
   // (a dead zone: a player leaning or looking round moves the headset a little without walking)
-  const mv = Math.max(0, Math.min(1, (spd - 0.2) / 0.7)); S.mv = (S.mv ?? 0) + (mv - (S.mv ?? 0)) * Math.min(1, dt * (mv > (S.mv ?? 0) ? 8 : 5));
+  const mv = Math.max(0, Math.min(1, (spd - 0.15) / 0.3)); S.mv = (S.mv ?? 0) + (mv - (S.mv ?? 0)) * Math.min(1, dt * (mv > (S.mv ?? 0) ? 8 : 5));
   // two directions to mix, by angle
   let deg = dir * 180 / Math.PI, i0 = 0, i1 = 0, wd = 0;
   for (let i = 0; i < 8; i++) { const a0 = DIRS[i][1], a1 = DIRS[(i + 1) % 8][1]; let span = a1 - a0; if (span <= -180) span += 360; let off = deg - a0; while (off < 0) off += 360; while (off >= 360) off -= 360; if (off <= span) { i0 = i; i1 = (i + 1) % 8; wd = off / span; break; } }
-  // two gaits to mix, by speed
+  // one gait at a time, picked by speed (with a margin, so a speed near the boundary does not flicker), cross-faded over a quarter
+  // second. Mixing a walk and a run frame by frame (q197) averaged a planted walking foot with a lifted running one: the feet
+  // shuffled. The step rate follows the ground covered, within 0.75x..1.35x of the clip's own pace; beyond that the steps get
+  // longer or shorter instead (the feet are placed by a leg solve, so any stride works).
   const low = crouch > 0.5, sets = low ? ['cwalk'] : GAITS, sp = sets.map(g => C[g + '_f'].speed);
-  let g0 = 0, g1 = 0, wg = 0; for (let k = 0; k < sets.length - 1; k++) { if (spd > sp[k]) { g0 = k; g1 = k + 1; wg = Math.min(1, (spd - sp[k]) / (sp[k + 1] - sp[k])); } }
-  if (spd <= sp[0]) { g0 = g1 = 0; wg = 0; }
-  // step phase: one loop is two steps; advance by the distance covered against the mixed loops' length, but never slower than
-  // 0.55 of the clip's own rate (slow walking: shorter steps at a natural pace instead of slow motion)
-  const ca = C[sets[g0] + '_f'], cb = C[sets[g1] + '_f'], ks = legLen > 0 ? legLen / MOCAP.legLen : 1, cyc = (ca.cyc + (cb.cyc - ca.cyc) * wg) * ks, dur = ca.dur + (cb.dur - ca.dur) * wg;
-  const rate = Math.max(spd / Math.max(0.1, cyc), S.mv > 0.02 ? 0.55 / dur : 0); S.u = (S.u + rate * dt) % 1;
-  const stride = rate > 0 ? Math.min(1, spd / (rate * cyc)) : 0;
+  let g = Math.min(S.g ?? 0, sets.length - 1);
+  while (g < sets.length - 1 && spd > (sp[g] + sp[g + 1]) / 2 + 0.25) g++;
+  while (g > 0 && spd < (sp[g - 1] + sp[g]) / 2 - 0.25) g--;
+  if (S.low !== low) { S.low = low; S.gPrev = null; }
+  if (g !== S.g) { if (S.g !== undefined) { S.gPrev = S.g; S.fade = 0; } S.g = g; }
+  S.fade = Math.min(1, (S.fade ?? 1) + dt * 4);
+  const cA = C[sets[g] + '_f'], ks = legLen > 0 ? legLen / MOCAP.legLen : 1, cyc = cA.cyc * ks, dur = cA.dur;
+  const rate = S.mv > 0.02 ? Math.max(0.75 / dur, Math.min(1.35 / dur, spd / Math.max(0.1, cyc))) : 0; S.u = (S.u + rate * dt) % 1;
+  const stride = rate > 0 ? Math.min(1.4, spd / (rate * cyc)) : 0;
+  const gaits = S.gPrev !== null && S.gPrev !== undefined && S.fade < 1 && S.gPrev < sets.length ? [[S.gPrev, 1 - S.fade], [g, S.fade]] : [[g, 1]];
   begin(P);
   const wMove = S.mv;
-  for (const [gi, gw] of [[g0, 1 - wg], [g1, wg]]) for (const [di, dw] of [[i0, 1 - wd], [i1, wd]]) {
+  for (const [gi, gw] of gaits) for (const [di, dw] of [[i0, 1 - wd], [i1, wd]]) {
     const w = gw * dw * wMove; if (w < 0.01) continue; const c = C[sets[gi] + '_' + DIRS[di][0]]; sample(c, S.u * c.dur, _tmp);
     // a slow walk takes shorter steps: the feet travel only as far as the ground passes
     _tmp.feet[0].x *= stride; _tmp.feet[0].z *= stride; _tmp.feet[1].x *= stride; _tmp.feet[1].z *= stride;
