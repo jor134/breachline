@@ -4,6 +4,9 @@ import { loadM4, loadSidearm, loadNades } from './m4.js';
 import { CHARS_ON, SUSPECT_MODELS, CIV_FILES, loadChar, loadCivilian, Skin, mirror, align2 } from './chars.js';
 const HQ = typeof location === 'undefined' || !new URLSearchParams(location.search).get('lite') || !!new URLSearchParams(location.search).get('m4');   // ?lite=1 (tests) keeps the built-in rifle unless &m4=1
 import { sheen, vertexSheen } from './mats.js';
+// motion-captured legs (quest-store, 8 Dec 2026): walking, running and standing come from real recorded movement
+import { MOCAP, loadMocap, locomote, makePose } from './mocap.js';
+if (CHARS_ON && typeof fetch === 'function') loadMocap();
 import { SOFT } from './gfx.js';
 let blobGeo = null; const makeBlob = r => { if (!blobGeo) { blobGeo = new THREE.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2); } const m = new THREE.Mesh(blobGeo, SOFT.blob); m.scale.set(r * 2, 1, r * 2); m.renderOrder = 3; return m; };   // soft round shadow on the floor
 import { WIRE_HEX } from './shared.js';
@@ -143,6 +146,9 @@ const SKIN = [0x8a5a3c, 0xc79a7b, 0x6b4630, 0xd8ad8c];
 const JACKET = [[0x5f6340, 0x33291f, 0x1f232b, 0x8b8b86], [0x4a4f5c, 0x2a2a2a, 0x2b2f38, 0x6e6a60]];
 const HOODIE = [[0x2e2e30, 0x4a4b4e, 0x7a3fa0, 0x2aa0b0], [0x3b3f48, 0x2a2c30, 0xa03030, 0x1a1a1a]];
 const CIVC = [[0xd9d2c2, 0x4a5568, 0x3a2a1c], [0x8fa8c8, 0x3b3b3b, 0x151515], [0xc88f8f, 0x565a70, 0x6a4a2a], [0xe0d8c8, 0x6b5a48, 0x9a9a9a]];
+// two-bone solve for the suspects' motion-captured legs (the squad's own copy lives in Body.attachSkin): where the knee goes
+const _mA = new THREE.Vector3(), _mB = new THREE.Vector3(), _mC = new THREE.Vector3();
+function kneeAt(root, tgt, L1, L2, pole, out) { const d = _mA.copy(tgt).sub(root), len = Math.max(0.02, d.length()); d.multiplyScalar(1 / len); const dd = Math.min(len, L1 + L2 - 0.002), along = (L1 * L1 - L2 * L2 + dd * dd) / (2 * dd), h = Math.sqrt(Math.max(0, L1 * L1 - along * along)); _mB.copy(pole).addScaledVector(d, -pole.dot(d)).normalize(); return out.copy(root).addScaledVector(d, along).addScaledVector(_mB, h); }
 export class Human {
   constructor(kind, v, id = 0) {
     const s = kind === 's', skin = SKIN[v % 4]; let up, sleeve, hand, leg, shoe, sole = 0xe8e8e8;
@@ -215,10 +221,31 @@ export class Human {
         const hp = _q2.copy(this.body.quaternion).multiply(l.hip.quaternion); mirror(hp, D.hp[k]); mirror(hp.multiply(l.knee.quaternion), D.kn[k]); }
       sk.hipsOff.set(0, this.body.position.y, 0);
     }
+    // motion-captured legs and hips, blended over the stick rig's by this.mw (see update)
+    const mw = !rest && MOCAP.on() && this.mw > 0.01 ? this.mw : 0, F = this.Df || (this.Df = [new THREE.Quaternion(), new THREE.Quaternion()]);
+    F[0].copy(D.kn[0]); F[1].copy(D.kn[1]);
+    if (mw) {
+      const L = this.legLen || (this.legLen = sk.restP[r.thigh.L].distanceTo(sk.restP[r.shin.L]) + sk.restP[r.shin.L].distanceTo(sk.restP[r.foot.L]));
+      const P = locomote(this.ms || (this.ms = {}), this.mp || (this.mp = makePose()), this.mdt || 0, this.mlx || 0, this.mlz || 0, this.fl & 2 ? 1 : 0, this.fl & 1 ? 'aim' : 'idle', L), R = MOCAP.R;
+      // legs: a two-bone solve to the recorded foot positions (like the squad's), so the knees bend the right way whatever the
+      // model's proportions; the knee points where the recorded thigh points it. Blended with the stick rig's angles by mw.
+      const LG = this.mleg || (this.mleg = ['L', 'R'].map(S => { const t = sk.restP[r.thigh[S]], k2 = sk.restP[r.shin[S]], f = sk.restP[r.foot[S]];
+        const ti = sk.par.indexOf(r.foot[S]), toe = ti >= 0 ? sk.restP[ti].clone().sub(f) : new THREE.Vector3(0, 0, 1);
+        return { S, yaw0: Math.atan2(toe.x, toe.z), foot: f.clone(), d0: k2.clone().sub(t).normalize(), s0: f.clone().sub(k2).normalize(), L1: t.distanceTo(k2), L2: k2.distanceTo(f), ft: new THREE.Vector3(), knee: new THREE.Vector3(), pole: new THREE.Vector3(), tq: new THREE.Quaternion(), sq: new THREE.Quaternion() }; }));
+      for (const [S, k] of [['R', 1], ['L', 0]]) { const Lg = LG[S === 'L' ? 0 : 1];
+        Lg.ft.copy(Lg.foot).addScaledVector(P.feet[S === 'L' ? 0 : 1], L); Lg.pole.set(0, 0, 1).applyQuaternion(P.q[R['thigh' + S]]);
+        Lg.th = gp => { kneeAt(gp, Lg.ft, Lg.L1, Lg.L2, Lg.pole, Lg.knee); align2(Lg.d0, _kneeFwd, _mC.copy(Lg.knee).sub(gp), Lg.pole, Lg.tq).multiply(sk.restQ[r.thigh[S]]); return mw >= 1 ? Lg.tq : sk.rig(r.thigh[S], D.hp[k], _q1).slerp(Lg.tq, mw).clone(); };
+        Lg.sh = gp => { align2(Lg.s0, _kneeFwd, _mC.copy(Lg.ft).sub(gp), Lg.pole, Lg.sq).multiply(sk.restQ[r.shin[S]]); return mw >= 1 ? Lg.sq : sk.rig(r.shin[S], D.kn[k], _q1).slerp(Lg.sq, mw).clone(); };
+        F[k].slerp(_q2.copy(P.q[R['foot' + S]]).multiply(_q4.setFromAxisAngle(UPY, -Lg.yaw0)), mw); }
+      D.b.slerp(P.q[R.hips], mw * 0.7);
+      // hips: the recorded sway and bob, but not the rifle stance's lowered hips (the legs stay nearly straight, as the stick rig's do)
+      this.mhy = (this.mhy ?? P.hips.y) + (P.hips.y - (this.mhy ?? P.hips.y)) * Math.min(1, (this.mdt || 0) * 1.5);
+      sk.hipsOff.set(P.hips.x * L * mw, sk.hipsOff.y + (P.hips.y - this.mhy) * L * mw, P.hips.z * L * mw);
+    }
     W.clear(); let n = 0; const put = (i, Dq) => { if (i >= 0) W.set(i, sk.rig(i, Dq, q[n++])); };
     put(r.hips, D.b); r.spine.forEach((i, k) => put(i, _q3.copy(D.b).slerp(D.u, (k + 1) / r.spine.length))); put(r.neck, rest ? D.u : _q4.copy(D.u).multiply(_q2.setFromAxisAngle(UPY, (this.hl || 0) * 0.35))); put(r.head, rest ? D.u : _q4.copy(D.u).multiply(_q2.setFromAxisAngle(UPY, (this.hl || 0) * 0.85)));
     // model right (-x) <- rig +x side (index 1); model left <- rig index 0
-    for (const [S, k] of [['R', 1], ['L', 0]]) { put(r.up[S], D.sh[k]); put(r.fore[S], D.el[k]); put(r.hand[S], D.el[k]); put(r.thigh[S], D.hp[k]); put(r.shin[S], D.kn[k]); put(r.foot[S], D.kn[k]); }
+    for (const [S, k] of [['R', 1], ['L', 0]]) { put(r.up[S], D.sh[k]); put(r.fore[S], D.el[k]); put(r.hand[S], D.el[k]); if (mw) { const Lg = this.mleg[S === 'L' ? 0 : 1]; W.set(r.thigh[S], Lg.th); W.set(r.shin[S], Lg.sh); } else { put(r.thigh[S], D.hp[k]); put(r.shin[S], D.kn[k]); } put(r.foot[S], F[k]); }
     sk.solve(W);
     if (!rest && this.gun && this.gun.parent === this.g) { if (this.hold) this.holdRifle(sk, r, W); else this.gunToHand(sk, r); }
   }
@@ -247,6 +274,9 @@ export class Human {
     const st = this.st, up = !!UPRIGHT[st], vx = (p.x - px) / Math.max(dt, 1e-3), vz = (p.z - pz) / Math.max(dt, 1e-3), fy = this.g.rotation.y, sf = Math.sin(fy), cf = Math.cos(fy);
     const vf = vx * sf + vz * cf, vs = vx * cf - vz * sf, vl = Math.hypot(vf, vs) || 1;
     this.fwd += ((up ? vf / vl : 1) - this.fwd) * Math.min(1, dt * 6); this.side += ((up ? vs / vl : 0) - this.side) * Math.min(1, dt * 6);
+    // motion capture for the legs while upright and on his feet (not working on someone): his velocity in his own frame (x his left)
+    this.mlx = up ? vs : 0; this.mlz = up ? vf : 0; this.mdt = dt;
+    { const want = MOCAP.on() && up && !(this.fl & 8) && this.st !== 'z' ? 1 : 0; this.mw = (this.mw || 0) + (want - (this.mw || 0)) * Math.min(1, dt * 6); }
     const yawRate = (fy - (this.lastYaw ?? fy)) / Math.max(dt, 1e-3); this.lastYaw = fy;
     const turning = up && this.speed < 0.4 && Math.abs(yawRate) > 0.9, w = up ? Math.max(Math.min(1, this.speed / 1.3), turning ? 0.35 : 0) : 0, run = up ? Math.max(0, Math.min(1, (this.speed - 1.6) / 1.4)) : 0;
     const sideK = up ? Math.min(1, this.side * this.side * 1.3) : 0;   // sidestepping: shorter, quicker steps, so the feet never cross
@@ -529,8 +559,8 @@ export class Body {
       // quest-store: the forearm takes its roll from the hand (the back of the hand at rest -> the back of the hand now), not from the
       // elbow's bend direction. Rolled by the elbow, the right forearm ended up turned against the hand and the wrist looked twisted.
       this.fns['fo' + S] = (gp) => { if (!H.on) return null; return align2(H.fo0, H.b0, tmpA.copy(H.wp).sub(gp), H.b1, IKq).multiply(sk.restQ[r.fore[S]]).clone(); };
-      this.fns['th' + S] = (gp) => { elbowAt(gp, Lg.ft, Lg.L1, Lg.L2, _kneeFwd, Lg.knee); return align2(Lg.d0, _kneeFwd, tmpA.copy(Lg.knee).sub(gp), _kneeFwd, IKq).multiply(sk.restQ[r.thigh[S]]).clone(); };
-      this.fns['sh' + S] = (gp) => align2(Lg.s0, _kneeFwd, tmpA.copy(Lg.ft).sub(gp), _kneeFwd, IKq).multiply(sk.restQ[r.shin[S]]).clone();
+      this.fns['th' + S] = (gp) => { const kp = Lg.pole || _kneeFwd; elbowAt(gp, Lg.ft, Lg.L1, Lg.L2, kp, Lg.knee); return align2(Lg.d0, _kneeFwd, tmpA.copy(Lg.knee).sub(gp), kp, IKq).multiply(sk.restQ[r.thigh[S]]).clone(); };
+      this.fns['sh' + S] = (gp) => align2(Lg.s0, _kneeFwd, tmpA.copy(Lg.ft).sub(gp), Lg.pole || _kneeFwd, IKq).multiply(sk.restQ[r.shin[S]]).clone();
     }
   }
   poseSkin(headPos, yaw, hands, feetY, headQ, dt, o = {}) {
@@ -577,7 +607,11 @@ export class Body {
         else H.thumb.forEach((j, s) => sk.bones[j.i].quaternion.copy(sk.rq[j.i]).multiply(_q3.setFromAxisAngle(j.ax, c.t * [0.35, 0.65, 0.55][s])));   // wraps round a grip
       } else { sk.str[r.fore[S]] = sk.str[r.hand[S]] = 1; for (const i of [r.up[S], r.fore[S], r.hand[S]]) W.set(i, sk.rig(i, _q3.identity(), new THREE.Quaternion())); }
       W.set(r.thigh[S], this.fns['th' + S]); W.set(r.shin[S], this.fns['sh' + S]);
-      if (!down && r.foot[S] >= 0) { const Lg = this.H['leg' + S]; W.set(r.foot[S], Lg.fq.setFromAxisAngle(UPY, Lg.out - Lg.yaw0 - Gt.lag).multiply(sk.restQ[r.foot[S]])); }   // feet left behind by a turn keep their old heading too
+      if (!down && r.foot[S] >= 0) { const Lg = this.H['leg' + S];
+        // motion capture: the foot's own roll (heel strike, toe off), turned by any lag from turning on the spot
+        // (the model's rest foot is first turned to face forward: its own rest heading yaw0 would otherwise add to the recorded one)
+        if (Gt.mocap) W.set(r.foot[S], sk.rig(r.foot[S], Lg.fq.setFromAxisAngle(UPY, -Gt.lag).multiply(this.mp.q[MOCAP.R['foot' + S]]).multiply(_q3.setFromAxisAngle(UPY, -Lg.yaw0)), new THREE.Quaternion()));
+        else W.set(r.foot[S], Lg.fq.setFromAxisAngle(UPY, Lg.out - Lg.yaw0 - Gt.lag).multiply(sk.restQ[r.foot[S]])); }   // feet left behind by a turn keep their old heading too
     }
     sk.solve(W);
   }
@@ -603,6 +637,26 @@ export class Body {
     const shift = A > 0 || still ? 0 : Math.sin(Gt.idle * 0.33);   // standing: weight on one leg, then the other
     Gt.hipX = (A > 0 ? 0.025 * Math.sin(Gt.ph) * Gt.w : 0.02 * shift); Gt.lean = (0.1 * run + 0.04 * Gt.w) * Math.max(0, dz) - 0.05 * Gt.w * Math.max(0, -dz);
     const kick = Gt.kick > 0 ? Math.sin(Math.PI * (1 - Gt.kick / 0.5)) : 0; if (Gt.kick > 0) Gt.kick -= dt;
+    // motion capture (quest-store, 8 Dec 2026): the feet follow recorded walking, running and standing, blended by speed and
+    // direction (js/mocap.js); the leg solve below still bends the knees to reach them, so stairs, crouching and any leg length work.
+    // Off for your own body when you choose (o.ownLegs false), while falling, and until the clips have loaded.
+    Gt.mocap = MOCAP.on() && !still && o.mocap !== false;
+    if (Gt.mocap) {
+      const P = locomote(this.ms || (this.ms = {}), this.mp || (this.mp = makePose()), dt, lvx, lvz, drop > 0.25 ? 1 : 0, 'aim', this.legLen * scale), R = MOCAP.R, L = this.legLen;
+      const cl = Math.cos(Gt.lag), sl = Math.sin(Gt.lag);
+      for (let k = 0; k < 2; k++) {
+        const Lg = k ? Hr : Hl, S = k ? 'R' : 'L', f = Lg.ft.copy(Lg.foot).addScaledVector(P.feet[k], L * scale), x0 = f.x, z0 = f.z;
+        f.x = x0 * cl - z0 * sl; f.z = x0 * sl + z0 * cl;
+        if (k === 1 && kick) { f.z += 0.55 * kick; f.y += 0.5 * kick; }
+        // the knee points where the recorded thigh points it (feet turned out in the rifle stance turn the knees with them)
+        (Lg.pole || (Lg.pole = new THREE.Vector3())).set(0, 0, 1).applyQuaternion(P.q[R['thigh' + S]]).applyAxisAngle(UPY, -Gt.lag);
+        Gt.feet[k].copy(f);
+      }
+      // hips: the sway and bob only (the height comes from your real head height)
+      Gt.hy = (Gt.hy ?? P.hips.y) + (P.hips.y - (Gt.hy ?? P.hips.y)) * Math.min(1, dt * 1.5);
+      Gt.hipX = P.hips.x * L; Gt.lean = 0; Gt.hipDrop = -(P.hips.y - Gt.hy) * L;
+    } else { Hl.pole = Hr.pole = null; }
+    if (!Gt.mocap) {
     const cl = Math.cos(Gt.lag), sl = Math.sin(Gt.lag);
     for (let k = 0; k < 2; k++) {
       const Lg = k ? Hr : Hl, sg = k ? -1 : 1, ph = Gt.ph + (k ? Math.PI : 0), f = Lg.ft.copy(Lg.foot);
@@ -614,14 +668,15 @@ export class Body {
       if (k === 1 && kick) { f.z += 0.55 * kick; f.y += 0.5 * kick; }   // the right boot into the door
       Gt.feet[k].copy(f);
     }
+    }
     // stairs and slopes: drop each foot to the ground under it; the hips come down to the lower one
-    Gt.hipDrop = 0;
+    if (!Gt.mocap) Gt.hipDrop = 0;
     if (GROUND.y && !still && Number.isFinite(feetY)) {
       let lo = 0; const d = [0, 0];
       for (let k = 0; k < 2; k++) { const f = (k ? Hr : Hl).ft, wpos = a3.copy(f).applyMatrix4(hd.matrixWorld), gy = GROUND.y(wpos.x, wpos.z, feetY + 0.5); d[k] = gy === null || !Number.isFinite(gy) ? 0 : Math.max(-0.45, Math.min(0.45, gy - feetY)); lo = Math.min(lo, d[k]); }
       Hl.ft.y += d[0]; Hr.ft.y += d[1]; Gt.sink += (lo - Gt.sink) * Math.min(1, dt * 10); Gt.hipDrop = -Gt.sink;
     }
-    Gt.hipDrop += A > 0 ? (A * A) / (this.legLen * 2) + Math.abs(Math.sin(Gt.ph)) * 0.015 * Gt.w : 0;
+    if (!Gt.mocap) Gt.hipDrop += A > 0 ? (A * A) / (this.legLen * 2) + Math.abs(Math.sin(Gt.ph)) * 0.015 * Gt.w : 0;
   }
   kick() { this.G.kick = 0.5; }
   // hands: [left, right], each { pos, quat, pose? } or null. o: { down, stride (0..1, your own legs walk smaller) }

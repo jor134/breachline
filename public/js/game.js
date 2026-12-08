@@ -7,6 +7,8 @@ import { loadCar, loadParkedCars } from './car.js';
 import { setEnvInside } from './mats.js';
 import { gfxMode, gfxLabel, toggleGfx, applyGfx } from './store/gfxmode.js';
 import { DBG } from './store/debug.js';
+// motion-captured movement: the debug switch in SETTINGS
+import { MOCAP } from './mocap.js';
 import { CHARS, charReady, charsIdle } from './chars.js';
 import { voiceState, initAudio, setListener, setAmbience, setOccluder, sfx, setMusic } from './audio.js';
 import { makeWeather } from './weather.js';
@@ -842,7 +844,7 @@ function showSettings() {
   const c = storeUI.callsign ? storeUI.callsign() : nameIn.value;
   panel.draw('SETTINGS', 'Callsign ' + c + (storeUI.edition ? '   ·   ' + storeUI.edition() : ''), ['Your callsign is what other players see.', 'Voice chat: ' + (voice.on ? (voice.mic ? 'on' : 'on, the microphone is not allowed yet') : 'off') + '.', 'Point at a button and pull the trigger.'],
     [['CALLSIGN: ' + String(c).split('-')[0], 'st:word'], ['NUMBER: ' + (String(c).split('-')[1] || ''), 'st:num'], [voice.on && !voice.mic ? 'VOICE CHAT: ALLOW MIC' : 'VOICE CHAT: ' + (voice.on ? 'ON' : 'OFF'), 'st:voice'], ['MUSIC: ' + (S.music === false ? 'OFF' : 'ON'), 'st:music'],
-      ['SUPPRESSOR: ' + (SUPP.on ? 'ON' : 'OFF'), 'supp'], [gfxLabel(), 'gfx'], ...(S.mode === 'vr' && !inMenu ? [['BODY FIT', 'fit:open']] : []), ...(!inMenu ? [['TUTORIAL', 'st:tut']] : []), ['CREDITS', 'st:credits:0'], ['BACK', 'set:back']]);
+      ['SUPPRESSOR: ' + (SUPP.on ? 'ON' : 'OFF'), 'supp'], [gfxLabel(), 'gfx'], ...(DBG.on ? [['MOVEMENT: ' + (MOCAP.off ? 'CLASSIC' : 'RECORDED'), 'set:mocap']] : []), ...(S.mode === 'vr' && !inMenu ? [['BODY FIT', 'fit:open']] : []), ...(!inMenu ? [['TUTORIAL', 'st:tut']] : []), ['CREDITS', 'st:credits:0'], ['BACK', 'set:back']]);
 }
 function pickMission(id) {
   sfx.click(); S.nextMap = id; S.bstep = 'opts'; if (S.khPick) khFetch(id); showLobbyPanel();
@@ -923,6 +925,8 @@ function tryPanel(o, d) {
   if (act === 'blist') { sfx.click(); S.bstep = 'list'; S.bpage = 0; showLobbyPanel(); return true; }
   if (act === 'bmenu') { sfx.click(); S.bstep = 'menu'; showLobbyPanel(); return true; }
   if (act === 'set:open') { sfx.click(); showSettings(); return true; }
+  // debug: the motion-captured walk or the old hand-made one, to compare (js/mocap.js)
+  if (act === 'set:mocap') { sfx.click(); MOCAP.set(MOCAP.off); showSettings(); return true; }
   if (act === 'set:back') { sfx.click(); if (S.menu) toggleMenu(true); else { S.panel = 'lobby'; S.bstep = 'menu'; showLobbyPanel(); } return true; }
   if (act === 'bpage') { sfx.click(); S.bpage = (S.bpage | 0) + 1; showLobbyPanel(); return true; }
   if (act === 'end') { net.send({ t: 'end' }); toggleMenu(false); return true; }
@@ -1819,7 +1823,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q196';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q197';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
