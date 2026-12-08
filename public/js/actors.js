@@ -1,11 +1,13 @@
 // Characters, the player's own body, weapons and bombs. Each rigid piece is one merged mesh with vertex colours (one draw call).
 import * as THREE from '../vendor/three.module.min.js';
 import { loadM4, loadSidearm, loadNades } from './m4.js';
-import { CHARS_ON, SUSPECT_MODELS, CIV_FILES, loadChar, loadCivilian, Skin, mirror, align2 } from './chars.js';
+import { CHARS_ON, SUSPECT_MODELS, CIV_FILES, civIndex, loadChar, loadCivilian, Skin, mirror, align2 } from './chars.js';
 const HQ = typeof location === 'undefined' || !new URLSearchParams(location.search).get('lite') || !!new URLSearchParams(location.search).get('m4');   // ?lite=1 (tests) keeps the built-in rifle unless &m4=1
 import { sheen, vertexSheen } from './mats.js';
 // motion-captured legs (quest-store, 8 Dec 2026): walking, running and standing come from real recorded movement
-import { MOCAP, loadMocap, locomote, makePose, deathPose, DEATHS } from './mocap.js';
+import { MOCAP, loadMocap, locomote, makePose, deathPose, clipPose, DEATHS } from './mocap.js';
+// where the officers are (your head and the others'), set by the game each frame: a hostage waits in despair, and waves for help once one is close
+export const NEAR = [];
 if (CHARS_ON && typeof fetch === 'function') loadMocap();
 import { SOFT } from './gfx.js';
 let blobGeo = null; const makeBlob = r => { if (!blobGeo) { blobGeo = new THREE.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2); } const m = new THREE.Mesh(blobGeo, SOFT.blob); m.scale.set(r * 2, 1, r * 2); m.renderOrder = 3; return m; };   // soft round shadow on the floor
@@ -181,11 +183,11 @@ export class Human {
     else if (s) { this.gun = makeRifle(); this.gun.position.set(0, -0.3, 0.03); this.gun.rotation.set(-HP, 0, Math.PI); this.arms[1].el.add(this.gun); }
     this.did = id; this.kind = kind; this.st = ''; this.first = true; this.flashT = 0; this.flinch = 0; this.phase = Math.random() * 6; this.idle = Math.random() * 9; this.speed = 0;
     this.fwd = 1; this.side = 0; this.fl = 0; this.fl0 = 0; this.rlT = 0; this.buckle = 0; this.footSink = 0; this.phase0 = Math.random() * 6;
-    this.female = !s && /^female/.test(CIV_FILES[(((id * 7 + v * 3) % CIV_FILES.length) + CIV_FILES.length) % CIV_FILES.length]);   // the civilian model loadCivilian picks below (hostage voices match it)
+    this.female = !s && /^female/.test(CIV_FILES[civIndex(id, v)]);   // the civilian model loadCivilian picks below (hostage voices match it)
     this.p0 = new THREE.Vector3(); this.p1 = new THREE.Vector3(); this.y0 = 0; this.y1 = 0; this.it = 0; this.dur = 0.07; this.lastT = 0;
     this.cur = Object.assign({}, REST); this.tgt = Object.assign({}, REST); this.blob = makeBlob(0.5); g.traverse(o => { if (o.isMesh) o.receiveShadow = true; });
     // everyone wears a downloaded model (suspects, the boss in his suit, civilians); the stick rig above keeps animating, invisibly, and drives its bones
-    if (CHARS_ON) (s ? loadChar(v === 4 ? 'boss' : SUSPECT_MODELS[v % SUSPECT_MODELS.length]) : loadCivilian(id * 7 + v * 3)).then(t => t && this.attachSkin(t)).catch(e => console.warn('character model not loaded', e));
+    if (CHARS_ON) (s ? loadChar(v === 4 ? 'boss' : SUSPECT_MODELS[v % SUSPECT_MODELS.length]) : loadCivilian(civIndex(id, v))).then(t => t && this.attachSkin(t)).catch(e => console.warn('character model not loaded', e));
   }
   attachSkin(tpl) {
     const g = this.g, keepQ = g.quaternion.clone(), keepP = g.position.clone(); g.position.set(0, 0, 0); g.quaternion.identity(); g.updateMatrixWorld(true);
@@ -212,6 +214,32 @@ export class Human {
       }
     }
     g.position.copy(keepP); g.quaternion.copy(keepQ);
+  }
+  // A hostage's death (Mixamo clips, tools/hostage_bake.py): executed by a suspect, the assassination (the game marks it from the
+  // suspect's shots, game.js 'ns'); otherwise doubling over, or one of the rifle pack's falls. Kneeling when it happens, the clip
+  // joins at the moment its hips come down to kneeling height (k0); already down when first seen, its last frame.
+  civDeath(prev) {
+    const C = MOCAP.clips, exec = this.dieAs && performance.now() / 1000 - this.dieAsT < 1.5;
+    const kneel = prev && !UPRIGHT[prev] && prev !== 'x', name = exec && C.h_die_exec ? 'h_die_exec' : (kneel || (this.did | 0) % 2) && C.h_die_kick ? 'h_die_kick' : DEATHS[((this.did | 0) * 7) % DEATHS.length], c = C[name];
+    return { name, t: !prev ? 99 : UPRIGHT[prev] || prev === 'x' || !c || c.k0 === undefined ? 0 : c.k0 };
+  }
+  // Hostage clips each frame. Full body: held as a shield, "taken hostage" (once, then its last frame). Upper body only, over the
+  // kneeling legs the server counts on for its hit spheres: waiting ('w'), despair (hands to the head), or waving for help once an
+  // officer is within 10 m (one of two waves, by person); a non-fatal hit, the flinch (h_hit) for its length. Kneeling with hands
+  // up, restrained, lying: the hand-made poses as before.
+  hostageAnim(dt) {
+    const C = MOCAP.clips; if (this.kind !== 'c' || !this.skin || !MOCAP.on() || !C || !C.h_defeat) { this.full = null; this.layW = 0; return; }
+    const st = this.st, p = this.g.position;
+    this.full = st === 'x' && C.h_taken ? { name: 'h_taken', t: (this.takenT = (this.takenT || 0) + dt), hold: true } : null;
+    if (this.hitT !== undefined && this.hitT >= 0) { this.hitT += dt; if (this.hitT > C.h_hit.dur) this.hitT = -1; }
+    let want = null;
+    if (this.hitT >= 0 && (st === 'w' || st === 'y')) want = 'h_hit';
+    else if (st === 'w') { let near = false; for (const q of NEAR) if (Math.abs(q.y - p.y - 1.5) < 2 && Math.hypot(q.x - p.x, q.z - p.z) < 10) { near = true; break; } want = near ? ((this.did | 0) % 2 ? 'h_wave' : 'h_wave_hurt') : 'h_defeat'; }
+    // a new clip fades the layer out, swaps, and fades back in (the flinch cuts in at once)
+    if (want !== this.lay) { if (want === 'h_hit' || !this.lay || this.layW < 0.05) { this.lay = want; this.layT = want === 'h_hit' ? this.hitT : (this.did | 0) * 1.7; } }
+    const tw = want && want === this.lay ? 1 : 0; this.layW = (this.layW || 0) + (tw - (this.layW || 0)) * Math.min(1, dt * (this.lay === 'h_hit' ? 8 : 3));
+    if (this.lay) this.layT = this.lay === 'h_hit' ? this.hitT : this.layT + dt;
+    if (!this.lay || this.layW < 0.01) { this.layW = 0; if (!want) this.lay = null; }
   }
   // copy the stick rig's joints onto the model's bones (mirrored, so the rifle sits in the right hand)
   poseSkin(rest) {
@@ -245,14 +273,15 @@ export class Human {
       sk.hipsOff.set(P.hips.x * L * mw, sk.hipsOff.y + (P.hips.y - this.mhy) * L * mw, P.hips.z * L * mw);
     }
     // a recorded death: every joint from the clip, the hips carrying the fall (forwards, backwards, sideways) across the floor
-    if (!rest && this.death && MOCAP.on()) {
-      const P = deathPose(this.death.name, this.death.t, this.dp || (this.dp = makePose())), R = MOCAP.R;
+    const FB = !rest && MOCAP.on() ? this.death || this.full : null;
+    if (FB) {
+      const P = deathPose(FB.name, FB.t, this.dp || (this.dp = makePose())), R = MOCAP.R;
       const L = this.legLen || (this.legLen = sk.restP[r.thigh.L].distanceTo(sk.restP[r.shin.L]) + sk.restP[r.shin.L].distanceTo(sk.restP[r.foot.L]));
       W.clear(); let m = 0; const set = (i, Dq) => { if (i >= 0) W.set(i, sk.rig(i, Dq, q[m++])); };
       set(r.hips, P.q[R.hips]); r.spine.forEach((i, k) => set(i, P.q[R['spine' + Math.min(2, Math.round(k * 2 / Math.max(1, r.spine.length - 1)))]])); set(r.neck, P.q[R.neck]); set(r.head, P.q[R.head]);
       for (const S of ['L', 'R']) { set(r.up[S], P.q[R['up' + S]]); set(r.fore[S], P.q[R['fore' + S]]); set(r.hand[S], P.q[R['hand' + S]]); set(r.thigh[S], P.q[R['thigh' + S]]); set(r.shin[S], P.q[R['shin' + S]]);
         const ti = sk.par.indexOf(r.foot[S]), toe = ti >= 0 ? sk.restP[ti].clone().sub(sk.restP[r.foot[S]]) : null; set(r.foot[S], _q2.copy(P.q[R['foot' + S]]).multiply(_q4.setFromAxisAngle(UPY, toe ? -Math.atan2(toe.x, toe.z) : 0))); sk.str[r.fore[S]] = sk.str[r.hand[S]] = 1; }
-      sk.hipsOff.set(P.hips.x * L, P.hips.y * L, P.hips.z * L);
+      sk.hipsOff.set(FB.hold ? 0 : P.hips.x * L, P.hips.y * L, FB.hold ? 0 : P.hips.z * L);   // held as a shield: he places her, the clip only bends her
       sk.solve(W);
       if (this.gun && this.gun.parent === this.g) this.gunToHand(sk, r);
       return;
@@ -261,6 +290,11 @@ export class Human {
     put(r.hips, D.b); r.spine.forEach((i, k) => put(i, _q3.copy(D.b).slerp(D.u, (k + 1) / r.spine.length))); put(r.neck, rest ? D.u : _q4.copy(D.u).multiply(_q2.setFromAxisAngle(UPY, (this.hl || 0) * 0.35))); put(r.head, rest ? D.u : _q4.copy(D.u).multiply(_q2.setFromAxisAngle(UPY, (this.hl || 0) * 0.85)));
     // model right (-x) <- rig +x side (index 1); model left <- rig index 0
     for (const [S, k] of [['R', 1], ['L', 0]]) { put(r.up[S], D.sh[k]); put(r.fore[S], D.el[k]); put(r.hand[S], D.el[k]); if (mw) { const Lg = this.mleg[S === 'L' ? 0 : 1]; W.set(r.thigh[S], Lg.th); W.set(r.shin[S], Lg.sh); } else { put(r.thigh[S], D.hp[k]); put(r.shin[S], D.kn[k]); } put(r.foot[S], F[k]); }
+    // a hostage's upper-body clip over the kneeling legs (hostageAnim): spine, neck, head and arms from the clip, by its weight
+    if (!rest && this.lay && this.layW > 0) { const P = clipPose(this.lay, this.layT, this.lp || (this.lp = makePose())), R = MOCAP.R;
+      if (P) { const mix = (i, Dq) => { const cur = W.get(i); if (i < 0 || !cur || typeof cur === 'function') return; cur.slerp(sk.rig(i, Dq, _q2), this.layW); };
+        r.spine.forEach((i, k) => mix(i, P.q[R['spine' + Math.min(2, Math.round(k * 2 / Math.max(1, r.spine.length - 1)))]])); mix(r.neck, P.q[R.neck]); mix(r.head, P.q[R.head]);
+        for (const S of ['L', 'R']) { mix(r.up[S], P.q[R['up' + S]]); mix(r.fore[S], P.q[R['fore' + S]]); mix(r.hand[S], P.q[R['hand' + S]]); } } }
     sk.solve(W);
     if (!rest && this.gun && this.gun.parent === this.g) { if (this.hold) this.holdRifle(sk, r, W); else this.gunToHand(sk, r); }
   }
@@ -273,13 +307,14 @@ export class Human {
     this.p0.copy(this.g.position); this.p0.y -= this.cur.yOff; this.p1.set(x, y, z); this.y0 = this.g.rotation.y; let d = yaw - this.y0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; this.y1 = this.y0 + d;
     if (this.gun) this.gun.visible = !!armed;
     if (st !== this.st || (this.fl & 10) !== this.fl0) {
-      const wasUp = UPRIGHT[this.st]; this.st = st; this.fl0 = this.fl & 10;
+      const wasUp = UPRIGHT[this.st], prev = this.st; this.st = st; this.fl0 = this.fl & 10;
       this.tgt = Object.assign({}, REST, POSE[st], UPRIGHT[st] && this.fl & 8 ? WORK : UPRIGHT[st] && this.fl & 2 ? LOW : null);
       if (wasUp && (st === 'd' || st === 'i')) this.buckle = 0.32;   // shot down: the knees go first, then the body falls
       // motion capture: shot down from his feet, he plays one of the recorded deaths instead (crouched: the crouching one); already
       // down when first seen, he lies in its last frame. Getting up again (arrested, revived) goes back to the hand-made poses.
-      if (st === 'd' || st === 'i') { if (!this.death && MOCAP.on() && this.skin) this.death = { name: this.fl & 2 ? 'die_crouch' : DEATHS[((this.did | 0) * 7 + (this.deaths = (this.deaths || 0) + 1)) % DEATHS.length], t: wasUp ? 0 : 99 }; }
+      if (st === 'd' || st === 'i') { if (!this.death && MOCAP.on() && this.skin) this.death = this.kind === 'c' ? this.civDeath(prev) : { name: this.fl & 2 ? 'die_crouch' : DEATHS[((this.did | 0) * 7 + (this.deaths = (this.deaths || 0) + 1)) % DEATHS.length], t: wasUp ? 0 : 99 }; }
       else this.death = null;
+      if (st === 'x') this.takenT = 0;
       if (this.death) { this.buckle = 0; this.tgt.lie = 0; this.tgt.yOff = 0; }
     }
   }
@@ -351,6 +386,7 @@ export class Human {
     if (this.death && this.skin) { const h = this.skin.hipsOff, sy = Math.sin(this.g.rotation.y), cy = Math.cos(this.g.rotation.y), k = Math.min(1, this.death.t / 1.2);
       this.blob.position.set(p.x + (h.x * cy + h.z * sy) * 0.7, baseY + 0.024, p.z + (-h.x * sy + h.z * cy) * 0.7); this.blob.scale.set(1 + 0.3 * k, 1, 1 + 0.9 * k); } this.blob.scale.set(1 + lying * 0.3, 1, 1 + lying * 0.9); this.blob.rotation.y = this.g.rotation.y;
     if (this.gun) { if (this.flashT > 0) this.flashT -= dt; this.gun.userData.flash.visible = this.flashT > 0; }
+    this.hostageAnim(dt);
     if (this.skin) { try { this.poseSkin(false); } catch (e) { console.error('character pose failed', e); this.skin.dispose(); this.skin = null; this.g.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) o.visible = true; }); } }
   }
   // On the model, like the squad: the rifle is placed against the right shoulder and pointed where the chest faces (level in a fight,

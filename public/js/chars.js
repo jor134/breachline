@@ -34,9 +34,10 @@ export const CHARS = {
   boss: { file: 'boss.glb', h: 1.8, hips: 'mixamorigHips_01', spine: ['mixamorigSpine_02', 'mixamorigSpine1_03', 'mixamorigSpine2_04'], neck: 'mixamorigNeck_05', head: 'mixamorigHead_06',
     thigh: side('mixamorigLeftUpLeg_056', 'mixamorigRightUpLeg_00'), shin: side('mixamorigLeftLeg_057', 'mixamorigRightLeg_061'), foot: side('mixamorigLeftFoot_058', 'mixamorigRightFoot_062'),
     up: side('mixamorigLeftArm_09', 'mixamorigRightArm_033'), fore: side('mixamorigLeftForeArm_010', 'mixamorigRightForeArm_034'), hand: side('mixamorigLeftHand_011', 'mixamorigRightHand_035') },
-  // civilians (Michael Constantine's figures): They come unrigged; loadCivilians() builds a skeleton and weights for each.
-  psx: { hips: 'hips', spine: ['spine', 'chest'], neck: 'neck', head: 'head', thigh: side('thighL', 'thighR'), shin: side('shinL', 'shinR'), foot: side('footL', 'footR'),
-    up: side('upL', 'upR'), fore: side('foreL', 'foreR'), hand: side('handL', 'handR') },
+  // civilians (Michael Constantine's figures), rigged on Mixamo (Dec 2026; tools/dae_to_glb.py): one skeleton naming for all seven
+  civ: { hips: 'mixamorigHips', spine: ['mixamorigSpine', 'mixamorigSpine1', 'mixamorigSpine2'], neck: 'mixamorigNeck', head: 'mixamorigHead',
+    thigh: side('mixamorigLeftUpLeg', 'mixamorigRightUpLeg'), shin: side('mixamorigLeftLeg', 'mixamorigRightLeg'), foot: side('mixamorigLeftFoot', 'mixamorigRightFoot'),
+    up: side('mixamorigLeftArm', 'mixamorigRightArm'), fore: side('mixamorigLeftForeArm', 'mixamorigRightForeArm'), hand: side('mixamorigLeftHand', 'mixamorigRightHand') },
 };
 export const SUSPECT_MODELS = ['thug', 'gunman'];
 const Q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
@@ -78,89 +79,27 @@ export function loadChar(id) {
 }
 export const charReady = id => ready[id] || null;
 
-// ---- civilians: Michael Constantine's civilian and police figures (public/models/civ, CC BY 4.0). They come without a
-// skeleton: each gets one fitted to its shape and rigid-ish weights (every vertex follows its nearest limb segment,
-// blended a little where two meet). One file per person, loaded the first time someone needs that person.
+// ---- civilians: Michael Constantine's civilian and police figures (public/models/civ, CC BY 4.0), rigged on Mixamo (Dec 2026:
+// tools/civ_to_obj.py out, tools/dae_to_glb.py back). Until then they came without a skeleton and the game fitted one and guessed the
+// skin weights, which pulled the chest out of shape whenever the arms went up. One file per person, loaded the first time someone
+// needs that person; metres, feet on the floor.
 export const CIV_FILES = ['male_civ_v1', 'female_civ_v1', 'male_civ_v2', 'female_civ_v4', 'male_civ_v5', 'male_pol_v1', 'female_pol_v2'];
+// which of the seven a hostage is: from the hostage's id first, so consecutive hostages are different people and every one of the
+// seven turns up (the old pick, (id * 7 + v * 3) % 7, came down to the variant alone: four of the seven, and three never appeared)
+export const civIndex = (id, v) => (((id * 3 + (v | 0)) % CIV_FILES.length) + CIV_FILES.length) % CIV_FILES.length;
 const civP = {};
 export function loadCivilian(k) {
-  const f = CIV_FILES[((k % CIV_FILES.length) + CIV_FILES.length) % CIV_FILES.length];
+  const i = ((k % CIV_FILES.length) + CIV_FILES.length) % CIV_FILES.length, f = CIV_FILES[i];
   const lp = civP[f] ? null : lodFile('models/civ/' + f + '.glb');
   return civP[f] || (civP[f] = track(new Promise((res, rej) => new GLTFLoader().load('models/civ/' + f + '.glb', async g => {
-    attachLods(g, await lp); g.scene.updateMatrixWorld(true); const parts = []; g.scene.traverse(o => { if (o.isMesh) parts.push(o); });
-    try { res(rigCivilian(parts, CIV_FILES.indexOf(f), f)); } catch (e) { console.warn('civilian rig failed', f, e); rej(e); }
+    attachLods(g, await lp); const sc = g.scene; sc.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(sc), k2 = bb.max.y - bb.min.y > 10 ? 0.01 : 1;   // centimetres
+    // hair cards and lashes: cut out, not blended (blending sorts badly)
+    sc.traverse(o => { if (o.isMesh) { const m = o.material; m.side = THREE.DoubleSide; m.metalness = 0; if (m.transparent) { m.transparent = false; m.alphaTest = 0.5; m.depthWrite = true; } m.envMap = envMap; m.userData.env = m.envMapIntensity = 0.2; if (!pbrMats.includes(m)) pbrMats.push(m); o.castShadow = false; o.receiveShadow = true; } });
+    packRig(sc);
+    res({ id: 'civ' + i, def: 'civ', scene: sc, k: k2, y0: -bb.min.y * k2, name: f });
   }, undefined, rej))));
 }
 export const loadCivilians = () => Promise.all(CIV_FILES.map((f, k) => loadCivilian(k).catch(() => null))).then(l => l.filter(Boolean));
-function rigCivilian(parts, i, name) {
-  // bake each part into metres, y-up, facing +z, then stand the person on the origin
-  const geos = parts.map(m => { const g = m.geometry.clone(); g.applyMatrix4(m.matrixWorld); if (m.geometry.userData.lod) g.userData.lod = m.geometry.userData.lod; return g; }), bb = new THREE.Box3();
-  for (const g of geos) { g.computeBoundingBox(); bb.union(g.boundingBox); }
-  if (bb.max.y - bb.min.y > 10) { for (const g of geos) { g.scale(0.01, 0.01, 0.01); g.computeBoundingBox(); } bb.min.multiplyScalar(0.01); bb.max.multiplyScalar(0.01); }   // centimetres
-  for (const g of geos) { g.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2); g.computeBoundingBox(); }
-  const pts = []; for (const g of geos) { const P = g.attributes.position; for (let k = 0; k < P.count; k++) pts.push(P.getX(k), P.getY(k), P.getZ(k)); }
-  const n = pts.length / 3, X = k => pts[k * 3], Y = k => pts[k * 3 + 1], Z = k => pts[k * 3 + 2], H = bb.max.y - bb.min.y;
-  const band = (y0, y1, side) => { let mx = 0, zs = 0, c = 0; for (let k = 0; k < n; k++) { const y = Y(k), x = X(k) * side; if (y < y0 * H || y > y1 * H || x < 0) continue; if (x > mx) mx = x; zs += Z(k); c++; } return [mx, c ? zs / c : 0]; };
-  const mid = (y0, y1) => { let zs = 0, c = 0; for (let k = 0; k < n; k++) { const y = Y(k); if (y < y0 * H || y > y1 * H || Math.abs(X(k)) > 0.12) continue; zs += Z(k); c++; } return c ? zs / c : 0; };
-  // proportions come from the shoulder line rather than the full height, which includes hair. T-pose: the arms show where it is.
-  let tipY = 0; { let t = 0; for (let k = 1; k < n; k++) if (Math.abs(X(k)) > Math.abs(X(t))) t = k; tipY = Y(t); }
-  const tpose = tipY > 0.65 * H; let armY = 0.8 * H;
-  if (tpose) { let ys = 0, c = 0; for (let k = 0; k < n; k++) { const ax = Math.abs(X(k)); if (ax > 0.42 && ax < 0.58) { ys += Y(k); c++; } } if (c) armY = ys / c; }
-  const collar = tpose ? armY + 0.09 : 0.82 * H, shY = collar - 0.07, hy = 0.69 * shY, ky = 0.355 * shY, J = {}, F = y => y / H;
-  J.hips = [0, hy, mid(F(hy) - 0.03, F(hy) + 0.03)]; J.chest = [0, shY - 0.12, mid(F(shY - 0.15), F(shY - 0.09))]; J.spine = [0, (hy + J.chest[1]) / 2, (J.hips[2] + J.chest[2]) / 2];
-  J.neck = [0, collar + 0.01, mid(F(collar), F(collar + 0.04))]; J.head = [0, collar + 0.1, mid(F(collar + 0.08), F(collar + 0.14))]; J.top = [0, H, J.head[2]];
-  const armLine = {};
-  for (const [S, sd] of [['L', 1], ['R', -1]]) {
-    // the shoulder joint: A-pose, just inside the widest point at shoulder height; T-pose, the chest's edge below the armpit.
-    // The arm runs out to the outermost fingertip.
-    const dX = tpose ? band(F(shY - 0.26), F(shY - 0.16), sd)[0] + 0.05 : band(F(shY - 0.03), F(shY + 0.03), sd)[0]; let tip = 0; for (let k = 1; k < n; k++) if (X(k) * sd > X(tip) * sd) tip = k;
-    const tp = new THREE.Vector3(X(tip), Y(tip), Z(tip)), sh = new THREE.Vector3(sd * Math.max(0.1, dX - 0.07), shY, J.chest[2]), at = t => sh.clone().lerp(tp, t).toArray();
-    J['up' + S] = sh.toArray(); J['fore' + S] = at(0.46); J['hand' + S] = at(0.84); J['tip' + S] = tp.toArray(); armLine[S] = new THREE.Line3(sh.clone(), tp.clone());
-    const [lgX, lgZ] = band(F(ky - 0.05), F(ky + 0.05), sd); const lx = sd * Math.max(0.06, lgX - 0.06);
-    J['thigh' + S] = [sd * 0.09, hy - 0.03, J.hips[2]]; J['shin' + S] = [lx, ky, lgZ]; J['foot' + S] = [lx, 0.08, lgZ - 0.02]; J['toe' + S] = [lx, 0.02, lgZ + 0.12];
-  }
-  // where the torso ends and the arm begins, slice by slice: the first clear gap in the sideways spread of vertices
-  // (below the armpit); above it, the shoulder joint's line
-  const SL = 0.03, edge = { L: [], R: [] };
-  for (const [S, sd] of [['L', 1], ['R', -1]]) { const shx = Math.abs(J['up' + S][0]);
-    for (let y = 0; y < shY + 0.1; y += SL) { const xs = []; for (let k = 0; k < n; k++) if (Y(k) >= y && Y(k) < y + SL && X(k) * sd > 0) xs.push(X(k) * sd); xs.sort((a, b) => a - b);
-      let e = y > shY - (tpose ? 0.16 : 0.06) ? shx : Infinity; for (let q = 1; q < xs.length; q++) if (xs[q - 1] > 0.08 && xs[q] - xs[q - 1] > 0.035) { e = Math.min(e, (xs[q] + xs[q - 1]) / 2); break; }
-      edge[S].push(e); } }
-  const isArm = (x, y) => { const S = x > 0 ? 'L' : 'R', e = edge[S][Math.max(0, Math.min(edge[S].length - 1, Math.floor(y / SL)))]; const ax = Math.abs(x); if (tpose && y > armY + 0.09 && ax < Math.abs(J['up' + S][0]) + 0.15) return false; return ax > e && y > J['tip' + S][1] - 0.12 || ax > Math.abs(J['up' + S][0]) + 0.12; };
-  const names = ['hips', 'spine', 'chest', 'neck', 'head', 'upL', 'foreL', 'handL', 'upR', 'foreR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
-  const parent = { spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck', upL: 'chest', foreL: 'upL', handL: 'foreL', upR: 'chest', foreR: 'upR', handR: 'foreR', thighL: 'hips', shinL: 'thighL', footL: 'shinL', thighR: 'hips', shinR: 'thighR', footR: 'shinR' };
-  const end = { hips: 'spine', spine: 'chest', chest: 'neck', neck: 'head', head: 'top', upL: 'foreL', foreL: 'handL', handL: 'tipL', upR: 'foreR', foreR: 'handR', handR: 'tipR', thighL: 'shinL', shinL: 'footL', footL: 'toeL', thighR: 'shinR', shinR: 'footR', footR: 'toeR' };
-  const bones = names.map(nm => { const b = new THREE.Bone(); b.name = nm; return b; }), B = Object.fromEntries(names.map((nm, k) => [nm, bones[k]])), W = nm => new THREE.Vector3(...J[nm]);
-  for (const nm of names) { const b = B[nm]; if (parent[nm]) { B[parent[nm]].add(b); b.position.copy(W(nm)).sub(W(parent[nm])); } else b.position.copy(W(nm)); }
-  // weights: nearest segment wins; near a joint the two closest share. Torso segments are favoured slightly so armpits stay with the chest;
-  // the head mesh follows the head and neck only.
-  const seg = names.map(nm => [W(nm), W(end[nm]), /^(hips|spine|chest)$/.test(nm) ? 0.8 : 1]), p = new THREE.Vector3(), c = new THREE.Vector3(), l3 = new THREE.Line3(), headOnly = [3, 4];
-  const root = new THREE.Group(), skel = new THREE.Skeleton(bones); let first = null;
-  geos.forEach((geo, gi) => {
-    const P = geo.attributes.position, m = P.count, si = new Uint16Array(m * 4), sw = new Float32Array(m * 4)
-    for (let k = 0; k < m; k++) {
-      p.set(P.getX(k), P.getY(k), P.getZ(k)); let a = 0, da = Infinity, b = 0, db = Infinity;
-      // only what lies along the arm, outside the shoulder joint, is arm; the jacket's sides and the armpit stay with the torso
-      const isHead = p.y > collar - 0.01 && Math.abs(p.x) < 0.15, sideL = p.x > 0, armV = !isHead && isArm(p.x, p.y);
-      seg.forEach(([s0, s1, f], q) => { if (isHead && !headOnly.includes(q)) return; const arm = q >= 5 && q <= 10; if (arm ? (!armV || (q <= 7) !== sideL) : armV) return; l3.set(s0, s1); l3.closestPointToPoint(p, true, c); const d = c.distanceTo(p) * f; if (d < da) { b = a; db = da; a = q; da = d; } else if (d < db) { b = q; db = d; } });
-      let wa = 1, wb = 0; if (db < da * 1.35) { const ia = 1 / Math.pow(da + 1e-3, 4), ib = 1 / Math.pow(db + 1e-3, 4); wa = ia / (ia + ib); wb = 1 - wa; }
-      // quest-store: the shoulder blends. Arm and torso were split hard, so a raised arm tore away from a flap of shoulder left on the
-      // chest (hands-up hostages looked to have arms coming out of their chests). Round the shoulder joint the weight now passes
-      // gradually from the chest to the upper arm, across the deltoid and the top of the armpit.
-      if (!isHead) { const S = sideL ? 'L' : 'R', ui = sideL ? 5 : 8, shx = Math.abs(J['up' + S][0]), ax = Math.abs(p.x), dy = p.y - shY;
-        if (ax > shx - 0.1 && ax < shx + 0.12 && dy > -0.2 && dy < 0.12 && (a === 2 || a === 1 || (a === ui && ax < shx + 0.02))) {
-          const sm = (e0, e1, v) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-          const t = sm(shx - 0.1, shx + 0.05, ax) * (1 - sm(0.04, 0.12, dy)) * sm(-0.2, -0.1, dy);
-          if (t > 0.02 && t < 0.98) { a = ui; b = 2; wa = t; wb = 1 - t; } else if (t >= 0.98) { a = ui; b = 0; wa = 1; wb = 0; } } }
-      si[k * 4] = a; si[k * 4 + 1] = b; sw[k * 4] = wa; sw[k * 4 + 1] = wb;
-    }
-    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
-    const mat = parts[gi].material; mat.envMap = envMap; mat.userData.env = mat.envMapIntensity = 0.2; mat.metalness = 0; if (mat.transparent) { mat.transparent = false; mat.alphaTest = 0.5; mat.depthWrite = true; } if (!pbrMats.includes(mat)) pbrMats.push(mat);   // hair cards and lashes: cut out, not blended (blending sorts badly)
-    const mesh = new THREE.SkinnedMesh(geo, mat); mesh.receiveShadow = true; if (!first) { first = mesh; mesh.add(B.hips); } root.add(mesh);
-  });
-  root.updateMatrixWorld(true); skel.calculateInverses(); for (const o of root.children) o.bind(skel, first.matrixWorld);
-  return { id: 'civ' + i, def: 'psx', scene: root, k: 1, y0: 0, name };
-}
 
 // Fewer pieces per character, same look (quest-store, VRC.Quest.Performance.1). The officer model arrives as 35 skinned pieces,
 // 17 of them the same uniform cloth, and every piece costs a draw call per eye per frame. Pieces that share a material, a parent,

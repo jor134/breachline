@@ -2,7 +2,9 @@
 
 All by Michael Constantine (https://sketchfab.com/devdesgames), downloaded from Sketchfab under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/).
 Changes for the game: textures re-encoded, specular-glossiness materials converted to metal-roughness (tools/pack_glb.py).
-They come without a skeleton; the game fits one to each and poses it in code (js/chars.js). In game they are hostages and bystanders.
+Rigged on Mixamo (Adobe) in December 2026: tools/civ_to_obj.py exported each for upload, tools/dae_to_glb.py brought the rigged
+Collada back as a skinned glb (Mixamo skeleton and skin weights; the texture from the earlier glb). Their animations are Mixamo clips
+(tools/hostage_bake.py, public/models/anim/hostage.json). In game they are hostages and bystanders.
 
 - `male_civ_v1.glb`: "Male civilian v1", https://sketchfab.com/3d-models/male-civilian-v1-866f91409a67408d848bca50d92f420c
 - `male_civ_v2.glb`: "Male civilian v2", https://sketchfab.com/3d-models/male-civilian-v2-793953c6738e409995dc9d204ab14159

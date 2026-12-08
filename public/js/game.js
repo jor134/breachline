@@ -2,7 +2,7 @@
 import { mergeStatic } from './merge.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { buildWorld, label, freeUnused } from './gfx.js';
-import { Human, Officer, Bomb, Body, RIG, GOG, SELF_BACK, GROUND, SUPP, GUN_LOD, setSuppressor, makeRifle, makePistol, makeMag, makeTool, makeNade } from './actors.js';
+import { Human, Officer, Bomb, Body, NEAR, RIG, GOG, SELF_BACK, GROUND, SUPP, GUN_LOD, setSuppressor, makeRifle, makePistol, makeMag, makeTool, makeNade } from './actors.js';
 import { loadCar, loadParkedCars } from './car.js';
 import { setEnvInside } from './mats.js';
 import { gfxMode, gfxLabel, toggleGfx, applyGfx } from './store/gfxmode.js';
@@ -1109,7 +1109,8 @@ function onEvent(e) {
     case 'block': { v1.set(e.at[0], e.at[1], e.at[2]); sfx.impact(v1); if (e.p === S.me.id) buzz(hands[0], 0.9, 60); break; }
     case 'smash': { const D = level.doors[e.d]; v1.set(D.cx, D.y + 1, D.cz); sfx.kick && sfx.kick(v1); sfx.impact(v1); rubble(D); puff([D.cx, D.y + 1, D.cz], 0xd8d0c4); break; }
     case 'ddown': if (e.p === S.me.id) tech.downed(); sfx.impact && sfx.impact(v1.set(e.at[0], e.at[1], e.at[2])); break;
-    case 'ns': if (a) { a.muzzle(v1); v2.set(e.to[0], e.to[1], e.to[2]); tracer(v1, v2); { const me = v2.distanceTo(head.pos) < 1.1; marks.shot(v1, me ? v2.clone() : v2.clone().sub(v1).multiplyScalar(1.6).add(v1), !me); } sfx.shot(v1, 'ak'); a.flashT = 0.05; } break;
+    case 'ns': if (a) { for (const c of S.actors.values()) if (c.kind === 'c' && Math.hypot(c.g.position.x - e.to[0], c.g.position.z - e.to[2]) < 0.6) { c.dieAs = 'exec'; c.dieAsT = performance.now() / 1000; }   // a suspect firing into a hostage: if she dies now, it was an execution (actors.js civDeath)
+      a.muzzle(v1); v2.set(e.to[0], e.to[1], e.to[2]); tracer(v1, v2); { const me = v2.distanceTo(head.pos) < 1.1; marks.shot(v1, me ? v2.clone() : v2.clone().sub(v1).multiplyScalar(1.6).add(v1), !me); } sfx.shot(v1, 'ak'); a.flashT = 0.05; } break;
     case 'hurt': if (e.p === S.me.id) { hudT = 0; hurtT = 1; sfx.hurt(); for (const h of hands) buzz(h, 1, 150); S.lastPart = e.part; S.figT = 4; } break;
     case 'heal': if (e.p === S.me.id) { sfx.ok(); S.lastPart = ''; S.figT = 2.5; } else if (e.by === S.me.id) sfx.ok(); break;
     case 'down': if (e.p === S.me.id) sfx.hurt(); break;
@@ -1120,7 +1121,7 @@ function onEvent(e) {
     case 'drop': { const a = S.actors.get(e.n); if (a && e.why !== 'let go') sayAt(a.g.position.x, a.g.position.y + 2.0, a.g.position.z, e.why === 'flash' ? 'HOSTAGE BROKE FREE (FLASHED)' : e.why === 'shot' ? 'HOSTAGE BROKE FREE (SHOT)' : 'HOSTAGE FREE', '#80d0ff'); break; }
     case 'carhit': if (e.p != null) { sfx.boom({ x: e.x, y: 0.5, z: e.z }); if (e.p === S.me.id) sayAt(head.pos.x + head.fwd.x * 1.5, head.pos.y, head.pos.z + head.fwd.z * 1.5, 'HIT BY A RACE CAR', '#ff6060'); } break;
     case 'revive': if (e.p === S.me.id) { sfx.ok(); if (e.by) sayAt(head.pos.x + head.fwd.x * 1.2, head.pos.y, head.pos.z + head.fwd.z * 1.2, 'BACK ON YOUR FEET', '#7dffa0'); } break;
-    case 'hit': if (a) { a.flinch = 1; if (a.kind === 's' && (e.dead || Math.random() < 0.7)) sfx.vo(e.dead ? 'vo_s_die' : 'vo_s_pain', v1.set(a.g.position.x, a.g.position.y + 1.4, a.g.position.z));
+    case 'hit': if (a) { a.flinch = 1; if (a.kind === 'c' && !e.dead) a.hitT = 0;   // a hostage hit and alive: the flinch clip if (a.kind === 's' && (e.dead || Math.random() < 0.7)) sfx.vo(e.dead ? 'vo_s_die' : 'vo_s_pain', v1.set(a.g.position.x, a.g.position.y + 1.4, a.g.position.z));
       else if (a.kind === 'c') sfx.vo('vo_c_die_' + (a.female ? 'f' : 'm'), v1.set(a.g.position.x, a.g.position.y + 1.2, a.g.position.z), e.dead ? 1.6 : 1.1); } break;   // a hostage hit: their cry (a man's or a woman's)
     case 'cams': S.camsOn = true; sfx.click(); if (myRole() === 'tech') hint(head.pos.x + head.fwd.x, head.pos.y, head.pos.z + head.fwd.z, 'CAMERAS ONLINE: ALL OF THEM ON YOUR TABLET'); break;
     case 'power': if (M.breaker) sfx.power(v1.set(M.breaker.x, M.breaker.y, M.breaker.z), e.on); break;
@@ -1752,6 +1753,7 @@ function frame(t) {
   if (!S.watch) spectate(dt);
   if (race) { S.raceT += dt; race.update(S.raceT, head.pos, level.inside(head.pos.x, head.pos.z, head.pos.y)); }
   // world animation
+  NEAR.length = 0; NEAR.push(head.pos); for (const o of S.officers.values()) if (o.g && o.g.visible) NEAR.push(o.g.position);   // where the officers are, for the hostages (actors.js hostageAnim)
   for (const a of S.actors.values()) a.update(dt);
   // people's level of detail by distance from your eyes (a little slack either side, so nobody flickers between two): the full model
   // within 9 m, a quarter of its triangles to 22 m, a twelfth beyond.
@@ -1858,7 +1860,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q206';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q207';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

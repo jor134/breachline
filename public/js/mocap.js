@@ -19,10 +19,11 @@ const GAITS = ['walk', 'run', 'sprint'];
 let loading = null;
 export function loadMocap(url = 'models/anim/rifle.json') {
   if (loading) return loading;
-  loading = fetch(url).then(r => r.json()).then(J => {
+  // the hostages' clips (models/anim/hostage.json, tools/hostage_bake.py) ride along in the same table; without them hostages keep the hand-made poses
+  loading = Promise.all([fetch(url).then(r => r.json()), fetch('models/anim/hostage.json').then(r => r.ok ? r.json() : null).catch(() => null)]).then(([J, H]) => {
     const dec = (b64, k) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const s = new Int16Array(u.buffer), f = new Float32Array(s.length); for (let i = 0; i < s.length; i++) f[i] = s[i] / k; return f; };
     const clips = {};
-    for (const [name, c] of Object.entries(J.clips)) clips[name] = { ...c, q: dec(c.q, J.qk), h: dec(c.h, J.pk), f: dec(c.f, J.pk), cyc: c.speed * c.dur };
+    for (const F of [J, H]) if (F && F.roles.join() === J.roles.join()) for (const [name, c] of Object.entries(F.clips)) clips[name] = { ...c, q: dec(c.q, F.qk), h: dec(c.h, F.pk), f: dec(c.f, F.pk), cyc: c.speed * c.dur };
     MOCAP.clips = clips; MOCAP.legLen = J.legLen || 0.8; MOCAP.roles = J.roles; J.roles.forEach((r, i) => { MOCAP.R[r] = i; }); MOCAP.ready = true;
     return MOCAP;
   }).catch(e => { console.warn('motion capture not loaded', e); loading = null; });
@@ -96,5 +97,7 @@ export function locomote(S, P, dt, lx, lz, crouch = 0, idle = 'idle', legLen = 0
 }
 
 // a death, played through once: name from MOCAP clips (die_front, die_back, die_right, die_head_front, die_head_back, die_crouch)
+// any clip by name at time t (loops wrap, one-shots hold their last frame); null if it is not loaded
+export function clipPose(name, t, P) { const c = MOCAP.clips && MOCAP.clips[name]; if (!c) return null; sample(c, t, P); return P; }
 export function deathPose(name, t, P) { const c = MOCAP.clips[name] || MOCAP.clips.die_front; sample(c, t, P); return P; }
 export const DEATHS = ['die_front', 'die_back', 'die_right', 'die_head_front', 'die_head_back'];
