@@ -817,7 +817,7 @@ function showBoard() {
   // the menu (quest-store, 2 Dec): SETTINGS, FRIENDS & PLAYERS, LAUNCH MISSION, and online OPEN ROOMS; offline, it says so at the top
   if (S.bstep === 'menu' || !S.bstep) {
     const req = storeUI.requests ? storeUI.requests() : 0, off = S.net !== 'online';
-    return panel.draw(off ? 'OFFLINE MODE' : "YOU CAN'T HIDE", off ? 'No connection: you play alone, with AI officers' : sub, [squadLine(), ...(off ? ['Friends and other players come back when the connection does.'] : ['Friends can join you here. LAUNCH MISSION picks the job;', 'its settings open your squad to other players.']), range, ...(() => { const n = newsLines(Date.now(), !storeUI.unlock || storeUI.unlock.full()); return n.length ? ['', ...n] : []; })()],
+    return panel.draw(off ? 'OFFLINE MODE' : "YOU CAN'T HIDE", off ? 'No connection: you play alone, with AI officers' : sub, [...(() => { const n = newsLines(Date.now(), !storeUI.unlock || storeUI.unlock.full()); return n.length ? [...n, ''] : []; })(), squadLine(), ...(off ? ['Friends and other players come back when the connection does.'] : ['Friends can join you here. LAUNCH MISSION picks the job;', 'its settings open your squad to other players.']), range],
       [['LAUNCH MISSION', 'bmaps'], ...(off ? [] : [['OPEN ROOMS', 'st:rooms:home']]), ['FRIENDS & PLAYERS' + (req ? '  (' + req + ' NEW)' : ''), 'st:online'], ['SETTINGS', 'set:open']]);
   }
   if (!storeUI.isOwner()) return panel.draw('MISSION BOARD', sub, [squadLine(), 'Next: ' + nx.op + '  (' + nx.name + ')', ...(nx.story || []).map(l => '  ' + l), 'Weather ' + S.wxPick.toUpperCase() + (nx.tods ? ', time ' + S.todPick.toUpperCase() : '') + (S.khPick ? ',  KILL HOUSE' : ''), '', 'The room owner picks the mission and starts it.', range], [teamBtn(), ...(rolesOn() ? [roleBtn()] : []), ['MAP EDITOR', 'edit'], ['BACK', 'bmenu']]);
@@ -1825,7 +1825,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q202';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q203';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
