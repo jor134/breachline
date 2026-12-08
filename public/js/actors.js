@@ -276,7 +276,9 @@ export class Human {
     this.fwd += ((up ? vf / vl : 1) - this.fwd) * Math.min(1, dt * 6); this.side += ((up ? vs / vl : 0) - this.side) * Math.min(1, dt * 6);
     // motion capture for the legs while upright and on his feet (not working on someone): his velocity in his own frame (x his left)
     this.mlx = up ? vs : 0; this.mlz = up ? vf : 0; this.mdt = dt;
-    { const want = MOCAP.on() && up && !(this.fl & 8) && this.st !== 'z' ? 1 : 0; this.mw = (this.mw || 0) + (want - (this.mw || 0)) * Math.min(1, dt * 6); }
+    // only while he is moving: standing, the clips' rifle stance (body turned 55 degrees, feet planted wide) fought his upper body,
+    // which faces ahead with the rifle low, so a suspect standing still keeps the hand-made stance (quest-store, 8 Dec)
+    { const moving = Math.max(0, Math.min(1, (this.speed - 0.25) / 0.6)), want = MOCAP.on() && up && !(this.fl & 8) && this.st !== 'z' ? moving : 0; this.mw = (this.mw || 0) + (want - (this.mw || 0)) * Math.min(1, dt * 5); }
     const yawRate = (fy - (this.lastYaw ?? fy)) / Math.max(dt, 1e-3); this.lastYaw = fy;
     const turning = up && this.speed < 0.4 && Math.abs(yawRate) > 0.9, w = up ? Math.max(Math.min(1, this.speed / 1.3), turning ? 0.35 : 0) : 0, run = up ? Math.max(0, Math.min(1, (this.speed - 1.6) / 1.4)) : 0;
     const sideK = up ? Math.min(1, this.side * this.side * 1.3) : 0;   // sidestepping: shorter, quicker steps, so the feet never cross

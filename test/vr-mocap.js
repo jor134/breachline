@@ -27,7 +27,7 @@
     if (i === 96 || i === 101 || i === 106) snap('suspect' + i, h.g.position); }
   out.suspect = { plantedSlidePerMetre: +(slide / travel).toFixed(2), nan, mocapWeight: +(h.mw || 0).toFixed(2) };
   // standing still: weight goes to the idle clip
-  for (let i = 0; i < 60; i++) { h.update(1 / 60); } out.suspectStill = +(h.ms && h.ms.mv || 0).toFixed(2);
+  for (let i = 0; i < 90; i++) { h.update(1 / 60); } out.suspectStill = +(h.mw || 0).toFixed(2);
   snap('suspectIdle', h.g.position); root.remove(h.g);
   // a squad member (Officer) walking across the view
   const oo = new Officer('TEST', new THREE.Object3D()); root.add(oo.g); const o = oo.body; for (let i = 0; i < 100 && !o.skin; i++) await wait(250); out.officerSkin = !!o.skin;
