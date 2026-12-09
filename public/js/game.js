@@ -667,7 +667,8 @@ const PANEL_SCALE = 1.2;
 const TAC = { bg: '#030c06', grid: 'rgba(80,255,130,0.06)', dim: '#1f6a38', mid: '#5fd88a', hi: '#59ff8f', text: '#b8f5c9' };
 // where each mission sits on the mission selector's maps: city, longitude, latitude, region
 const GEO = { mansion: ['LOS ANGELES', -118.2, 34.1, 'na'], terminal: ['ROTTERDAM', 4.5, 51.9, 'eu'], grandprix: ['SPA', 5.9, 50.5, 'eu'], airport: ['FRANKFURT', 8.7, 50.1, 'eu'],
-  casino: ['MACAU', 113.5, 22.2, 'as'], stadium: ['LONDON', -0.1, 51.5, 'eu'], club: ['BERLIN', 13.4, 52.5, 'eu'], winery: ['MENDOZA', -68.8, -32.9, 'sa'], bank: ['NEW YORK', -74.0, 40.7, 'na'] };
+  casino: ['MACAU', 113.5, 22.2, 'as'], stadium: ['LONDON', -0.1, 51.5, 'eu'], club: ['BERLIN', 13.4, 52.5, 'eu'], winery: ['MENDOZA', -68.8, -32.9, 'sa'], bank: ['NEW YORK', -74.0, 40.7, 'na'],
+  villa: ['SANTA BARBARA', -119.7, 34.4, 'na'] };
 // the world map shows regions; picking one zooms in to its missions. Region: name, west, east, top, bottom (degrees), where its
 // label sits on the world map. Keep the bounds in step with tools/region_maps.py, which draws img/worldmap.png and img/map-<id>.png
 const REGIONS = { na: ['NORTH AMERICA', -128, -62, 50.5, 25.5, 60, 300], sa: ['SOUTH AMERICA', -90, -30, -16.7, -39.3, 60, 420],
@@ -1899,7 +1900,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q213';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q214';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

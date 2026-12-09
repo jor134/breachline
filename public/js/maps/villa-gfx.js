@@ -1,0 +1,105 @@
+// Villa scenery: the house, its terraces, pool, garden and street are the model ("Modern Coastal Hillside Villa" by Visthetique,
+// CC BY 4.0, prepared by tools/villa_kit.py); the basement's rooms are the game's (walls, floors, ceilings from the map). This adds
+// the land round the model's plot, the coast road below it, the cliff and the sea beyond, hills behind, the lamps, and the loose
+// furniture from "Modern Furniture Pack" by Udon-San (CC BY 4.0, tools/villa_furn.py) where the map asks for a p* piece. The
+// sea is our own, as on the mansion. Two looks: day, night.
+import * as THREE from '../../vendor/three.module.min.js';
+import { sheen, tex, grid, envMap, pbrMats } from '../mats.js';
+import { ObfLoader } from '../store/obf.js';
+import { gfxMode } from '../store/gfxmode.js';
+import { H, FURNITURE, YARD } from '../core/maps/villa.js';
+
+let tod = 'night', glowMats = [];
+// lamps [x, y, z, intensity, range]: the living room, the kitchen, the east rooms, the bedrooms, the basement hall and rooms, the
+// garage, the porch, the terrace
+const LAMPS = [[5, 2.7, 7, 7, 10], [11, 2.7, 7, 7, 10], [4, 2.7, 11, 5, 8], [14.6, 2.7, 8, 5, 8], [4, 5.9, 7, 5, 8], [11, 5.9, 7, 5, 8], [14.8, 5.9, 8.5, 5, 8], [5, 5.9, 9.4, 4, 7],
+  [4, -0.6, 8.5, 5, 9], [13, -0.6, 8.5, 5, 9], [3.5, -0.6, 5, 4, 7], [9, -0.6, 4.5, 5, 8], [15, -0.6, 1.5, 4, 7], [14.5, -0.6, 5.5, 4, 7], [3.5, -0.6, 12, 5, 9], [12.5, -0.6, 10.8, 4, 7],
+  [8.2, 2.8, 14, 4, 8], [8, 2.5, 1.5, 5, 10]];
+const DAY = {
+  sky: [[0, '#3f78c4'], [0.3, '#84b2e4'], [0.45, '#c2d8ee'], [0.5, '#d4e0ea'], [1, '#d4e0ea']], skyR: 300, moon: [160, 140, -40],
+  fog: [0xcddbe6], fogD: [0.003, 0.006], sunAt: [8, 6], sunFrom: [40, 70, 30], shadow: 40, sunCol: 0xfff0d8, sunK: 1.5, hemi: 1.4, hemiSky: 0xdde8f6, hemiGround: 0x8a8070,
+  hillColor: 0x7c8a6c, lamps: LAMPS,
+};
+const NIGHT = {
+  sky: [[0, '#05070f'], [0.3, '#0e1430'], [0.45, '#1d2546'], [0.5, '#262c44'], [1, '#262c44']], skyR: 300, moon: [-120, 110, 160],
+  fog: [0x1a1e2e], fogD: [0.004, 0.009], sunAt: [8, 6], sunFrom: [-30, 70, 50], shadow: 40, sunCol: 0xd8e2ff, sunK: 1.0, hemi: 0.9, hemiSky: 0x8a94c0, hemiGround: 0x3a3a46,
+  hillColor: 0x0c0e18, lamps: LAMPS,
+};
+const cheapMats = new Map();
+function cheapOf(m) {
+  if (cheapMats.has(m)) return cheapMats.get(m);
+  const c = new THREE.MeshLambertMaterial({ map: m.map, color: m.color, emissive: m.emissive, emissiveMap: m.emissiveMap, emissiveIntensity: m.emissiveIntensity,
+    transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, side: m.side, depthWrite: m.depthWrite });
+  c.name = m.name; cheapMats.set(m, c); return c;
+}
+// the furniture pack's pieces where the map puts a p* piece: turned to face the way the piece faces, stretched to its box
+const TURN = { '+z': 0, '-z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 };
+function placeFurniture(scene) {
+  const by = {}; scene.traverse(o => { if (o.isMesh) { let n = o; while (n.parent && n.parent !== scene) n = n.parent; (by[n.name] = by[n.name] || []).push(o); } });
+  const g = new THREE.Group(); g.name = 'villafurn'; const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), bb = new THREE.Box3();
+  const lists = {};
+  for (const f of FURNITURE) { const [fl, x0, z0, x1, z1, h, kind, face = '+z'] = f; if (!/^p[a-z0-9]+$/.test(kind) || kind === 'pool') continue; (lists[kind.slice(1)] = lists[kind.slice(1)] || []).push({ x: (x0 + x1) / 2, y: fl * H, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, h, face }); }
+  for (const [piece, list] of Object.entries(lists)) {
+    const parts = by[piece]; if (!parts) continue;
+    bb.makeEmpty(); for (const o of parts) { o.geometry.computeBoundingBox(); bb.union(o.geometry.boundingBox); }
+    const sz = bb.getSize(new THREE.Vector3());
+    for (const o of parts) {
+      const mt = o.material; mt.envMap = envMap; mt.userData.env = mt.envMapIntensity = 0.3; if (!pbrMats.includes(mt)) pbrMats.push(mt);
+      const im = new THREE.InstancedMesh(o.geometry, gfxMode() !== 'quality' ? cheapOf(mt) : mt, list.length); im.userData.full = mt; im.userData.cheap = cheapOf(mt); im.castShadow = true; im.receiveShadow = true;
+      list.forEach((t, i) => { const side = t.face[1] === 'x', wid = side ? t.d : t.w, dep = side ? t.w : t.d;
+        e.set(0, TURN[t.face] || 0, 0); q.setFromEuler(e); m4.compose(p.set(t.x, t.y, t.z), q, s.set(wid / sz.x, t.h / sz.y, dep / sz.z)); im.setMatrixAt(i, m4); });
+      im.computeBoundingSphere(); g.add(im);
+    }
+  }
+  return g;
+}
+const none = () => {};
+export default {
+  merge: 'byName',
+  get env() { return tod === 'night' ? NIGHT : DAY; },
+  envs: { day: DAY, night: NIGHT },
+  setTod(t) { tod = t === 'day' ? 'day' : 'night'; },
+  // the pack's pieces draw nothing of the game's own (placeFurniture puts the model there); their collision is the map's box
+  furn: { psofa3: none, pdesk: none, ptable1: none, ptable2: none, ptable3: none, parmchair: none, pframechair: none, pcorner: none },
+  // only the basement's walls are the game's: in the house the model's walls stand round its doors
+  skipWall: w => w.f >= 0,
+  load() {
+    const get = url => new Promise(res => new ObfLoader().load(url, g => res(g.scene), undefined, () => res(null)));
+    return Promise.all(['models/villa/house.glb', 'models/villa/furn.glb'].map(get)).then(([house, furn]) => {
+      glowMats = []; const root = new THREE.Group();
+      if (house) house.traverse(o => { if (!o.isMesh) return; const m = o.material;
+        m.envMap = envMap; m.userData.env = m.envMapIntensity = 0.35; if (!pbrMats.includes(m)) pbrMats.push(m);
+        if (m.transparent) { m.depthWrite = false; m.side = THREE.DoubleSide; }
+        if ((m.emissive && m.emissive.getHex()) || m.emissiveMap) glowMats.push(m);
+        o.receiveShadow = true; o.castShadow = !m.transparent; o.matrixAutoUpdate = false; o.updateMatrix();
+        if (m.isMeshStandardMaterial) { const c = cheapOf(m); o.userData.full = m; o.userData.cheap = c; if (gfxMode() !== 'quality') o.material = c; if (c.emissive.getHex()) glowMats.push(c); } });
+      if (house) root.add(house);
+      if (furn) root.add(placeFurniture(furn));
+      return root;
+    });
+  },
+  noCast: ['asphalt', 'roadline', 'lawn', 'cliff'],
+  outer: () => 'stone',
+  inner: w => 'plaster',
+  door: d => d.exterior ? 'walnut' : d.f < 0 ? 'door' : 'door',
+  mats(M) {
+    if (M.lawn) return;
+    const S = (t, gl) => sheen({ map: t }, gl);
+    Object.assign(M, {
+      lawn: S(tex('#5f6b3e', 4000, grid(1, 1, 'rgba(40,50,20,0.15)')), 'matte'), asphalt: S(tex('#3a3c3f', 9000), 'matte'), roadline: sheen({ color: 0xe8e8e0 }, 'matte'),
+      cliff: S(tex('#8a7a66', 2400, grid(1, 2, 'rgba(60,50,40,0.35)', true)), 'matte'),
+    });
+  },
+  look(night) { for (const m of glowMats) m.emissiveIntensity = night ? 0.15 : 1; },
+  scenery({ b, hills, hillM }) {
+    const flat = (m, x0, x1, z0, z1, y, s = 0.2) => b(m).quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], s);
+    // the land round the model's plot: the hillside behind and to the sides, a little under the model's own ground
+    flat('lawn', -300, 300, -300, 29.5, -3.45, 0.05);   // under it all: no sky through the gaps at the model's ragged edges
+    flat('lawn', -300, 300, -300, -15.5, -1.35, 0.05); flat('lawn', -300, -9.6, -15.5, 29.5, -3.3, 0.05); flat('lawn', 24.6, 300, -15.5, 29.5, -1.0, 0.05);
+    // the coast road below the house and the sea beyond: a low wall, then the cliff down to the water
+    flat('asphalt', -300, 300, 29.5, 37, -3.22, 0.06); for (let x = -60; x < 80; x += 6) flat('roadline', x, x + 3, 33.15, 33.3, -3.21);
+    b('stone').box(-300, 300, -3.22, -2.5, 37, 37.4, 'yYzZ', 1); b('cliff').box(-300, 300, -16, -3.22, 37.4, 38, 'Z', 0.5);
+    flat('ocean', -900, 900, 38, 900, -15, 0.02);
+    for (const [x, z, r, h] of [[-160, -120, 120, 60], [-20, -190, 140, 70], [140, -150, 130, 64], [200, -20, 90, 40], [-200, 20, 90, 38]]) { const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7, 1), hillM); m.position.set(x, h / 2 - 3, z); m.rotation.y = x; hills.add(m); }
+  },
+};

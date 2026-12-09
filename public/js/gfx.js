@@ -13,8 +13,9 @@ import casinoGfx from './maps/casino-gfx.js';
 import stadiumGfx from './maps/stadium-gfx.js';
 import clubGfx from './maps/club-gfx.js';
 import wineryGfx from './maps/winery-gfx.js';
+import villaGfx from './maps/villa-gfx.js';
 import { customGfx } from './maps/custom-gfx.js';
-const MAPGFX = { mansion: mansionGfx, terminal: terminalGfx, training: trainingGfx, grandprix: grandprixGfx, airport: airportGfx, casino: casinoGfx, stadium: stadiumGfx, club: clubGfx, winery: wineryGfx, bank: bankGfx };
+const MAPGFX = { mansion: mansionGfx, terminal: terminalGfx, training: trainingGfx, grandprix: grandprixGfx, airport: airportGfx, casino: casinoGfx, stadium: stadiumGfx, club: clubGfx, winery: wineryGfx, bank: bankGfx, villa: villaGfx };
 let MAPFURN = null;   // a map's own furniture pieces (gfx.furn): sub -> builder
 
 export const MATS = {}, SOFT = {};   // SOFT.blob: the round shadow drawn under people
@@ -255,6 +256,7 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
   }
   // walls: plaster inside, the map's cladding outside, glass with dark mullions
   for (const w of level.boxes) {
+    if ((w.kind === 'wall' || w.kind === 'lintel') && G.skipWall && G.skipWall(w)) continue;   // a map whose own model has the walls round a door (the villa's house)
     if (w.kind === 'wall' || w.kind === 'lintel') {
       const wall = w.kind === 'wall', hz = wall ? w.horiz : (w.z1 - w.z0 < 0.3 && w.x1 - w.x0 > 0.3), out = w.out || '';
       // Only faces that can be seen are drawn: an end buried in a crossing wall has no end face, so no two surfaces share a plane (that was the flicker).

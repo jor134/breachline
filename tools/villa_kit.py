@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+# The villa from "Modern Coastal Hillside Villa" by Visthetique (Sketchfab), CC BY 4.0.
+#   1. scales the model to game metres (S = 0.154, a door 2.1 m, storeys 3.2 m) and moves it so the living floor lands on y = 0,
+#      the house within about x 0..16, z 4.5..15 (game = S * (model + (60, -39.65, 92))): the street and garage at y -3.2 on the
+#      south (+z), the pool terrace at the living floor on the north;
+#   2. drops the car (a real make), the trees and the bonsai (the game plants its own), the door leaves and the glass of the doors
+#      the squad uses (the game hangs its own doors; the living room's middle slider stands open), the kitchen's spice rack and
+#      colander (tens of thousands of triangles for a few jars) and the garage door (left open: the street-level way in), and
+#      empties the model's basement under the house and terrace (the game builds its own rooms there), and opens the living floor's
+#      slab over the stair's lower flight;
+#   3. keeps the building's own geometry; the furniture, fittings and planting (parts under BIG m across, over 200 triangles) are
+#      vertex-clustered at CS m; textures shrink to 512 px (JPEG where opaque); transmission glass becomes plain see-through glass;
+#   4. writes the walkable heights (floors, terraces, the stair, the garden) on a 0.25 m grid and the collision (walls, steps,
+#      counters, rocks, planters) as boxes from a 5 cm grid, the glass panes as their own boxes, and where the model's trees stood.
+#   python3 -I tools/villa_kit.py <model .glb> assets-src/villa-kit.glb public/js/core/maps/villa-scene.js
+#   python3 tools/obf_glb.py assets-src/villa-kit.glb public/models/villa/house.blx
+import sys, json, struct, math, os, io, re
+import numpy as np
+from PIL import Image
+SRC, DST, SCENEJS = sys.argv[1:4]
+S, OFF = 0.154, np.array([60.0, -39.65, 92.0])
+CS, BIG, TILE = float(os.environ.get('CS', 0.035)), float(os.environ.get('BIG', 4.0)), 20.0
+# what goes: the car, the model's trees (positions kept for the game's own), the door leaves, the jars, the garage door
+DROP = re.compile(r'^(Porsche|Oak\+Tree|DogwoodTree|Bonsai|Door)(\.\d+)?_|Faucet1(\.\d+)?_(Spice|SpicyRack|Salt|Oregano|Cayenne|BlackPepper|Sink3Colander|Sink3Gird|Cable)|^Plane(\.\d+)?_synthetic_wood|^Cube\.(018_Chrome|021_Glass|023_Glass|023_Chrome|024_Chrome|001_Glass|020_Glass)_')
+TREES = re.compile(r'^(Oak\+Tree|DogwoodTree|Bonsai)')
+# the model's basement under the house and the terrace: emptied (the game's rooms); the stair down stays
+BASEDEL = (0.65, 17.55, -1.8, 15.0)
+# the living floor's slab over the stair's lower flight and half landing (the model closes it over them: 1.4 m of headroom)
+SLABCUT = (9.15, 11.05, 10.9, 13.3, -0.45, 0.05)
+# and the garage's doorway (the model hangs plaster in it, behind its door)
+CUTS = [SLABCUT, (0.7, 5.66, 14.8, 15.3, -3.3, -0.3)]
+def incut(c): return np.any([(c[:, 0] > b[0]) & (c[:, 0] < b[1]) & (c[:, 2] > b[2]) & (c[:, 2] < b[3]) & (c[:, 1] > b[4]) & (c[:, 1] < b[5]) for b in CUTS], axis=0)
+# not floors: furniture, fittings, planting, water, glass, rugs
+NOTFLOOR = re.compile(r'^(Faucet|Sink|DiningTable|OutdoorDining|sunbed|Cylinder|Sphere|Plane(\.\d+)?_(BBQ|Black|Glass)|plants|Bonsai|ferns|trop_leav|Water|rock|Cube(\.\d+)?_(Glass|Glassend|TilesTravertine))')
+# not solid: planting, water, rugs (flat on the floor), the glass (its own boxes)
+NOSOLID = re.compile(r'^(Bonsai|ferns|trop_leav|Water|Plane(\.\d+)?__0|DiningTable(\.\d+)?_DiningRug)')
+GLASSM = {'Glass', 'Glassend'}
+FOLIAGE = re.compile(r'^(Bonsai|ferns|trop_leav|plants)')
+
+d = open(SRC, 'rb').read(); L = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + L]); B = d[20 + L + 8:]
+CT = {5126: np.float32, 5125: np.uint32, 5123: np.uint16, 5121: np.uint8}; NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
+def acc(i):
+    a = j['accessors'][i]; bv = j['bufferViews'][a['bufferView']]; dt = CT[a['componentType']]; n = NC[a['type']]; st = bv.get('byteStride', 0); o = bv.get('byteOffset', 0) + a.get('byteOffset', 0); isz = np.dtype(dt).itemsize * n
+    if st and st != isz: return np.frombuffer(np.frombuffer(B, np.uint8, a['count'] * st, o).reshape(a['count'], st)[:, :isz].tobytes(), dt).reshape(a['count'], n).copy()
+    return np.frombuffer(B, dt, a['count'] * n, o).reshape(a['count'], n).copy()
+def qm(q):
+    x, y, z, w = q; return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+def loc(n):
+    if 'matrix' in n: return np.array(n['matrix']).reshape(4, 4).T
+    M = np.eye(4); M[:3, :3] = qm(n.get('rotation', [0, 0, 0, 1])) * np.array(n.get('scale', [1, 1, 1])); M[:3, 3] = n.get('translation', [0, 0, 0]); return M
+
+parts = {}; solids = []; floorsT = []; glassT = []; trees = []; waterT = []
+def walk(i, W):
+    n = j['nodes'][i]; W = W @ loc(n); name = n.get('name', '')
+    if 'mesh' in n:
+        for p in j['meshes'][n['mesh']]['primitives']:
+            if p.get('mode', 4) != 4: continue
+            P = acc(p['attributes']['POSITION']).astype(np.float64); P = (np.c_[P, np.ones(len(P))] @ W.T)[:, :3]
+            G = S * (P + OFF)
+            I = (acc(p['indices']).reshape(-1) if 'indices' in p else np.arange(len(P))).reshape(-1, 3).astype(np.int64)
+            if np.linalg.det(W[:3, :3]) < 0: I = I[:, ::-1]
+            if TREES.match(name): trees.append(G[I].reshape(-1, 3)); continue
+            if DROP.search(name): continue
+            mi = p.get('material', 0); mname = j['materials'][mi].get('name', '')
+            if not name.startswith('Stair'):
+                c = G[I].mean(1); gone = (c[:, 0] > BASEDEL[0]) & (c[:, 0] < BASEDEL[1]) & (c[:, 2] > BASEDEL[2]) & (c[:, 2] < BASEDEL[3]) & (c[:, 1] < -0.3)
+                gone |= incut(c); I = I[~gone]
+            if not len(I): continue
+            NR = acc(p['attributes']['NORMAL']).astype(np.float64) @ np.linalg.inv(W[:3, :3]).T if 'NORMAL' in p['attributes'] else np.zeros((len(P), 3)); NR /= np.maximum(np.linalg.norm(NR, axis=1, keepdims=True), 1e-12)
+            UV = acc(p['attributes']['TEXCOORD_0']).astype(np.float64) if 'TEXCOORD_0' in p['attributes'] else np.zeros((len(P), 2))
+            parts.setdefault(mi, []).append((G, UV, I, NR, name))
+            T = G[I]
+            if mname == 'Water': waterT.append(T)
+            if mname in GLASSM: glassT.append(T); continue
+            if not NOSOLID.search(name): solids.append(T)
+            if not NOTFLOOR.search(name): floorsT.append(T)
+    for c in n.get('children', []): walk(c, W)
+for r in j['scenes'][0]['nodes']: walk(r, np.eye(4))
+print(len(parts), 'materials,', sum(len(I) for v in parts.values() for _, _, I, _n, _m in v), 'triangles kept')
+
+# ---- simplify: furniture, fittings and planting clustered; the building keeps its own geometry ----
+def weld(P, UV, I, NR):
+    key = np.round(np.c_[P * 2000, UV * 4000, NR * 100]).astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); return P[first], UV[first], inv.reshape(-1)[I], NR[first]
+merged = {}
+for key, lst in parts.items():
+    out = []
+    for G, UV, I, NR, name in lst:
+        used, I = np.unique(I.reshape(-1), return_inverse=True); I = I.reshape(-1, 3); G, UV, NR = G[used], UV[used], NR[used]
+        G, UV, I, NR = weld(G, UV, I, NR); n = len(I); ext = (G.max(0) - G.min(0)).max()
+        cs = CS * (2.0 if FOLIAGE.match(name) else 1.0)
+        if n > 200 and (ext < BIG or FOLIAGE.match(name) or name.startswith('rock')):
+            ck = np.c_[np.floor(G / cs), np.floor(UV * 6)].astype(np.int64); _, first, inv = np.unique(ck, axis=0, return_index=True, return_inverse=True)
+            I2 = inv.reshape(-1)[I]; ok = (I2[:, 0] != I2[:, 1]) & (I2[:, 1] != I2[:, 2]) & (I2[:, 0] != I2[:, 2]); I2 = I2[ok]
+            cnt = np.bincount(inv.reshape(-1))[:, None]
+            Gm = np.zeros((len(first), 3)); np.add.at(Gm, inv.reshape(-1), G); Gm /= cnt
+            Nm = np.zeros((len(first), 3)); np.add.at(Nm, inv.reshape(-1), NR); Nm /= np.maximum(np.linalg.norm(Nm, axis=1, keepdims=True), 1e-12)
+            G, UV, I, NR = Gm, UV[first], I2, Nm
+        out.append((G, UV, I, NR))
+    off = np.cumsum([0] + [len(g) for g, _, _, _ in out])[:-1]
+    merged[key] = (np.concatenate([g for g, _, _, _ in out]), np.concatenate([u for _, u, _, _ in out]), np.concatenate([i + o for (_, _, i, _), o in zip(out, off)]), np.concatenate([nr for _, _, _, nr in out]))
+print('after simplifying:', sum(len(v[2]) for v in merged.values()), 'triangles'); print(sorted([(len(v[2]), j['materials'][k]['name']) for k, v in merged.items()])[-14:])
+
+# ---- walkable heights and collision ----
+GX0, GX1, GZ0, GZ1 = -12.0, 30.0, -18.0, 32.0
+F = 0.05; FNX, FNZ = int(round((GX1 - GX0) / F)), int(round((GZ1 - GZ0) / F))
+Y0S, SL = -4.0, 0.1; NS = int(12.4 / SL)
+def tri_samples(T, step):
+    # points spread over each triangle about `step` apart (vectorized by triangle batches of similar size)
+    out = []
+    e1 = T[:, 1] - T[:, 0]; e2 = T[:, 2] - T[:, 0]; L = np.maximum(np.linalg.norm(e1, axis=1), np.linalg.norm(e2, axis=1)); k = np.maximum(1, np.ceil(L / step)).astype(int)
+    for kk in np.unique(k):
+        sel = k == kk; a, b, c = T[sel, 0], e1[sel], e2[sel]; u, v = np.meshgrid(np.arange(kk + 1), np.arange(kk + 1)); m = u + v <= kk; u = u[m] / kk; v = v[m] / kk
+        out.append((a[:, None, :] + b[:, None, :] * u[None, :, None] + c[:, None, :] * v[None, :, None]).reshape(-1, 3))
+    return np.concatenate(out) if out else np.zeros((0, 3))
+def outcut(P):   # samples not in the cut over the stair (the slab's big floor faces run into it: they stay in the look, not in the floors or collision)
+    return ~incut(P)
+def cells(P):
+    i = np.floor((P[:, 0] - GX0) / F).astype(np.int64); k = np.floor((P[:, 2] - GZ0) / F).astype(np.int64); ok = (i >= 0) & (k >= 0) & (i < FNX) & (k < FNZ); return i, k, ok
+# occupancy: 5 cm cells, 10 cm slices
+occ = np.zeros((FNZ, FNX, NS), bool)
+for T in solids:
+    P = tri_samples(T, F * 0.5); P = P[outcut(P)]; i, k, ok = cells(P); s = np.clip(((P[:, 1] - Y0S) / SL).astype(int), 0, NS - 1); occ[k[ok], i[ok], s[ok]] = True
+gl = np.zeros((FNZ, FNX, NS), bool)
+for T in glassT:
+    P = tri_samples(T, F * 0.5); i, k, ok = cells(P); s = np.clip(((P[:, 1] - Y0S) / SL).astype(int), 0, NS - 1); gl[k[ok], i[ok], s[ok]] = True
+print('occupancy done')
+# floors: up-facing faces of the building, terraces and ground
+fl_k, fl_i, fl_h = [], [], []
+for T in floorsT:
+    n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); ln = np.linalg.norm(n, axis=1); up = n[:, 1] / np.maximum(ln, 1e-12) > 0.85
+    if not up.any(): continue
+    P = tri_samples(T[up], F * 0.5); P = P[outcut(P)]; i, k, ok = cells(P); fl_k.append(k[ok]); fl_i.append(i[ok]); fl_h.append(P[ok, 1])
+fk, fi, fh = np.concatenate(fl_k), np.concatenate(fl_i), np.concatenate(fl_h)
+# per cell: distinct heights (within 25 cm: the higher), at most 8 (the stair's cells have five under the roofs)
+# under the pool's water: no floor (the pool gets a fence round it)
+wet = np.full((FNZ, FNX), np.nan)
+for T in waterT:
+    P = tri_samples(T, F * 0.5); i, k, ok = cells(P); wet[k[ok], i[ok]] = P[ok, 1]
+dry = ~(fh < np.nan_to_num(wet[fk, fi], nan=-99) + 0.05); fk, fi, fh = fk[dry], fi[dry], fh[dry]
+cid = fk * FNX + fi; order = np.lexsort((-fh, cid)); cid, fh = cid[order], fh[order]
+HFf = {}
+for c, h in zip(cid, fh):
+    lst = HFf.setdefault(int(c), [])
+    if not lst or all(abs(h - q) > 0.25 for q in lst):
+        if len(lst) < 8: lst.append(float(h))
+# the pool is no floor (a fence round it); the game's basement: its floor (-3.2) under the house and the terrace
+# (the same footprint as BASE in js/core/maps/villa.js; not under the stair's lower flight and landing, which are their own floor)
+BASE = [(0.5, 17.5, -1.0, 12.0), (0.5, 12.5, 12.0, 14.0), (0.5, 6.5, 14.0, 15.3)]
+for k in range(FNZ):
+    z = GZ0 + (k + 0.5) * F
+    for (x0, x1, z0, z1) in BASE:
+        if not (z0 < z < z1): continue
+        for i in range(int(round((x0 - GX0) / F)), int(round((x1 - GX0) / F))):
+            lst = HFf.setdefault(k * FNX + i, [])
+            if not any(-3.3 < q < -1.3 for q in lst): lst.append(-3.2)
+# a floor is somewhere you can get to: faces joined to their neighbours (a step of up to 35 cm) into areas; an area under 6 m^2
+# (a counter top, a wall top, a bench) is no floor (its piece then gets a box like any other)
+par = {}
+def find(a):
+    while par.get(a, a) != a: par[a] = par.get(par[a], par[a]); a = par[a]
+    return a
+for c, fls in HFf.items():
+    k, i = divmod(c, FNX)
+    for nb in ((k, i + 1), (k + 1, i)):
+        if nb[0] >= FNZ or nb[1] >= FNX: continue
+        o = HFf.get(nb[0] * FNX + nb[1])
+        if not o: continue
+        for a, h in enumerate(fls):
+            for b, q in enumerate(o):
+                if abs(h - q) <= 0.35: ra, rb = find((c, a)), find((nb[0] * FNX + nb[1], b))
+                if abs(h - q) <= 0.35 and ra != rb: par[ra] = rb
+from collections import Counter
+size = Counter(find((c, a)) for c, fls in HFf.items() for a in range(len(fls)))
+small = 6.0 / (F * F); dropped = 0
+for c in list(HFf):
+    keep = [h for a, h in enumerate(HFf[c]) if size[find((c, a))] >= small]; dropped += len(HFf[c]) - len(keep)
+    if keep: HFf[c] = keep
+    else: del HFf[c]
+print('floors on', len(HFf), 'cells;', dropped, 'small patches dropped (counter and wall tops)')
+# a floor with another less than a metre over it is no floor (the slab under a stair's first steps, a floor inside a
+# step; after the patches above, so a counter top is gone before it can hide the floor under it)
+for c in list(HFf):
+    hs = sorted(HFf[c]); HFf[c] = [h for a, h in enumerate(hs) if not (a + 1 < len(hs) and hs[a + 1] - h < 1.0)]
+# collision per 5 cm cell: above each floor, whatever stands 0.3..1.75 m up blocks; up to its top (never through the floor above)
+boxes = {}; low = {}
+for c, fls in HFf.items():
+    k, i = divmod(c, FNX); fls = sorted(fls)
+    for h in fls:
+        a0, a1 = int((h + 0.3 - Y0S) / SL), int((h + 1.75 - Y0S) / SL)
+        if not occ[k, i, a0:a1].any(): continue
+        up = [f for f in fls if f > h + 0.5]; cap = int((min(up) - 0.05 - Y0S) / SL) if up else NS - 1
+        top = a1
+        while top < cap and occ[k, i, top] and (top - a1) * SL < 6: top += 1
+        boxes[(k, i, round(h, 1))] = round(Y0S + top * SL, 2)
+# glass panes: cells with glass 0.5..1.6 m over a floor
+gboxes = {}
+for c, fls in HFf.items():
+    k, i = divmod(c, FNX)
+    for h in fls:
+        a0, a1 = int((h + 0.5 - Y0S) / SL), int((h + 1.6 - Y0S) / SL)
+        if gl[k, i, a0:a1].any() and (k, i, round(h, 1)) not in boxes:
+            top = a1
+            while top < NS - 1 and gl[k, i, top]: top += 1
+            gboxes[(k, i, round(h, 1))] = round(Y0S + top * SL, 2)
+# drop-offs with nothing to stand on (the pool, the yard's edge): a fence (stops people, not shots or sight)
+has = np.zeros((FNZ, FNX), bool)
+for c in HFf: has[divmod(c, FNX)] = True
+fence = {}
+nb = np.zeros_like(has)
+nb[1:] |= has[:-1]; nb[:-1] |= has[1:]; nb[:, 1:] |= has[:, :-1]; nb[:, :-1] |= has[:, 1:]
+for k, i in zip(*np.nonzero(~has & nb)): fence[(k, i, -4.0)] = 8.0
+print(len(boxes), 'solid cells,', len(gboxes), 'glass cells,', len(fence), 'fence cells')
+def merge(dct):
+    from collections import defaultdict
+    byrow = defaultdict(dict)
+    for (k, i, h), top in dct.items(): byrow[(k, h)][i] = top
+    rr = []
+    for (k, h), dd in byrow.items():
+        ii = sorted(dd); s = 0
+        while s < len(ii):
+            e = s
+            while e + 1 < len(ii) and ii[e + 1] == ii[e] + 1 and abs(dd[ii[e + 1]] - dd[ii[s]]) < 0.25: e += 1
+            rr.append([GX0 + ii[s] * F, GX0 + (ii[e] + 1) * F, h, max(dd[q] for q in ii[s:e + 1]), GZ0 + k * F, GZ0 + (k + 1) * F]); s = e + 1
+    rr.sort(key=lambda b: (round(b[0], 3), round(b[1], 3), b[2], b[4])); M = []
+    for b in rr:
+        if M and abs(M[-1][0] - b[0]) < 1e-6 and abs(M[-1][1] - b[1]) < 1e-6 and M[-1][2] == b[2] and abs(M[-1][3] - b[3]) < 0.25 and abs(M[-1][5] - b[4]) < 1e-6: M[-1][5] = b[5]; M[-1][3] = max(M[-1][3], b[3])
+        else: M.append(b)
+    return [[round(v, 2) for v in b] for b in M]
+BOX, GLB, FEN = merge(boxes), merge(gboxes), merge(fence)
+print(len(BOX), 'solid boxes,', len(GLB), 'glass boxes,', len(FEN), 'fence boxes')
+# walkable heights on a 0.25 m grid (the 5 cm cell at its middle), palette + run-length rows
+C = 0.25; NX, NZ = int((GX1 - GX0) / C), int((GZ1 - GZ0) / C); r = int(round(C / F))
+pal = {(): 0}; rows = []
+for k in range(NZ):
+    row = []; prev = None; cnt = 0
+    for i in range(NX):
+        key = tuple(round(h, 2) for h in sorted(HFf.get((k * r + r // 2) * FNX + i * r + r // 2, [])))
+        pi = pal.setdefault(key, len(pal))
+        if pi == prev: cnt += 1
+        else:
+            if prev is not None: row += [prev, cnt]
+            prev, cnt = pi, 1
+    row += [prev, cnt]; rows.append(row)
+PAL = [list(kk) for kk, _ in sorted(pal.items(), key=lambda t: t[1])]
+# the model's trees: where each stood (its lowest point), and how tall
+TR = []
+for P in trees:
+    from collections import defaultdict
+    key = np.floor(P[:, [0, 2]] / 3.0).astype(int); seen = defaultdict(list)
+    lowp = P[P[:, 1] < P[:, 1].min() + 0.6]
+    # split into separate trees by trunk bases 3 m apart
+    bases = []
+    for q in lowp:
+        if not any(math.hypot(q[0] - b[0], q[2] - b[2]) < 3 for b in bases): bases.append(q)
+    for b in bases:
+        near = P[np.hypot(P[:, 0] - b[0], P[:, 2] - b[2]) < 4]; base = near[near[:, 1] < near[:, 1].min() + 0.4]
+        t = [round(float(base[:, 0].mean()), 2), round(float(base[:, 2].mean()), 2), round(float(near[:, 1].max() - near[:, 1].min()), 1)]
+        old = next((q for q in TR if math.hypot(q[0] - t[0], q[1] - t[1]) < 0.8), None)
+        if old: old[2] = max(old[2], t[2])
+        else: TR.append(t)
+print('trees', TR)
+open(SCENEJS, 'w').write('// Generated by tools/villa_kit.py from "Modern Coastal Hillside Villa" (Visthetique, CC BY 4.0): the walkable heights and collision.\n'
+    f'// HF: a {C} m grid from x {GX0}, z {GZ0}, {NX} x {NZ} cells; each row run-length coded as [palette index, count, ...]; PAL[i] = the walkable\n'
+    '// heights on such a cell. BOXES: solid [x0, x1, y0, y1, z0, z1] (walls, steps, fittings, rocks). GLASS: the panes. FENCE: drop-offs and the\n'
+    '// edge of the ground (stop people, not shots). TREES: where the model\'s trees stood [x, z, height].\n'
+    f'export const HG = {{ x0: {GX0}, z0: {GZ0}, c: {C}, nx: {NX}, nz: {NZ} }};\n'
+    'export const PAL = ' + json.dumps(PAL, separators=(',', ':')) + ';\n'
+    'export const HF = ' + json.dumps(rows, separators=(',', ':')) + ';\n'
+    'export const BOXES = ' + json.dumps(BOX, separators=(',', ':')) + ';\n'
+    'export const GLASS = ' + json.dumps(GLB, separators=(',', ':')) + ';\n'
+    'export const FENCE = ' + json.dumps(FEN, separators=(',', ':')) + ';\n'
+    'export const TREES = ' + json.dumps(TR, separators=(',', ':')) + ';\n')
+print(SCENEJS, os.path.getsize(SCENEJS) // 1000, 'kB')
+
+# ---- write the glb ----
+out = bytearray(); views = []; accs = []; meshes = []; mats = []; imgs = []; texs = []; nodes = []; imgmap = {}
+def put(arr, target=None):
+    while len(out) % 4: out.append(0)
+    v = {'buffer': 0, 'byteOffset': len(out), 'byteLength': arr.nbytes}
+    if target: v['target'] = target
+    views.append(v); out.extend(arr.tobytes()); return len(views) - 1
+def add_acc(arr, ct, typ, target=34962):
+    a = {'bufferView': put(arr, target), 'componentType': ct, 'count': len(arr), 'type': typ}; accs.append(a); return len(accs) - 1
+def add_img(ii, ntri):
+    if ii in imgmap: return imgmap[ii]
+    bv = j['bufferViews'][j['images'][ii]['bufferView']]; o = bv.get('byteOffset', 0); im = Image.open(io.BytesIO(B[o:o + bv['byteLength']]))
+    alpha = im.mode in ('RGBA', 'LA', 'P') and np.array(im.convert('RGBA'))[:, :, 3].min() < 250
+    lim = 512 if ntri > 2000 else 256 if ntri > 300 else 128; w, h = im.size; k = min(1.0, lim / max(w, h)); im = im.resize((max(8, int(w * k)), max(8, int(h * k))), Image.LANCZOS)
+    buf = io.BytesIO()
+    if alpha: im.convert('RGBA').quantize(256, method=Image.FASTOCTREE).save(buf, 'PNG', optimize=True); mime = 'image/png'
+    else: im.convert('RGB').save(buf, 'JPEG', quality=82); mime = 'image/jpeg'
+    imgs.append({'bufferView': put(np.frombuffer(buf.getvalue(), np.uint8)), 'mimeType': mime}); texs.append({'source': len(imgs) - 1, 'sampler': 0})
+    imgmap[ii] = (len(texs) - 1, alpha); return imgmap[ii]
+TWO = re.compile(r'^(GG05|ferns|trop_leav|Glass|Glassend|Water|Plane|PDM|LC_)')
+for key, (G, UV, I, NR) in sorted(merged.items()):
+    if not len(I): continue
+    m = j['materials'][key]; nm = m.get('name', 'm'); pb = m.get('pbrMetallicRoughness', {}); col = list(pb.get('baseColorFactor', [1, 1, 1, 1]))
+    o = {'name': nm, 'doubleSided': bool(TWO.match(nm)), 'pbrMetallicRoughness': {'baseColorFactor': col, 'metallicFactor': 0.0, 'roughnessFactor': 0.75}}
+    if nm in GLASSM: o['pbrMetallicRoughness']['baseColorFactor'] = [0.62, 0.72, 0.74, 0.28]; o['alphaMode'] = 'BLEND'; o['pbrMetallicRoughness']['roughnessFactor'] = 0.1; o['extras'] = {'kind': 'glass'}
+    elif nm == 'Water': o['pbrMetallicRoughness']['baseColorFactor'] = [0.45, 0.75, 0.85, 0.75]; o['alphaMode'] = 'BLEND'; o['pbrMetallicRoughness']['roughnessFactor'] = 0.05; o['extras'] = {'kind': 'water'}
+    elif nm in ('Chrome', 'Gold', 'Sink3Metal', 'Sink3OutMetal', 'Sink2Metal', 'Faucet2Brass', 'BlackMettal'): o['pbrMetallicRoughness']['metallicFactor'] = 0.6; o['pbrMetallicRoughness']['roughnessFactor'] = 0.3
+    if 'baseColorTexture' in pb and nm not in GLASSM:
+        t, alpha = add_img(j['textures'][pb['baseColorTexture']['index']]['source'], len(I)); o['pbrMetallicRoughness']['baseColorTexture'] = {'index': t}
+        if alpha and nm != 'Water': o['alphaMode'] = 'MASK'; o['alphaCutoff'] = 0.5; o['doubleSided'] = True
+    if m.get('alphaMode') == 'BLEND' and nm not in GLASSM and nm != 'Water' and nm != 'Carpet_Plush_Charcoal': o['alphaMode'] = 'BLEND'
+    if m.get('emissiveFactor'): o['emissiveFactor'] = m['emissiveFactor']
+    mats.append(o)
+    cen = G[I].mean(1); tile = np.floor(cen[:, 0] / TILE).astype(int) * 1000 + np.floor(cen[:, 2] / TILE).astype(int); order = np.argsort(tile, kind='stable'); I = I[order]; tile = tile[order]
+    pieces = []
+    for t in np.unique(tile):
+        It = I[tile == t]; s0 = 0
+        while s0 < len(It): s1 = min(len(It), s0 + 20000); pieces.append(It[s0:s1]); s0 = s1
+    def uvacc(Uv):
+        Uv = Uv - np.floor(Uv.min(0))
+        if Uv.max() <= 1.0:
+            Q16 = np.round(Uv * 65535).clip(0, 65535).astype(np.uint16); a_ = add_acc(Q16, 5123, 'VEC2'); accs[a_]['normalized'] = True; return a_
+        return add_acc(Uv.astype(np.float32), 5126, 'VEC2')
+    for Ip in pieces:
+        used, Iv = np.unique(Ip.reshape(-1), return_inverse=True); Iv = Iv.reshape(-1, 3)
+        Pv, Uv, Nv = G[used], UV[used], NR[used]
+        lo, hi = Pv.min(0), Pv.max(0); sc = np.maximum(hi - lo, 1e-4) / 2; ct = (hi + lo) / 2
+        Pq = np.zeros((len(Pv), 4), np.int16); Pq[:, :3] = np.round((Pv - ct) / sc * 32767).clip(-32767, 32767)
+        Nq = np.zeros((len(Nv), 4), np.int8); Nq[:, :3] = np.round(Nv * 127).clip(-127, 127)
+        def qacc(arr, ct_, kind, norm):
+            while len(out) % 4: out.append(0)
+            views.append({'buffer': 0, 'byteOffset': len(out), 'byteLength': arr.nbytes, 'byteStride': arr.shape[1] * arr.itemsize, 'target': 34962}); out.extend(arr.tobytes())
+            a_ = {'bufferView': len(views) - 1, 'componentType': ct_, 'count': len(arr), 'type': 'VEC3', 'normalized': norm}
+            if kind == 'pos': a_['min'] = arr[:, :3].min(0).astype(int).tolist(); a_['max'] = arr[:, :3].max(0).astype(int).tolist()
+            accs.append(a_); return len(accs) - 1
+        prim = {'attributes': {'POSITION': qacc(Pq, 5122, 'pos', False), 'NORMAL': qacc(Nq, 5120, 'nrm', True), 'TEXCOORD_0': uvacc(Uv)},
+                'indices': add_acc(Iv.astype(np.uint16).reshape(-1), 5123, 'SCALAR', 34963), 'material': len(mats) - 1}
+        meshes.append({'name': o['name'], 'primitives': [prim]}); nodes.append({'name': o['name'], 'mesh': len(meshes) - 1, 'translation': ct.tolist(), 'scale': (sc / 32767).tolist()})
+while len(out) % 4: out.append(0)
+g = {'asset': {'version': '2.0', 'generator': 'breachline tools/villa_kit.py', 'extras': {'credits': [j['asset'].get('extras', {})]}}, 'scene': 0, 'scenes': [{'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': meshes,
+     'materials': mats, 'textures': texs, 'images': imgs, 'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 10497, 'wrapT': 10497}], 'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(out)}],
+     'extensionsUsed': ['KHR_mesh_quantization'], 'extensionsRequired': ['KHR_mesh_quantization']}
+js = json.dumps(g, separators=(',', ':')).encode(); js += b' ' * ((4 - len(js) % 4) % 4)
+open(DST, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(js) + len(out)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(out), 0x004E4942) + bytes(out))
+print(DST, round((28 + len(js) + len(out)) / 1e6, 2), 'MB,', len(meshes), 'meshes,', len(imgs), 'images')

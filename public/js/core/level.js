@@ -10,7 +10,8 @@ import stadium from './maps/stadium.js';
 import club from './maps/club.js';
 import winery from './maps/winery.js';
 import bank from './maps/bank.js';
-export const MAPS = { training, mansion, terminal, grandprix, airport, casino, stadium, club, winery, bank };
+import villa from './maps/villa.js';
+export const MAPS = { training, mansion, terminal, grandprix, airport, casino, stadium, club, winery, bank, villa };
 // Scheduled releases: a test map becomes part of the full game by itself at this moment (quest-store, 4 Dec 2026: the Meta holiday
 // sale). Until then it is a test map; from then on everyone (clients and the server, which share this file) treats it as released,
 // with no push needed. `test` is read live each time, so a page or room that stayed open across the moment changes over too.
@@ -243,7 +244,7 @@ export function buildLevel(id = 'mansion') {
   const N = NX * NZ, walk = new Uint8Array(LAYERS * N), cy = new Float32Array(LAYERS * N).fill(NaN);
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
     const x = YARD.x0 + (i + 0.5) * U, z = YARD.z0 + (j + 0.5) * U;
-    for (const [y, li] of surf(x, z)) { const id = li * N + j * NX + i; cy[id] = y; walk[id] = !circleHits(level, null, x, z, 0.235, y) ? 1 : 0; }
+    for (const [y, li] of surf(x, z)) { const id = li * N + j * NX + i; cy[id] = y; walk[id] = !circleHits(level, null, x, z, map.navR || 0.235, y) ? 1 : 0; }
   }
   level.cy = cy; level.walk = walk;
   // the Breacher's panels: solid wall where either side is not floor to stand on; the grid cells in each one, which a path may

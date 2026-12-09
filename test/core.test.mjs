@@ -665,7 +665,7 @@ await t('a bot coming to revive a downed player lobs a smoke onto him first, the
   assert.ok(!p.down, 'revived'); assert.ok(s.smokes.some(q => Math.hypot(q.x - p.hx, q.z - p.hz) < 3), 'smoke over him');
 });
 await t('suspects walk beats: most of them on every mission map, none toward where the squad starts; the HVT and his guards hold', async () => {
-  for (const id of ['mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank']) { const s = new Sim(id); s.addPlayer(1, 'A'); s.start(3, false, 'clear', id);
+  for (const id of ['mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank', 'villa']) { const s = new Sim(id); s.addPlayer(1, 'A'); s.start(3, false, 'clear', id);
     const sus = s.npcs.filter(n => n.kind === 's'), beats = sus.filter(n => n.patrol); assert.ok(beats.length >= sus.length * 0.4, id + ': ' + beats.length + ' of ' + sus.length + ' walk a beat');
     assert.ok(!sus.some(n => (n.hvt || n.guard) && n.patrol), id + ': the HVT and guards hold');
     for (const n of beats) for (const [x, z] of n.patrol.slice(1)) for (const [sx, sz] of s.M.spawn) assert.ok(Math.hypot(x - sx, z - sz) >= Math.min(25, Math.hypot(n.post[0] - sx, n.post[1] - sz)) - 0.01, id + ': a beat toward the start'); }
@@ -719,7 +719,7 @@ await t('stadium: bots fast-rope to the catwalk, rappel down past the suites and
   for (const p of s.bots()) assert.ok(Math.abs(p.bot.y - C.YC) < 0.3, p.name + ' down the stair in the club: ' + [p.bot.x, p.bot.y, p.bot.z].map(v => v.toFixed(1)));
 });
 await t('a pose left over from the training room does not arm the walk-out at the spawn', () => {
-  for (const map of ['mansion', 'terminal', 'grandprix', 'airport', 'club', 'winery', 'bank']) {
+  for (const map of ['mansion', 'terminal', 'grandprix', 'airport', 'club', 'winery', 'bank', 'villa']) {
     const s = new Sim(3); s.addPlayer('a', 'A'); s.start(5, false, 'clear', 'training'); s.pose('a', { h: [3, 1.65, 3, 0, 0, 0, 1] }); for (let i = 0; i < 10; i++) s.tick(0.05);
     s.start(6, false, 'clear', map); for (let i = 0; i < 3; i++) s.tick(0.05);
     const [x, z] = s.M.spawn[0]; for (let i = 0; i < 160; i++) { s.pose('a', { h: [x, 1.65, z, 0, 0, 0, 1] }); s.tick(0.05); }
@@ -741,7 +741,7 @@ await t('the squad bots wait for the human at the start instead of going off on 
   } } finally { Sim.BOTS = was; }
 });
 await t('no furniture in front of a door on any map', () => {
-  for (const id of ['training', 'mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank']) { const L = buildLevel(id), M = L.map;
+  for (const id of ['training', 'mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank', 'villa']) { const L = buildLevel(id), M = L.map;
     for (const [f, x0, z0, x1, z1, kind] of (M.openings || []).filter(o => o[5] === 'door')) { const hz = Math.abs(z1 - z0) < 0.01, z = hz ? { x0: Math.min(x0, x1) + 0.06, x1: Math.max(x0, x1) - 0.06, z0: z0 - 0.85, z1: z0 + 0.85 } : { x0: x0 - 0.85, x1: x0 + 0.85, z0: Math.min(z0, z1) + 0.06, z1: Math.max(z0, z1) - 0.06 };
       const o = M.furniture.find(q => q[0] === f && q[6] !== 'dancer' && q[1] < z.x1 && q[3] > z.x0 && q[2] < z.z1 && q[4] > z.z0); assert.ok(!o, id + ': ' + (o && o[6]) + ' in front of the door at ' + [f, x0, z0]); } }
 });
@@ -752,9 +752,19 @@ await t('the score lines add up to the score shown, caps included', () => {
   const r = s.score(), sum = r.lines.reduce((a, l) => a + (l[1] || 0), 0); assert.notEqual(r.result, 'MISSION COMPLETE'); assert.equal(r.total, Math.max(0, sum)); assert.ok(r.total <= 49);
 });
 await t('no suspect or hostage starts inside furniture', () => {
-  for (const id of ['training', 'mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank']) { const M = buildLevel(id).map, sp = M.spots || {};
+  for (const id of ['training', 'mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank', 'villa']) { const M = buildLevel(id).map, sp = M.spots || {};
     for (const p of [...(sp.s || []), ...(sp.c || []), ...(M.civMust || [])]) { if (!Array.isArray(p)) continue; const [f, x, z] = p;
       const o = M.furniture.find(q => q[0] === f && q[6] !== 'dancer' && x > q[1] - 0.25 && x < q[3] + 0.25 && z > q[2] - 0.25 && z < q[4] + 0.25); assert.ok(!o, id + ': spot ' + p + ' in ' + (o && o[6])); } }
+});
+await t('villa: every spot reachable from the street; in by the open garage and up the model\'s stair to the bedrooms; crew, hostages and bombs placed; day and night', async () => {
+  const L = buildLevel('villa'), M = L.map, [sx, sz] = M.spawn[0], sy = L.groundY(sx, sz, -3.2), near = (p, x, z) => { const e = p && p[p.length - 1]; return !!p && Math.hypot(e[0] - x, e[1] - z) < 1.2; };
+  const go = ([f, x, z]) => near(findPath(L, sx, sz, sy, x, z, f * M.H, true), x, z);
+  for (const sp of [...M.spots.s, ...M.spots.c, ...M.spots.b.filter(b => !b[3])]) assert.ok(go(sp), 'reachable from the street: ' + sp);
+  const garage = findPath(L, sx, sz, sy, 3, 12, -M.H, true); assert.ok(near(garage, 3, 12), 'into the garage from the street');
+  const up = findPath(L, 3, 8.5, -M.H, 3, 9.3, M.H, true); assert.ok(near(up, 3, 9.3) && up.some(([x, z]) => x > 9.2 && x < 11 && z > 9.5 && z < 13.3), 'basement hall to the bedrooms by the stair');
+  const s = new Sim('villa'); s.addPlayer(1, 'A'); s.start(3, false, 'clear', 'villa');
+  assert.equal(s.npcs.filter(n => n.kind === 's').length, 12); assert.equal(s.npcs.filter(n => n.kind === 'c').length, 6); assert.equal(s.bombs.length, 3);
+  assert.deepEqual(M.tods, ['day', 'night']); assert.ok(M.test, 'a test map');
 });
 await t('bank: every post, hostage and the vault reachable from the street; the vault bomb runs its own clock from the moment the squad is in; the manager runs for the vault', async () => {
   const L = buildLevel('bank'), M = L.map, [sx, sz] = M.spawn[0];
