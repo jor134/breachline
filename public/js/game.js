@@ -10,7 +10,7 @@ import { DBG } from './store/debug.js';
 // motion-captured movement: the debug switch in SETTINGS
 import { MOCAP } from './mocap.js';
 // the news bulletin on the welcome menu
-import { newsItems } from './store/news.js';
+import { newsItems, LINKS } from './store/news.js';
 import { CHARS, charReady, charsIdle, setCivMap } from './chars.js';
 import { voiceState, initAudio, setListener, setAmbience, setOccluder, sfx, setMusic } from './audio.js';
 import { makeWeather } from './weather.js';
@@ -861,8 +861,8 @@ class Panel {
   }
   // the news window: each item's heading, its text wrapped to the window, and its row of mission pictures; null or none hides it
   drawNews(items) {
-    this.news.visible = !!(items && items.length); if (!this.news.visible) return; this.news.scale.setScalar(1); this.news.position.x = 1.36;
-    const key = items.map(n => n.head + n.text + (n.imgs || []).map(id => id + (mapPhoto(id).complete ? 1 : 0)).join()).join('|'); if (key === this.newsKey) return; this.newsKey = key;
+    this.news.visible = !!(items && items.length); if (!this.news.visible) { this.newsBtns = []; return; } this.news.scale.setScalar(1); this.news.position.x = 1.36;
+    const key = items.map(n => n.head + n.text + (n.btn ? n.btn[0] : '') + (n.imgs || []).map(id => id + (mapPhoto(id).complete ? 1 : 0)).join()).join('|'); if (key === this.newsKey) return; this.newsKey = key;
     const g = this.newsC.getContext('2d'), W = 768, Hh = 960;
     g.fillStyle = TAC.bg; g.fillRect(0, 0, W, Hh); g.strokeStyle = TAC.grid; g.lineWidth = 1;
     for (let x = 32; x < W; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, Hh); g.stroke(); } for (let y = 32; y < Hh; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
@@ -875,9 +875,9 @@ class Panel {
     let fs = 30, lay;
     for (; fs >= 18; fs -= 2) {
       g.font = fs + 'px sans-serif'; lay = items.map(n => ({ n, lines: wrap(n.text || '', W - 120) }));
-      const h = lay.reduce((a, it) => a + fs * 1.5 + it.lines.length * fs * 1.28 + (it.n.imgs ? 150 : 0) + 30, 0); if (h <= Hh - 150) break;
+      const h = lay.reduce((a, it) => a + fs * 1.5 + it.lines.length * fs * 1.28 + (it.n.imgs ? 150 : 0) + (it.n.btn ? 84 : 0) + 30, 0); if (h <= Hh - 150) break;
     }
-    let y = 156; g.textAlign = 'left';
+    let y = 156; g.textAlign = 'left'; this.newsBtns = [];
     for (const { n, lines } of lay) {
       g.fillStyle = TAC.hi; g.font = 'bold ' + Math.round(fs * 1.05) + 'px monospace'; g.fillText(n.head || '', 60, y); y += fs * 1.5;
       g.fillStyle = TAC.text; g.font = fs + 'px sans-serif'; for (const l of lines) { g.fillText(l, 60, y); y += fs * 1.28; }
@@ -887,6 +887,8 @@ class Panel {
           g.fillStyle = 'rgba(0,0,0,0.62)'; g.fillRect(x, y0 + h - 26, w, 26); g.fillStyle = '#e8fff0'; g.font = 'bold 16px monospace'; g.textAlign = 'center'; g.fillText(((MAPS[id] && MAPS[id].name) || id).slice(0, 14), x + w / 2, y0 + h - 8); g.textAlign = 'left';
           g.strokeStyle = TAC.hi; g.lineWidth = 2; g.strokeRect(x, y0, w, h); });
         y += 150; }
+      // a news button (q221): drawn like the menu's, its place in the news canvas kept for probe()
+      if (n.btn) { const b = { x: 60, y: y - fs * 0.4, w: W - 120, h: 66, text: n.btn[0], act: n.btn[1] }; this.button(g, b); g.textAlign = 'left'; this.newsBtns.push(b); y += 84; }
       y += 30;
     }
     this.newsT.needsUpdate = true;
@@ -941,7 +943,11 @@ class Panel {
     const n = v3.set(0, 0, 1).applyQuaternion(this.mesh.quaternion), den = d.dot(n); if (den > -1e-4) return null;
     const t = v4.copy(this.mesh.position).sub(o).dot(n) / den; if (t < 0 || t > 30) return null;
     const p = v4.copy(d).multiplyScalar(t).add(o); if (show) this.cursor.position.copy(p);
-    this.mesh.worldToLocal(p); const u = (p.x / 1.6 + 0.5) * 1024, w = (0.5 - p.y / 1.2) * 768; if (u < 0 || u > 1024 || w < 0 || w > 768) return null;
+    this.mesh.worldToLocal(p);
+    // the news window beside the menu (a child of this panel, 768 x 960 canvas on a 0.96 x 1.2 plane): its buttons
+    if (this.news && this.news.visible && this.newsBtns && this.newsBtns.length) { const N = this.news, nu = ((p.x - N.position.x) / (0.96 * N.scale.x) + 0.5) * 768, nw = (0.5 - (p.y - N.position.y) / (1.2 * N.scale.y)) * 960;
+      if (nu >= 0 && nu <= 768 && nw >= 0 && nw <= 960) { if (show) this.cursor.visible = true; for (const b of this.newsBtns) if (nu > b.x && nu < b.x + b.w && nw > b.y && nw < b.y + b.h) return b.act; return ''; } }
+    const u = (p.x / 1.6 + 0.5) * 1024, w = (0.5 - p.y / 1.2) * 768; if (u < 0 || u > 1024 || w < 0 || w > 768) return null;
     if (show) this.cursor.visible = true; for (const b of this.btns) if (u > b.x && u < b.x + b.w && w > b.y && w < b.y + b.h) return b.act; return '';
   }
 }
@@ -1042,6 +1048,14 @@ function showEndPanel() {
   }
   panel.draw(R.result, R.pvp ? (R.winner === S.me.team ? 'YOUR SIDE WON' : 'YOUR SIDE LOST') + '   Time ' + tm : 'Grade ' + R.grade + '   Score ' + R.total + '/100   Time ' + tm, R.lines, [...(S.edTest ? [['BACK TO THE EDITOR', 'edit']] : []), ['RESTART', 'start'], ['FEEDBACK & IDEAS', 'fb:open'], ['TRAINING', 'train']]);
 }
+// A news button's page (q221, store/news.js LINKS), e.g. the Discord invite. Opened in a new browser tab while the trigger's press
+// still counts as the player's action, then VR ends so the headset shows it; if the browser blocks it, the address is shown instead.
+function openLink(id) {
+  const url = LINKS[id]; if (!url) return; sfx.click(); let w = null;
+  try { w = window.open(url, '_blank'); if (w) w.opener = null; } catch (e) { }
+  if (!w) return hint(head.pos.x + head.fwd.x * 1.2, head.pos.y - 0.1, head.pos.z + head.fwd.z * 1.2, 'Open ' + url.replace(/^https?:\/\//, '') + ' on your phone');
+  const s = renderer.xr.getSession && renderer.xr.getSession(); if (s) s.end().catch(() => { });
+}
 // FEEDBACK & IDEAS (q218): from the end-of-mission screen and the radio menu. Pick a topic, type with the headset's own keyboard (the
 // Quest browser shows it for a text field in VR; elsewhere the page's own prompt), send: it goes to the studio's Discord channel
 // (src/worker.js /api/feedback). The Quest keyboard starts a fresh text each time it opens, so typing again replaces the message.
@@ -1112,6 +1126,7 @@ function tryPanel(o, d) {
   if (act === 'edit') { if (S.menu) toggleMenu(false); openEditor(); return true; }   // a pull on the panel background is swallowed, not fired
   if (act === 'mic') { toggleMic(); toggleMenu(true); return true; }
   if (act.startsWith('fb:')) { fbAct(act.slice(3)); return true; }
+  if (act.startsWith('link:')) { openLink(act.slice(5)); return true; }
   if (storeUI.act(act)) return true;
   if (act === 'home') { goHome(); return true; }
   if (act === 'gfx') { toggleGfx(); perf.fov = gfxMode() === 'quality' ? 0.35 : 1; applyGfx(world, renderer); if (S.panel === 'settings') showSettings(); else toggleMenu(true); return true; }
@@ -2117,7 +2132,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q220';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q221';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

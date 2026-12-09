@@ -2,15 +2,18 @@
 // shows with the menu's first page, and editing it never moves anything on the menu itself.
 // Each item shows from `from` until `to` (Toronto time); `full` says who sees it: true only players with the full game, false only
 // demo players, absent everyone. `head` is the bold first line, `text` wraps by itself (no need to break it), `imgs` adds a row of
-// mission pictures (ids from img/maps/). The newest goes first; the window fits about four items.
+// mission pictures (ids from img/maps/), `btn` a button [label, action] (link:<id> opens LINKS[id], js/game.js openLink). The newest
+// goes first; the window fits about four items.
 import { RELEASE_AT } from '../core/level.js';
 
 const T = s => Date.parse(s);
+// pages a news button opens (outside the game: the headset leaves VR for the browser)
+export const LINKS = { discord: 'https://discord.gg/y3xWJghpAd' };
 const mapsOut = T(RELEASE_AT.stadium || '2026-12-13T00:00:00-05:00');
 export const NEWS = [
   { to: mapsOut, head: 'NEW MISSIONS 13 DEC', text: 'Three missions join the full game: the stadium, the winery and the bank.', imgs: ['stadium', 'winery', 'bank'] },
   { from: mapsOut, to: T('2027-01-31T00:00:00-05:00'), head: 'OUT NOW: THREE NEW MISSIONS', text: 'The stadium, the winery and the bank are in the full game.', imgs: ['stadium', 'winery', 'bank'] },
-  { head: 'JOIN US ON DISCORD', text: 'Get help, report bugs, suggest features and find a squad: discord.gg/y3xWJghpAd' },
+  { head: 'JOIN US ON DISCORD', text: 'Get help, report bugs, suggest features and find a squad.', btn: ['JOIN THE DISCORD', 'link:discord'] },
   { to: T('2027-03-31T00:00:00-04:00'), head: 'PLEASE LEAVE A REVIEW', text: "Even if you're only playing the demo, a review on the Meta store helps more than you'd think. We're a small team with big ambitions, and every review gets read." },
   { to: T('2027-01-31T00:00:00-05:00'), head: 'COMING THROUGH THE HOLIDAYS', text: 'Better physics, graphics and animations on every map.' },
 ];
