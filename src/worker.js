@@ -74,8 +74,11 @@ export default {
       if (!t) return json({ error: 'Friends are switched off' }, 503);
       // and whether this player owns the full game: Meta says so (by the user's app-scoped id), or the headset was unlocked with the creator code
       const dev = await readDevToken(env, b.dev), owns = dev ? 'dev' : b.uid ? await metaOwns(env, b.uid, STORE.sku, STORE.appId) : 'no user id';
-      const full = owns === 'yes' || owns === 'dev';
-      await seen(env, t.acct, full, owns === 'dev' ? 'dev' : b.plat === 'quest' ? 'quest' : 'web', owns, !!b.owned);   // owns: what Meta's check said; b.owned: what the headset's own store says
+      // Meta's answer decides; when Meta could not be asked (no user id from the headset, Meta down), a Quest app whose own store
+      // lists the purchase is believed rather than locking a buyer out of online missions (q211; the check logs as 'headset')
+      const unsure = owns !== 'yes' && owns !== 'no' && owns !== 'dev', trustHeadset = unsure && b.plat === 'quest' && !!b.owned && typeof b.token === 'string' && b.token.length > 8;
+      const full = owns === 'yes' || owns === 'dev' || trustHeadset;
+      await seen(env, t.acct, full, owns === 'dev' ? 'dev' : b.plat === 'quest' ? 'quest' : 'web', trustHeadset ? 'headset (' + owns + ')' : owns, !!b.owned);   // owns: what Meta's check said; b.owned: what the headset's own store says
       return json({ ticket: t.ticket, acct: t.acct.slice(0, 6), full, check: owns, pass: full ? await makePass(env, t.acct) : '' });
     }
     // quest-store: test mode. /api/tester takes the TEST_CODE (Worker secret; 20 tries a day per address) and returns a tester token.

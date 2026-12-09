@@ -197,7 +197,7 @@ export class Social {
         return json({ since: ps.length ? dayName(Math.min(...ps.map(r => r.first))) : null, today: dayName(today), players: ps.length, owners: ps.filter(r => r.full).length,
           boughtLater: ps.filter(r => r.bought != null).length, day1: rate(ps.filter(r => r.first <= today - 1), 1, 1), day7: rate(ps.filter(r => r.first <= today - 7), 1, 7),
           avgDays: ps.length ? +(played / ps.length).toFixed(2) : 0, plats, daily,
-          claims: ps.filter(r => r.claim).length, checks: ps.reduce((m, r) => { const k = r.chk || 'not recorded yet'; m[k] = (m[k] || 0) + 1; return m; }, {}) });
+          claims: ps.filter(r => r.claim).length, checks: ps.reduce((m, r) => { const k = (r.chk || 'not recorded yet') + (r.chk ? ' [' + r.plat + (r.claim ? ', owns on headset' : '') + ']' : ''); m[k] = (m[k] || 0) + 1; return m; }, {}) });
       }
       if (p === '/internal/try') {   // at most 20 tester-code attempts per network address per day
         const day = Math.floor(now / 864e5), r = this.one('SELECT n FROM tries WHERE ip = ? AND day = ?', b.ip || '', day), n = r ? r.n : 0;
