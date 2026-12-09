@@ -14,7 +14,7 @@ import { Skin } from '../chars.js';
 import { DANCERS, DJ, STAGE, H } from '../core/maps/club.js';
 
 const PEOPLE = ['belly_dancer', 'samba_dancer', 'male_civ_v1', 'female_civ_v1', 'male_civ_v2', 'female_civ_v4', 'male_civ_v5', 'new_dancer_1', 'new_dancer_2', 'new_dancer_3'];
-const DANCES = ['belly', 'samba', 'dj', 'new1', 'new2', 'new3', 'gina', 'tifa'], PER = 3, FPS = 15, MAXF = 150, NEAR = 8;
+const DANCES = ['belly', 'samba', 'dj', 'new1', 'new2', 'new3', 'gina', 'tifa'], PER = 3, FPS = 30, MAXF = 300, NEAR = 6, SRC_FPS = 15;
 
 let danceData = null;
 const loadDances = () => danceData || (danceData = fetch('models/anim/dances.json').then(r => r.json()).then(J => {
@@ -28,24 +28,26 @@ const file = url => new Promise(res => new ObfLoader().load(url, gl => res(gl), 
 
 // Bone matrices for one person in some dances: rows of [bones x 3] RGBA texels (a 3x4 matrix per bone), frames of each dance one
 // after another. Each matrix takes a point of the person's mesh (as stored) to the person's own frame, feet on the floor.
-const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), UPY = new THREE.Vector3(0, 1, 0);
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m3q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), UPY = new THREE.Vector3(0, 1, 0);
 function bake(gl, clips, names) {
-  const sc = gl.scene; sc.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(sc), hh = bb.max.y - bb.min.y, k = hh > 250 ? 1.8 / hh : hh > 10 ? 0.01 : 1;
+  const sc = gl.scene; sc.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(sc), hh = bb.max.y - bb.min.y, k0 = hh > 250 ? 1.8 / hh : hh > 10 ? 0.01 : 1, k = hh * k0 < 1.65 ? 1.68 / hh : k0;   // nobody under 1.65 m (the belly dancer came at 1.53)
   const holder = new THREE.Group(), sk = new Skin({ id: 'crowd', def: 'civ', scene: sc, k, y0: -bb.min.y * k }, holder), r = sk.role;
   let near = null; sk.wrap.traverse(o => { if (o.isSkinnedMesh && o.name === 'near') near = o; });
   const sk0 = near.skeleton, nb = sk0.bones.length, L = sk.restP[r.thigh.L].distanceTo(sk.restP[r.shin.L]) + sk.restP[r.shin.L].distanceTo(sk.restP[r.foot.L]);
   const toeYaw = {}; for (const S of ['L', 'R']) { const ti = sk.par.indexOf(r.foot[S]), toe = ti >= 0 ? sk.restP[ti].clone().sub(sk.restP[r.foot[S]]) : null; toeYaw[S] = toe ? -Math.atan2(toe.x, toe.z) : 0; }
-  const rows = names.map(n => Math.min(MAXF, clips[n].n)), total = rows.reduce((a, b) => a + b, 0), W = nb * 3, data = new Float32Array(W * total * 4);
+  const rows = names.map(n => Math.min(MAXF, (clips[n].n - 1) * FPS / SRC_FPS + 1)), total = rows.reduce((a, b) => a + b, 0), W = nb * 3, data = new Float32Array(W * total * 4);
   const W2 = new Map(), qs = Array.from({ length: 24 }, () => new THREE.Quaternion()), dq = new THREE.Quaternion();
   let row = 0;
   names.forEach((nm, di) => { const c = clips[nm], R = c.R, nr = c.roles;
     for (let f = 0; f < rows[di]; f++, row++) {
-      W2.clear(); let m = 0; const q = role => { const o = (f * nr + R[role]) * 4; return dq.set(c.q[o], c.q[o + 1], c.q[o + 2], c.q[o + 3]); };
+      // the clips are 15 frames a second; the texture is 30, every other frame halfway between (so the shader needs no blending)
+      W2.clear(); let m = 0; const sf = f * SRC_FPS / FPS, f0 = Math.floor(sf), f1 = Math.min(f0 + 1, c.n - 1), fa = sf - f0;
+      const q = role => { const o0 = (f0 * nr + R[role]) * 4, o1 = (f1 * nr + R[role]) * 4; dq.set(c.q[o0], c.q[o0 + 1], c.q[o0 + 2], c.q[o0 + 3]); return fa ? dq.slerp(_q.set(c.q[o1], c.q[o1 + 1], c.q[o1 + 2], c.q[o1 + 3]), fa) : dq; };
       const set = (i, D) => { if (i >= 0) W2.set(i, sk.rig(i, D, qs[m++])); };
       set(r.hips, q('hips')); r.spine.forEach((i, kk) => set(i, q('spine' + Math.min(2, Math.round(kk * 2 / Math.max(1, r.spine.length - 1)))))); set(r.neck, q('neck')); set(r.head, q('head'));
       for (const S of ['L', 'R']) { set(r.up[S], q('up' + S)); set(r.fore[S], q('fore' + S)); set(r.hand[S], q('hand' + S)); set(r.thigh[S], q('thigh' + S)); set(r.shin[S], q('shin' + S));
-        set(r.foot[S], _q2.copy(q('foot' + S)).multiply(_q.setFromAxisAngle(UPY, toeYaw[S]))); }
-      const ho = f * 3; sk.hipsOff.set(c.h[ho] * L, c.h[ho + 1] * L, c.h[ho + 2] * L);
+        set(r.foot[S], _q2.copy(q('foot' + S)).multiply(_m3q.setFromAxisAngle(UPY, toeYaw[S]))); }
+      const h0 = f0 * 3, h1 = f1 * 3, hl = i => (c.h[h0 + i] * (1 - fa) + c.h[h1 + i] * fa) * L; sk.hipsOff.set(hl(0), hl(1), hl(2));
       sk.solve(W2); holder.updateMatrixWorld(true);
       for (let b = 0; b < nb; b++) {
         _m.multiplyMatrices(near.matrixWorld, near.bindMatrixInverse).multiply(_m2.multiplyMatrices(sk0.bones[b].matrixWorld, sk0.boneInverses[b])).multiply(near.bindMatrix);
@@ -70,9 +72,9 @@ function crowdMat(src, tex) {
 uniform highp sampler2D uBones; uniform float uTime; attribute vec4 aAnim; attribute vec4 skinIndex; attribute vec4 skinWeight;
 mat4 crowdBone(float b, float row) { int x = int(b) * 3, y = int(row); vec4 a = texelFetch(uBones, ivec2(x, y), 0), c = texelFetch(uBones, ivec2(x + 1, y), 0), d = texelFetch(uBones, ivec2(x + 2, y), 0);
   return mat4(vec4(a.x, c.x, d.x, 0.0), vec4(a.y, c.y, d.y, 0.0), vec4(a.z, c.z, d.z, 0.0), vec4(a.w, c.w, d.w, 1.0)); }`)
-      .replace('#include <beginnormal_vertex>', `float cn = aAnim.y - 1.0, cu = mod(uTime * aAnim.w * ${FPS.toFixed(1)} + aAnim.z, 2.0 * cn), cf = cu < cn ? cu : 2.0 * cn - cu, c0 = floor(cf), ca = cf - c0, c1 = min(c0 + 1.0, cn);
+      .replace('#include <beginnormal_vertex>', `float cn = aAnim.y - 1.0, cu = mod(uTime * aAnim.w * ${FPS.toFixed(1)} + aAnim.z, 2.0 * cn), cr = aAnim.x + floor(cu < cn ? cu : 2.0 * cn - cu);
 mat4 csk = mat4(0.0);
-for (int i = 0; i < 4; i++) { float w = skinWeight[i]; if (w > 0.0) csk += w * ((1.0 - ca) * crowdBone(skinIndex[i], aAnim.x + c0) + ca * crowdBone(skinIndex[i], aAnim.x + c1)); }
+for (int i = 0; i < 4; i++) { float w = skinWeight[i]; if (w > 0.0) csk += w * crowdBone(skinIndex[i], cr); }
 vec3 objectNormal = normalize(mat3(csk) * normal);
 #ifdef USE_TANGENT
 vec3 objectTangent = vec3(tangent.xyz);

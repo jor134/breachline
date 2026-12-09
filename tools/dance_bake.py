@@ -46,7 +46,9 @@ def from_glb(path, fps):
     def W0(i):
         return (W0(parent[i]) if i in parent else np.eye(4)) @ local(j['nodes'][i])
     mesh = [i for i, n in enumerate(j['nodes']) if n.get('skin') == 0][0]
-    B = {strip(names[x]): W0(mesh) @ np.linalg.inv(IB[k]) for k, x in enumerate(sk['joints'])}   # the inverse bind matrices are in the skinned mesh's frame
+    # the measure is the skeleton's rest pose (its nodes as stored), not the inverse bind matrices: in one download (Tifa) the bind
+    # pose has the hips turned a quarter and each limb twisted, and measured against it her knees bent backwards on anyone else
+    B = {strip(names[x]): W0(x) for x in sk['joints']}
     an = j['animations'][0]
     tracks = {}
     dur = 0

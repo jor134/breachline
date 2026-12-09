@@ -65,6 +65,55 @@ def main(src, dst, near=7000, far=2200, px=512):
             if img is not None and not mask:
                 img.putalpha(255)
             prims.append(dict(P=P, I=I, N=N, T=T, J=J, W=W, img=img, col=col, tk=tk))
+    # hidden layers out first (tools/cull_hidden.c): body under clothes, scalp under solid hair, the mouth's inside. Pieces are
+    # connected shells (points at the same place count as joined); a covering triangle counts if its texture is opaque there.
+    allP = np.concatenate([p['P'] for p in prims])
+    h = float(np.ptp(allP[:, 1])); unit = h / 1.75
+    tris, comps, occl, base = [], [], [], 0
+    for p in prims:
+        key = np.round(p['P'] / (unit * 1e-4)).astype(np.int64)
+        _, wid = np.unique(key, axis=0, return_inverse=True)
+        wid = wid.reshape(-1)
+        par = np.arange(wid.max() + 1)
+        def find(x):
+            while par[x] != x:
+                par[x] = par[par[x]]
+                x = par[x]
+            return x
+        for a_, b_, c_ in wid[p['I']]:
+            ra, rb, rc = find(a_), find(b_), find(c_)
+            par[rb] = ra
+            par[find(rc)] = ra
+        comp = np.array([find(x) for x in wid[p['I'][:, 0]]]) + base
+        base += len(par)
+        tris.append(p['P'][p['I']].reshape(-1, 9))
+        comps.append(comp)
+        if p['img'] is not None:
+            A = np.asarray(p['img'])[:, :, 3]
+            uv = np.mod(p['T'][p['I']].mean(1), 1.0)
+            ix = np.clip((uv[:, 0] * A.shape[1]).astype(int), 0, A.shape[1] - 1)
+            iy = np.clip((uv[:, 1] * A.shape[0]).astype(int), 0, A.shape[0] - 1)
+            occl.append(A[iy, ix] >= 200)
+        else:
+            occl.append(np.ones(len(p['I']), bool))
+    T9 = np.concatenate(tris).astype(np.float32)
+    with tempfile.TemporaryDirectory() as t:
+        fi, fo = os.path.join(t, 'c.bin'), os.path.join(t, 'h.bin')
+        with open(fi, 'wb') as f:
+            f.write(struct.pack('<i', len(T9)))
+            f.write(T9.tobytes())
+            f.write(np.concatenate(comps).astype(np.int32).tobytes())
+            f.write(np.concatenate(occl).astype(np.uint8).tobytes())
+            f.write(struct.pack('<f', 0.025 * unit))
+        subprocess.run([os.environ.get('CULL', '/tmp/cull'), fi, fo], check=True, stderr=subprocess.DEVNULL)
+        hidden = np.frombuffer(open(fo, 'rb').read(), np.uint8).astype(bool)
+    at = 0
+    for p in prims:
+        n = len(p['I'])
+        p['I'] = p['I'][~hidden[at:at + n]]
+        at += n
+    prims = [p for p in prims if len(p['I'])]
+    culled = int(hidden.sum())
     # atlas: one cell per textured material (the same picture shares a cell), a cell of flat colour for the rest
     cells, key = [], {}
     for p in prims:
@@ -76,8 +125,37 @@ def main(src, dst, near=7000, far=2200, px=512):
     g = math.ceil(math.sqrt(len(cells)))
     cpx = px // g
     atlas = Image.new('RGBA', (px, px), (0, 0, 0, 255))
+    from PIL import ImageDraw, ImageFilter
     for i, c in enumerate(cells):
-        atlas.paste(c.resize((cpx, cpx), Image.LANCZOS), ((i % g) * cpx, (i // g) * cpx))
+        c = c.resize((cpx, cpx), Image.LANCZOS)
+        # texels no triangle uses (the padding round the islands) made opaque, so filtering at a distance never thins clothes into holes
+        cov = Image.new('L', (cpx, cpx), 0)
+        dr = ImageDraw.Draw(cov)
+        for p in prims:
+            if p['cell'] != i:
+                continue
+            for tri in np.mod(p['T'][p['I']], 1.0) * cpx:
+                dr.polygon([tuple(v) for v in tri], fill=255)
+        cov = np.asarray(cov.filter(ImageFilter.MaxFilter(3))) > 0
+        a_ = np.asarray(c).astype(np.float32)
+        # the padding filled with the colours of the islands next to it (spread outwards a little at a time) and made opaque
+        rgb, m = a_[:, :, :3].copy(), cov.astype(np.float32)
+        for r in (1, 2, 4, 8, 16, 32):
+            if m.min() > 0:
+                break
+            S = np.zeros_like(rgb)
+            W_ = np.zeros_like(m)
+            for dx in (-r, 0, r):
+                for dy in (-r, 0, r):
+                    S += np.roll(np.roll(rgb * m[:, :, None], dy, 0), dx, 1)
+                    W_ += np.roll(np.roll(m, dy, 0), dx, 1)
+            fill = (W_ > 0) & (m == 0)
+            rgb[fill] = S[fill] / W_[fill][:, None]
+            m = np.where(fill, 1.0, m)
+        a_[:, :, :3] = np.where(cov[:, :, None], a_[:, :, :3], rgb)
+        a_[~cov, 3] = 255
+        a_ = np.clip(a_, 0, 255).astype(np.uint8)
+        atlas.paste(Image.fromarray(a_), ((i % g) * cpx, (i // g) * cpx))
     alpha = np.asarray(atlas)[:, :, 3].min() < 250
     # two versions: each primitive's share of the triangle budget by its size (at least 40 triangles)
     tot = sum(len(p['I']) for p in prims)
@@ -119,7 +197,12 @@ def main(src, dst, near=7000, far=2200, px=512):
             NN.append(p['N'][orig])
             TT.append(uv)
             JJ.append(p['J'][orig])
-            WW.append(p['W'][orig])
+            Wk = p['W'][orig].copy()
+            if name == 'far':
+                # far away two bones per point are plenty, and a zero weight costs the shader nothing
+                Wk[:, 2:] = 0
+                Wk /= np.maximum(Wk.sum(1, keepdims=True), 1e-6)
+            WW.append(Wk)
             II.append(NI + base)
             base += len(orig)
         P = np.concatenate(PP).astype(np.float32)
@@ -177,7 +260,7 @@ def main(src, dst, near=7000, far=2200, px=512):
         f.write(struct.pack('<II', len(blob), 0x004E4942) + bytes(blob))
     pack(tmp, dst)
     os.remove(tmp)
-    return stats, len(cells), mime, os.path.getsize(dst)
+    return stats, 'culled', culled, len(cells), mime, os.path.getsize(dst)
 
 
 if __name__ == '__main__':
