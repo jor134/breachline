@@ -1,0 +1,20 @@
+# Diagnostic: who may open the game. Desktop browsers should get quest-only.html; Quest gets the game.
+name: Check who may play
+on:
+  workflow_dispatch:
+  push:
+    branches: [quest-store]
+    paths: ['.github/workflows/check-gate.yml']
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Front door
+        run: |
+          U=https://youcanthidegame.com
+          D="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36"; Q="Mozilla/5.0 (X11; Linux x86_64; Quest 3) OculusBrowser/38.0"
+          for p in "/" "/play.html" "/play.html?classic=1" "/play" "/editor.html" "/privacy.html" "/dev" "/play.html?steam=bogus"; do
+            echo "== desktop $p: $(curl -sSL -A "$D" -o /tmp/b -w '%{http_code} %{url_effective}' "$U$p") $(grep -o '<title>[^<]*' /tmp/b | head -1)"
+            echo "== quest   $p: $(curl -sSL -A "$Q" -o /tmp/b -w '%{http_code} %{url_effective}' "$U$p") $(grep -o '<title>[^<]*' /tmp/b | head -1)"
+          done
+          echo "== desktop room: $(curl -sS -A "$D" -o /dev/null -w '%{http_code}' -H 'Upgrade: websocket' -H 'Connection: Upgrade' "$U/ws/ABCDEF")"

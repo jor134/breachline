@@ -80,3 +80,11 @@ The game files load from youcanthidegame.com, so every push reaches PC players t
 - **Online-only start:** with no internet the game can't load, since the files come from the website. Say "Internet connection
   required" on the store page.
 - **Cross-buy:** a Quest purchase doesn't unlock the Steam version, or the other way round.
+
+## Who may open the game (src/gate.js)
+
+The game pages (/play, /editor) and the rooms (/ws/...) only answer platforms listed in `PLATFORMS` in `src/gate.js`; everyone
+else gets `quest-only.html`. Steam is already listed: the launcher opens `play.html?steam=<code>` and a valid code gives that
+browser an entry cookie for 7 days (renewed on every launch), so nothing more is needed when the Steam version ships. Another
+platform is one more entry in `PLATFORMS`. On a phone or desktop, turn on dev mode at https://youcanthidegame.com/dev with the
+creator code (30 days; /dev/off turns it off).

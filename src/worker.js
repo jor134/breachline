@@ -5,6 +5,7 @@ import { buildLevel, findPath, registerMap, MAPS } from '../public/js/core/level
 import { MISSION_IDS } from '../public/js/core/level.js';
 import { compile, check } from '../public/js/core/maps/custom.js';
 import { cleanCallsign } from '../public/js/store/callsigns.js';
+import { gated, entry, devRoute } from './gate.js';
 import { Social, makeTicket, readTicket, ROOM_RE, makeTesterToken, readTesterToken, testerWhy, socialSecret, sameCode, makePass, readPass, makeDevToken, readDevToken, metaOwns, steamAcct, makeSteamCode, readSteamCode, ticketFor, steamCheck, steamOwns } from './social.js';
 import { STORE } from '../public/js/store/config.js';
 export { Social };
@@ -23,6 +24,13 @@ async function seen(env, acct, full, plat, chk, claim) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), m = url.pathname.match(/^\/ws\/([A-Za-z0-9]{1,12})$/);
+    // Who may play (src/gate.js): the game pages and the rooms answer Quest headsets, Steam launches and dev-mode browsers only
+    if (url.pathname === '/dev' || url.pathname === '/dev/off') return devRoute(req, env, url);
+    if (gated(url.pathname)) {
+      const e = await entry(req, env, url);
+      if (!e.ok) return m ? new Response('You Can’t Hide plays on Meta Quest', { status: 403 }) : env.ASSETS.fetch(new Request(new URL('/quest-only.html', url), req));
+      if (!m) { const r = await env.ASSETS.fetch(req); if (!e.cookie) return r; const out = new Response(r.body, r); out.headers.append('set-cookie', e.cookie); return out; }
+    }
     if (m) {
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
       // quest-store: 6-character room codes from an alphabet without look-alikes (no I, O, 0, 1): about a billion rooms, so a code

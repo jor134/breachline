@@ -33,8 +33,8 @@ export async function readTicket(env, t) {
 // quest-store: the full-game pass. Who owns the full game is decided here, not on the headset: /api/me asks Meta
 // (verify_entitlement, with the app secret META_APP_SECRET, a Worker secret) whether this Meta user owns the add-on, and signs a
 // pass bound to the account. A room lets only a pass holder lead a mission outside the demo. Signed tags: kind:acct.exp
-async function makeTag(env, kind, acct, days) { const secret = socialSecret(env); if (!secret) return ''; const exp = Math.floor(Date.now() / 1000) + days * 86400; return acct + '.' + exp + '.' + await sign(secret, kind + ':' + acct + '.' + exp); }
-async function readTag(env, kind, t) {
+export async function makeTag(env, kind, acct, days) { const secret = socialSecret(env); if (!secret) return ''; const exp = Math.floor(Date.now() / 1000) + days * 86400; return acct + '.' + exp + '.' + await sign(secret, kind + ':' + acct + '.' + exp); }
+export async function readTag(env, kind, t) {
   const secret = socialSecret(env); if (!secret || typeof t !== 'string') return null;
   const m = t.match(/^([0-9a-f]{24}|dev)\.(\d{10})\.([0-9a-f]{32})$/); if (!m || +m[2] < Date.now() / 1000) return null;
   const want = await sign(secret, kind + ':' + m[1] + '.' + m[2]); let d = 0; for (let i = 0; i < 32; i++) d |= want.charCodeAt(i) ^ m[3].charCodeAt(i);
