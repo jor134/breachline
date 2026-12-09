@@ -37,10 +37,11 @@ async function load() {
       + tile(j.players, 'players since ' + j.since)
       + tile(j.owners + ' <small style="font-size:15px">(' + pct(j.owners, j.players) + ')</small>', 'own the full game')
       + tile(j.boughtLater, 'bought it after trying the demo')
+      + tile(j.claims || 0, 'headset store says they own it')
       + tile(pct(j.day1.back, j.day1.n), 'came back the next day (of ' + j.day1.n + ')')
       + tile(pct(j.day7.back, j.day7.n), 'came back within 7 days (of ' + j.day7.n + ')')
       + tile(j.avgDays, 'days played per player')
-      + '</div><p class="small">' + pl + '</p>';
+      + '</div><p class="small">' + pl + '</p><p class="small">Meta ownership check, last answer per player: ' + Object.entries(j.checks || {}).map(([k, v]) => k + ' ' + v).join(' · ') + '</p>';
     const max = Math.max(1, ...j.daily.map(d => d.active));
     h += '<h2>DAY BY DAY</h2><table><tr><th>Day</th><th>Players</th><th></th><th>New</th><th>Back next day</th><th>Back within 7 days</th><th>Bought</th></tr>';
     for (const d of j.daily.slice().reverse()) h += '<tr><td>' + d.day + '</td><td>' + d.active + '</td><td style="width:30%;text-align:left"><span class="bar" style="width:' + (100 * d.active / max) + '%"></span></td><td>' + d.new

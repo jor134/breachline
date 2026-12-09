@@ -16,9 +16,9 @@ const social = env => env.SOCIAL && env.SOCIAL.get(env.SOCIAL.idFromName('social
 const SOCIAL_API = ['hello', 'accept', 'decline', 'remove', 'block', 'join', 'match', 'qp', 'forget', 'rooms', 'rjoin'];
 
 // play stats: tell the friends server a signed-in player opened the game today (never holds up sign-in if it fails)
-async function seen(env, acct, full, plat) {
+async function seen(env, acct, full, plat, chk, claim) {
   if (!social(env)) return;
-  try { await social(env).fetch(new Request('https://social/internal/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ acct, full, plat }) })); } catch (e) { }
+  try { await social(env).fetch(new Request('https://social/internal/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ acct, full, plat, chk, claim }) })); } catch (e) { }
 }
 export default {
   async fetch(req, env) {
@@ -67,7 +67,7 @@ export default {
       if (b0.steam) {
         const sc = await readSteamCode(env, b0.steam), st = sc && await ticketFor(env, sc.acct);
         if (!st) return json({ error: 'Steam sign-in expired: restart the game from Steam' }, 403);
-        await seen(env, st.acct, sc.full, 'steam');
+        await seen(env, st.acct, sc.full, 'steam', sc.full ? 'yes' : 'no', sc.full);
         return json({ ticket: st.ticket, acct: st.acct.slice(0, 6), full: sc.full, check: 'steam', pass: sc.full ? await makePass(env, st.acct) : '' });
       }
       const b = b0, t = await makeTicket(env, b.token);
@@ -75,7 +75,7 @@ export default {
       // and whether this player owns the full game: Meta says so (by the user's app-scoped id), or the headset was unlocked with the creator code
       const dev = await readDevToken(env, b.dev), owns = dev ? 'dev' : b.uid ? await metaOwns(env, b.uid, STORE.sku, STORE.appId) : 'no user id';
       const full = owns === 'yes' || owns === 'dev';
-      await seen(env, t.acct, full, owns === 'dev' ? 'dev' : b.plat === 'quest' ? 'quest' : 'web');
+      await seen(env, t.acct, full, owns === 'dev' ? 'dev' : b.plat === 'quest' ? 'quest' : 'web', owns, !!b.owned);   // owns: what Meta's check said; b.owned: what the headset's own store says
       return json({ ticket: t.ticket, acct: t.acct.slice(0, 6), full, check: owns, pass: full ? await makePass(env, t.acct) : '' });
     }
     // quest-store: test mode. /api/tester takes the TEST_CODE (Worker secret; 20 tries a day per address) and returns a tester token.

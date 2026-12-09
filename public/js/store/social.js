@@ -13,7 +13,7 @@ export function makeSocial(unlock) {
     const sm = unlock.steamMe; if (sm) { So.pass = sm.pass || ''; So.full = !!sm.full; So.check = sm.check || ''; So.ticket = sm.ticket; So.acct = sm.acct || ''; So.err = ''; return true; }
     const token = get('ych_devid') || unlock.token || devId();
     if (!token) { So.err = unlock.full() ? 'No purchase found on this account' : 'Friends come with the full game'; return false; }
-    try { const r = await fetch('api/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, uid: unlock.uid, dev: unlock.devTok, plat: unlock.store ? 'quest' : 'web' }) }), j = await r.json(); if (!j.ticket) { So.err = j.error || 'Friends are not available'; return false; } So.pass = j.pass || ''; So.full = !!j.full; So.check = j.check || ''; So.ticket = j.ticket; So.acct = j.acct || ''; So.err = ''; return true; }
+    try { const r = await fetch('api/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, uid: unlock.uid, dev: unlock.devTok, plat: unlock.store ? 'quest' : 'web', owned: !!unlock.owned }) }), j = await r.json(); if (!j.ticket) { So.err = j.error || 'Friends are not available'; return false; } So.pass = j.pass || ''; So.full = !!j.full; So.check = j.check || ''; So.ticket = j.ticket; So.acct = j.acct || ''; So.err = ''; return true; }
     catch (e) { So.err = 'Offline'; return false; }
   };
   So.ready = So.signIn();

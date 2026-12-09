@@ -118,6 +118,10 @@ export class Social {
     // MY DATA removes them too.
     q.exec('CREATE TABLE IF NOT EXISTS pstat (acct TEXT PRIMARY KEY, first INTEGER, full INTEGER, bought INTEGER, plat TEXT)');
     q.exec('CREATE TABLE IF NOT EXISTS pday (acct TEXT, d INTEGER, PRIMARY KEY (acct, d))');
+    // q209: the last ownership check's answer (Meta's verify_entitlement, or why it could not ask) and whether the headset's own store
+    // said this player owns it, so the stats show buyers Meta's check missed
+    try { q.exec('ALTER TABLE pstat ADD COLUMN chk TEXT'); } catch (e) { }
+    try { q.exec('ALTER TABLE pstat ADD COLUMN claim INTEGER'); } catch (e) { }
     q.exec('CREATE TABLE IF NOT EXISTS kh (map TEXT, who TEXT, names TEXT, n INTEGER, ms INTEGER, at INTEGER, PRIMARY KEY (map, who))');
   }
   all(q, ...a) { return [...this.sql.exec(q, ...a)]; }
@@ -172,6 +176,7 @@ export class Social {
         const o = this.one('SELECT * FROM pstat WHERE acct = ?', a);
         if (!o) this.sql.exec('INSERT INTO pstat (acct, first, full, bought, plat) VALUES (?, ?, ?, NULL, ?)', a, d, full, plat);
         else this.sql.exec('UPDATE pstat SET full = ?, bought = ?, plat = ? WHERE acct = ?', full || o.full, full && !o.full && o.bought == null ? d : o.bought, plat, a);
+        this.sql.exec('UPDATE pstat SET chk = ?, claim = ? WHERE acct = ?', String(b.chk || '').slice(0, 60), b.claim ? 1 : (o && o.claim) || 0, a);
         return json({ ok: true });
       }
       // play stats for /stats.html (the Worker checks the creator code first). Your own developer headsets (plat 'dev') are left out
@@ -191,7 +196,8 @@ export class Social {
         let played = 0; for (const s of byAcct.values()) played += s.size;
         return json({ since: ps.length ? dayName(Math.min(...ps.map(r => r.first))) : null, today: dayName(today), players: ps.length, owners: ps.filter(r => r.full).length,
           boughtLater: ps.filter(r => r.bought != null).length, day1: rate(ps.filter(r => r.first <= today - 1), 1, 1), day7: rate(ps.filter(r => r.first <= today - 7), 1, 7),
-          avgDays: ps.length ? +(played / ps.length).toFixed(2) : 0, plats, daily });
+          avgDays: ps.length ? +(played / ps.length).toFixed(2) : 0, plats, daily,
+          claims: ps.filter(r => r.claim).length, checks: ps.reduce((m, r) => { const k = r.chk || 'not recorded yet'; m[k] = (m[k] || 0) + 1; return m; }, {}) });
       }
       if (p === '/internal/try') {   // at most 20 tester-code attempts per network address per day
         const day = Math.floor(now / 864e5), r = this.one('SELECT n FROM tries WHERE ip = ? AND day = ?', b.ip || '', day), n = r ? r.n : 0;
