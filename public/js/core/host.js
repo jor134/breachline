@@ -33,6 +33,7 @@ export class RoomHost {
       case 'disarm': s.disarm(id, m.d); break;
       case 'breaker': s.breaker(id); break;
       case 'revive': s.revive(id, m.p); break;
+      case 'drag': s.drag(id, m); break;
       case 'door': s.door(id, m.d); break;
       case 'pick': s.pick(id, m.d); break;
       case 'kick': s.kick(id, m.d); break;

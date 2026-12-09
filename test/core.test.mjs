@@ -765,6 +765,16 @@ await t('rifle butt: a dazed suspect struck gives up; a steady one staggers and 
   const c = sus[2]; c.st = 'g'; c.stun = 4; p.hx = c.x + 5; p.hz = c.z; s.t += 1; s.butt(1, c.id); assert.equal(c.st, 'g', 'out of reach');
   put(civ); s.t += 1; s.butt(1, civ.id); assert.equal(s.log.civStruck, 1); assert.ok(s.score().lines.some(l => /Hostage struck/.test(l[0])));
 });
+await t('drag a downed teammate: only a teammate up, within reach, in co-op; the hand place goes to every headset; let go ends it', () => {
+  const s = new Sim('mansion'); s.addPlayer(1, 'A'); s.addPlayer(2, 'B'); s.start(3, false, 'clear', 'mansion'); s.phase = 'active'; const p = s.players.get(1), q = s.players.get(2);
+  q.hx = p.hx + 0.8; q.hz = p.hz; q.y = p.y; q.down = true;
+  const seen = []; const ev0 = s.ev.bind(s); s.ev = e => { seen.push(e); ev0(e); };
+  s.drag(1, { p: 2, g: [p.hx + 0.5, p.y + 1, p.hz] }); assert.equal(seen.filter(e => e.e === 'drag').length, 1, 'a drag in reach');
+  s.drag(1, { p: 2, g: [p.hx + 5, p.y + 1, p.hz] }); assert.equal(seen.filter(e => e.e === 'drag').length, 1, 'hand out of reach: nothing');
+  s.drag(2, { p: 1, g: [q.hx, q.y + 1, q.hz] }); assert.equal(seen.filter(e => e.e === 'drag').length, 1, 'the downed one cannot drag');
+  s.drag(1, { p: 2, end: 1 }); assert.ok(seen.some(e => e.e === 'drag' && e.end), 'let go');
+  s.pvp = true; s.drag(1, { p: 2, g: [p.hx + 0.5, p.y + 1, p.hz] }); assert.equal(seen.filter(e => e.e === 'drag' && !e.end).length, 1, 'not in PvP');
+});
 await t('villa (stretched 1.4x): every spot reachable from the street; in by the open garage and up the model\'s stair to the bedrooms; crew, hostages and bombs placed; day and night', async () => {
   const L = buildLevel('villa'), M = L.map, [sx, sz] = M.spawn[0], sy = L.groundY(sx, sz, -3.2), near = (p, x, z) => { const e = p && p[p.length - 1]; return !!p && Math.hypot(e[0] - x, e[1] - z) < 1.2; };
   const go = ([f, x, z]) => near(findPath(L, sx, sz, sy, x, z, f * M.H, true), x, z);

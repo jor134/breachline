@@ -211,8 +211,13 @@ export class Skin {
     // cull off-screen characters: a bounding sphere from the rest pose, padded so crouching, reaching and lying stay inside it
     holder.updateMatrixWorld(true); wrap.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere.radius *= 1.5; o.frustumCulled = true; } });
   }
-  // Walk the bones parent-first. want: bone index -> rotation in the holder's frame (or a function of the bone's position and its parent's rotation).
+  // A ragdoll (ragdoll.js, q219) hung on this skin takes the bone rotations over, or blends into them, before the walk below.
   solve(want) {
+    const rag = this.rag; if (want && rag) { const now = performance.now(), dt = Math.min(0.1, (now - (this.ragT || now)) / 1000); this.ragT = now; rag.drive(want, w => this.raw(w), dt); } else this.ragT = 0;
+    this.raw(want); if (want && this.onSolved) this.onSolved();
+  }
+  // Walk the bones parent-first. want: bone index -> rotation in the holder's frame (or a function of the bone's position and its parent's rotation).
+  raw(want) {
     const { bones, par, gq, gp, rq, rp } = this;
     for (let i = 0; i < bones.length; i++) {
       const p = par[i], b = bones[i];

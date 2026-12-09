@@ -289,6 +289,15 @@ export class Sim {
     b.defused = true; b.n = b.order.length; this.ev({ e: 'hack', b: bi, p: id });
   }
   heal(id) { const p = this.players.get(id); if (!p || p.down || p.med || this.phase !== 'active') return; p.med = true; p.hp = Math.min(100, p.hp + 60); p.w = 0; this.ev({ e: 'heal', p: id }); }   // one med kit per officer per mission
+  // Dragging a downed teammate (q219, co-op): the dragger's hand place, passed to every headset (the body hangs from it there, and the
+  // downed player's own headset follows it). A downed AI officer is moved here. end: let go.
+  drag(id, m) {
+    const p = this.players.get(id), q = this.players.get(m.p); if (!p || !q || p === q || p.down || !q.down || p.team !== q.team || this.pvp || this.phase !== 'active') return;
+    if (m.end) return this.ev({ e: 'drag', p: q.id, by: id, end: 1 });
+    const g = m.g; if (!Array.isArray(g) || g.length !== 3 || !g.every(Number.isFinite) || !this.near(p, g[0], p.y, g[2], 1.6)) return;
+    if (q.bot) { const dx = q.bot.x - g[0], dz = q.bot.z - g[2], d = Math.hypot(dx, dz) || 1, k = Math.min(d, 0.6); q.bot.x = g[0] + dx / d * k; q.bot.z = g[2] + dz / d * k; }
+    this.ev({ e: 'drag', p: q.id, by: id, g: g.map(r2) });
+  }
   revive(id, tid) { const p = this.players.get(id), q = this.players.get(tid); if (p && q && !p.down && q.down && p.team === q.team && this.near(p, q.hx, q.y, q.hz, 1.8)) { q.down = false; q.hp = 40; this.ev({ e: 'revive', p: tid }); } }
   door(id, did) {
     const p = this.players.get(id), d = this.level.doors[did]; if (!p || p.down || !d || !this.near(p, d.cx, d.y, d.cz, 2.2)) return;

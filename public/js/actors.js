@@ -6,6 +6,7 @@ const HQ = typeof location === 'undefined' || !new URLSearchParams(location.sear
 import { sheen, vertexSheen } from './mats.js';
 // motion-captured legs (quest-store, 8 Dec 2026): walking, running and standing come from real recorded movement
 import { MOCAP, loadMocap, locomote, makePose, deathPose, clipPose, DEATHS } from './mocap.js';
+import { Rag, ragBusy, trackSkin, HIPS, CHEST } from './ragdoll.js';
 // where the officers are (your head and the others'), set by the game each frame: a hostage waits in despair, and waves for help once one is close
 export const NEAR = [];
 if (CHARS_ON && typeof fetch === 'function') loadMocap();
@@ -298,6 +299,26 @@ export class Human {
     sk.solve(W);
     if (!rest && this.gun && this.gun.parent === this.g) { if (this.hold) this.holdRifle(sk, r, W); else this.gunToHand(sk, r); }
   }
+  // Ragdoll (q219, ragdoll.js). Shot down while we watched: the recorded death plays for 0.2 s, then the body goes limp, pushed the
+  // way the shot went. Already dead when first seen: the clip's last frame, as before. Arrested or helped up: back to the animation.
+  ragTick() {
+    const sk = this.skin; if (!sk || !MOCAP.on()) return; const D = this.death, rag = sk.rag;
+    if (D) {
+      if (D.live === undefined) { D.live = D.t < 50; D.t0 = D.t; }
+      if (rag && rag.powered) { rag.limp(this.p1); D.rag = true; }
+      if (D.live && !D.rag) { if (!sk.onSolved) trackSkin(sk, this.g);
+        if (D.t - D.t0 >= 0.2) { D.rag = true; if (ragBusy()) sk.onSolved = null; else { const r = new Rag(sk, this.g, { anchor: this.p1, drift: 1.2 }), h = this.hitInfo; if (h && performance.now() - h.at < 3000) r.hit(h.pt, h.dir, h.dv); } } }
+    } else if (rag && !rag.powered) rag.release(0.45);
+  }
+  // A hit (game.js, from the shot's line or the blow's direction): a body already limp takes the push; a living one staggers (a hit
+  // reaction, the feet planted); a lethal one keeps the push for the ragdoll that starts as he falls.
+  ragHit(pt, dir, dv, stagger, dead) {
+    this.hitInfo = { pt: pt.clone(), dir: dir.clone(), dv, at: performance.now() };
+    const sk = this.skin; if (!sk || !MOCAP.on()) return;
+    if (sk.rag) return sk.rag.hit(pt, dir, dv);
+    if (dead || this.death || ragBusy()) return;
+    new Rag(sk, this.g, { powered: stagger ? 1.1 : 0.6 }).hit(pt, dir, dv);
+  }
   // A new server position arrives ~15 times a second: glide to it at constant speed over one interval instead of chasing it.
   target(x, y, z, yaw, st, flags) {   // flags: 1 armed, 2 crouched, 4 changing magazines, 8 working on someone (kneeling)
     const armed = flags & 1; this.fl = flags | 0;
@@ -380,6 +401,7 @@ export class Human {
     if (this.fl & 8 && up) { const wk = Math.sin(this.idle * 7) * 0.12; la.sh.rotation.x += wk; ra.sh.rotation.x -= wk; }   // working on someone: hands busy
     if ((st === 'd' || st === 'i') && !this.death && MOCAP.on() && this.skin) { this.death = { name: DEATHS[((this.did | 0) * 7) % DEATHS.length], t: 99 }; this.tgt.lie = 0; this.tgt.yOff = 0; }
     if (this.death) { this.death.t += dt; this.buckle = 0; c.lie += (0 - c.lie) * Math.min(1, dt * 20); c.yOff += (0 - c.yOff) * Math.min(1, dt * 20); }
+    this.ragTick();
     if (this.buckle > 0) { this.buckle -= dt; c.lie *= 0.6; c.kl += (1.3 - c.kl) * Math.min(1, dt * 14); c.kr += (1.1 - c.kr) * Math.min(1, dt * 14); c.drop += (-0.35 - c.drop) * Math.min(1, dt * 12); }
     this.g.rotation.x = c.lie; p.y = baseY + c.yOff; const lying = Math.abs(c.lie) / HP, off = -0.8 * lying * Math.sign(c.lie || 1);   // a fallen body's shadow lies under the body, not at its feet
     this.blob.position.set(p.x + Math.sin(this.g.rotation.y) * off, baseY + 0.024, p.z + Math.cos(this.g.rotation.y) * off);
@@ -625,6 +647,8 @@ export class Body {
       this.fns['sh' + S] = (gp) => align2(Lg.s0, _kneeFwd, tmpA.copy(Lg.ft).sub(gp), Lg.pole || _kneeFwd, IKq).multiply(sk.restQ[r.shin[S]]).clone();
     }
   }
+  // where a downed officer's chest lies (ragdoll), for reaching him to revive or drag; null without a ragdoll
+  ragPt(out) { return this.skin && this.skin.rag ? this.skin.rag.world(CHEST, out) : null; }
   poseSkin(headPos, yaw, hands, feetY, headQ, dt, o = {}) {
     this.dt = dt;
     const sk = this.skin, r = sk.role, hd = this.holder, W = this.W, Gt = this.G, fall = Gt.fall, fe = fall * fall * (3 - 2 * fall), down = fall > 0.35;
@@ -644,7 +668,15 @@ export class Body {
       // (the floor: the feet height last seen standing; a downed player's head height says little about it)
       if (!Gt.dead) { Gt.dead = { name: DEATHS[(this.deaths = (this.deaths || 0) + 1) % DEATHS.length], t: 0, x: standX, z: standZ, y: Number.isFinite(feetY) ? feetY : Number.isFinite(Gt.floorY) ? Gt.floorY : lieY - 0.17 }; }
       const D0 = Gt.dead, clip = MOCAP.clips[D0.name]; if (o.down) D0.t += dt; else D0.t = fall * clip.dur;
+      // ragdoll (q219): revived, he gets up from where his body lies (it may have been dragged), blending back into the clip
+      // the body's frame follows the ragdoll's hips (dragged off, it would leave the model's culling sphere behind and vanish)
+      if (sk.rag && !sk.rag.out) { sk.rag.world(HIPS, a3); D0.x = a3.x; D0.z = a3.z; if (!o.down) sk.rag.release(0.35); }
       hd.rotation.set(0, yaw0Of(this, yaw) + Math.PI, 0); hd.scale.set(1, 1, 1); hd.position.set(D0.x, D0.y, D0.z); hd.updateMatrixWorld(true);
+      // going down: 0.2 s of the clip, then limp, taking the shot's push; a teammate's drag (dragPin, game.js) holds him by the vest
+      if (o.down && !D0.rag) { if (!sk.onSolved) trackSkin(sk, hd);
+        if (D0.t >= 0.2 || this.dragPin) { D0.rag = true; if (ragBusy() && !this.dragPin) sk.onSolved = null; else { const r = new Rag(sk, hd, { anchor: new THREE.Vector3(D0.x, D0.y, D0.z), drift: 1.5 }), h = this.hitInfo; if (h && performance.now() - h.at < 3000) r.hit(h.pt, h.dir, h.dv); } } }
+      if (o.down && this.dragPin && !sk.rag) new Rag(sk, hd, { anchor: new THREE.Vector3(D0.x, D0.y, D0.z), drift: 1.5 });
+      if (sk.rag) sk.rag.setPin(o.down ? this.dragPin : null);
       const P = deathPose(D0.name, D0.t, this.dp || (this.dp = makePose())), R = MOCAP.R, L = this.legLen; W.clear();
       const set = (i, Dq) => { if (i >= 0) W.set(i, sk.rig(i, Dq, new THREE.Quaternion())); };
       set(r.hips, P.q[R.hips]); r.spine.forEach((i, k) => set(i, P.q[R['spine' + Math.min(2, Math.round(k * 2 / Math.max(1, r.spine.length - 1)))]])); set(r.neck, P.q[R.neck]); set(r.head, P.q[R.head]);

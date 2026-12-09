@@ -15,7 +15,8 @@ import { CHARS, charReady, charsIdle, setCivMap } from './chars.js';
 import { voiceState, initAudio, setListener, setAmbience, setOccluder, sfx, setMusic } from './audio.js';
 import { makeWeather } from './weather.js';
 import { loadVegetation } from './veg.js';
-import { resolveCircle, rayStatic, ledgeNear, MAP_IDS, MAPS, MISSION_IDS, registerMap } from './core/level.js';
+import { resolveCircle, rayStatic, ledgeNear, solidAt, MAP_IDS, MAPS, MISSION_IDS, registerMap } from './core/level.js';
+import { RW } from './ragdoll.js';
 import { compile as compileCustom } from './core/maps/custom.js';
 import { createVoice } from './voice.js';
 import { createRace } from './race.js';
@@ -104,6 +105,9 @@ let world = null, level = null, M = null, extras = [], mapGen = 0, ready = false
 // the Technician's cameras and drone (techgear.js): made before the first map loads
 const tech = createTech({ scene, level: () => level, doorOpen: () => S.doorOpen, sfx, hint: t => hint(head.pos.x + head.fwd.x, head.pos.y, head.pos.z + head.fwd.z, t) });
 GROUND.y = (x, z, y) => level ? level.groundY(x, z, y) : null;   // feet on stairs and slopes (actors.js)
+// ragdolls (q219, ragdoll.js): the highest floor at or just under a body point (not a table top above it), and walls and furniture
+RW.ground = (x, z, y) => { if (!level) return null; let best = null; for (const sf of level.surfaces(x, z)) if (sf[0] <= y + 0.08 && (best === null || sf[0] > best)) best = sf[0]; return best === null && level.map.terrainY ? level.map.terrainY(x, z) : best; };
+RW.solid = (x, y, z) => !!level && solidAt(level, S.doorOpen, x, y, z);
 
 // ---------- training targets: plywood cut-outs on a hinge; red = armed, blue = no-shoot ----------
 let targets = [];
@@ -217,7 +221,7 @@ $('tutbtn').onclick = armTutorial; $('tutgo').onclick = armTutorial; $('tutno').
 if (!tutSeen && !Q.get('draft')) $('tutoffer').style.display = 'block'; if (Q.get('tut')) setTimeout(armTutorial, 0);
 if (DRAFT) { $('solo').checked = true; setTimeout(() => { status('Testing your draft "' + DRAFT.name + '": pick VR, phone or desktop. It plays solo.'); const a = $('editlink'); a.textContent = 'BACK TO THE EDITOR'; }, 0); }   // everyone arrives at the training facility; the mission board sends the squad out
 
-const S = { doorBroken: [], hvtIds: [], rope: null, fly: null, fadeT: 0, ropeHint: '', mode: null, me: { id: 0, slot: 0, hp: 100, down: false, w: 0, med: false, fl: 2, sm: 1 }, doorTrap: level.doors.map(() => 0), deskCam: null, touch: false, tmove: { x: 0, y: 0 }, tmenu: false, figT: 0, lastPart: '', phase: 'lobby', timer: 600, doorOpen: level.doors.map(() => false), actors: new Map(), officers: new Map(), bombs: [], feetY: 0,
+const S = { drags: new Map(), doorBroken: [], hvtIds: [], rope: null, fly: null, fadeT: 0, ropeHint: '', mode: null, me: { id: 0, slot: 0, hp: 100, down: false, w: 0, med: false, fl: 2, sm: 1 }, doorTrap: level.doors.map(() => 0), deskCam: null, touch: false, tmove: { x: 0, y: 0 }, tmenu: false, figT: 0, lastPart: '', phase: 'lobby', timer: 600, doorOpen: level.doors.map(() => false), actors: new Map(), officers: new Map(), bombs: [], feetY: 0,
   net: 'offline', room: '', report: null, doorLocked: level.doors.map(() => false), bodyYaw: 0, panel: 'lobby', menu: false, deskPick: null, night: false, nvg: false, tool: 'hands', hintT: 0, wx: 'clear', wxPick: 'random', squad: [], secured: 0, civs: 5, defused: 0, light: false, now: 0, eye: 1.66, crouch: false, yaw: 0, pitch: 0, ads: false, reloading: false, tilt: +(localStorage.getItem('bl_tilt') || 0) };
 S.nextMap = MISSION_IDS[0]; S.todPick = 'random'; S.raceT = 0;
 // KILL HOUSE mode (lobby option): khPick the choice, kh this mission, khTop the boards fetched per map, khRank the last run's place
@@ -1266,6 +1270,7 @@ const LINES = { spot: ['THERE!', '#ff7070', ''], medic: ['HANG ON!', '#ffb070', 
 function onEvent(e) {
   tut.event(e, S.me.id);
   const a = e.n != null ? S.actors.get(e.n) : null;
+  ragEvent(e, a);
   switch (e.e) {
     case 'start': S.startAt = performance.now(); S.everInside = false; if (!S.watch) { resetLoadout(); placeAtSpawn(); flyIn(); } S.report = null; S.menu = false; S.panel = null; panel.mesh.visible = false; if (M.training) showLobbyPanel(); sfx.ok(); break;
     case 'fuse': sayAt(head.pos.x, head.pos.y, head.pos.z - 1.5, 'VAULT BOMB ARMED - ' + Math.floor(e.s / 60) + ':' + String(e.s % 60).padStart(2, '0'), '#ff5a3a'); sfx.beep(null, 900); break;
@@ -1355,7 +1360,52 @@ function deskKey(code) {
   }
 }
 function nearestCuffable(p, maxD) { let best = null, bd = maxD; for (const [id, a] of S.actors) { if (a.st !== 's' && a.st !== 'k' && a.st !== 'y' && a.st !== 'i') continue; const d = Math.hypot(a.g.position.x - p.x, a.g.position.z - p.z) + Math.abs(a.g.position.y + 0.9 - p.y) * 0.3; if (d < bd) { bd = d; best = id; } } return best; }
-function nearestDowned(p, maxD) { let best = null, bd = maxD; for (const o of S.officers.values()) { if (!o.down) continue; const d = o.head.position.distanceTo(p); if (d < bd) { bd = d; best = o.id; } } return best; }
+function nearestDowned(p, maxD) { let best = null, bd = maxD; for (const o of S.officers.values()) { if (!o.down) continue; const d = downPt(o).distanceTo(p); if (d < bd) { bd = d; best = o.id; } } return best; }
+// where a downed officer is to reach: his ragdoll's chest (it may have been dragged), else his head
+const _dp = new THREE.Vector3();
+function downPt(o) { return o.body.ragPt(_dp) || o.head.position; }
+// Ragdolls (q219): which way a hit pushes a body. The shot just before it gives its line (the room sends the shot, then the hit),
+// a rifle-butt blow the striker's side, a suspect's shot at a hostage or an officer his position. Harder from a rifle than a pistol.
+const RAGH = { ps: null, ns: null, butt: null }, RAGDV = { rifle: 3.2, pistol: 2.2, shotgun: 3.6 };
+function ragEvent(e, a) {
+  const now = performance.now(), fresh = x => x && now - x.at < 300;
+  if (e.e === 'ps') RAGH.ps = { o: e.o, h: e.h, w: e.w, at: now };
+  else if (e.e === 'ns') RAGH.ns = { n: e.n, at: now };
+  else if (e.e === 'butt') RAGH.butt = { n: e.n, p: e.p, at: now };
+  else if (e.e === 'hit' && a && a.ragHit) {
+    const B = RAGH.butt, P = RAGH.ps, N2 = RAGH.ns, pt = new THREE.Vector3(a.g.position.x, a.g.position.y + 1.2, a.g.position.z), dir = new THREE.Vector3(); let dv = 2.5, stag = false;
+    if (fresh(B) && B.n === e.n) { const o = B.p === S.me.id ? head.pos : S.officers.get(B.p)?.head.position; if (o) dir.set(pt.x - o.x, 0, pt.z - o.z); dv = 2.8; stag = true; }
+    else if (fresh(P)) { dir.set(P.h[0] - P.o[0], P.h[1] - P.o[1], P.h[2] - P.o[2]); pt.set(P.h[0], P.h[1], P.h[2]); dv = RAGDV[P.w] || 2.5; stag = P.w === 'shotgun'; }
+    else if (fresh(N2) && S.actors.get(N2.n)) { const sp = S.actors.get(N2.n).g.position; dir.set(pt.x - sp.x, 0, pt.z - sp.z); dv = 3; }
+    if (dir.lengthSq() < 1e-6) dir.set(-Math.sin(a.g.rotation.y), 0, -Math.cos(a.g.rotation.y));
+    a.ragHit(pt, dir.normalize(), dv, stag, !!e.dead);
+  }
+  else if (e.e === 'hurt' && e.p !== S.me.id) { const o = S.officers.get(e.p); if (o) { const pt = o.head.position.clone(), dir = new THREE.Vector3(), P = RAGH.ps, N2 = RAGH.ns; pt.y -= 0.4;
+      if (fresh(N2) && S.actors.get(N2.n)) { const sp = S.actors.get(N2.n).g.position; dir.set(pt.x - sp.x, 0, pt.z - sp.z); } else if (fresh(P)) dir.set(P.h[0] - P.o[0], 0, P.h[2] - P.o[2]);
+      if (dir.lengthSq() > 1e-6) o.body.hitInfo = { pt, dir: dir.normalize(), dv: 3, at: now }; } }
+  else if (e.e === 'drag') { if (e.end) S.drags.delete(e.p); else if (e.by !== S.me.id && Array.isArray(e.g)) { const D = S.drags.get(e.p) || { g: new THREE.Vector3(), s: null }; D.by = e.by; D.g.set(e.g[0], e.g[1], e.g[2]); D.at = now; S.drags.set(e.p, D); } }
+}
+// Dragging a downed teammate (q219, co-op): grip him by the vest (as for a revive) and move your hand: the hold turns into a drag. His
+// ragdoll hangs from your hand (on every headset, from your hand's place sent by the room), you walk at half speed, and his own
+// headset is pulled along so he is revived where you leave him. Let go of the grip to drop him; hold still 3 s to revive as before.
+function dragPins(dt) {
+  const now = performance.now(); for (const [id, D] of S.drags) if (now - D.at > 700) S.drags.delete(id);
+  for (const o of S.officers.values()) { const D = o.down ? S.drags.get(o.id) : null; if (!D) { o.body.dragPin = null; continue; }
+    if (!D.s) D.s = D.g.clone(); else if (D.by === S.me.id) D.s.copy(D.g); else D.s.lerp(D.g, Math.min(1, dt * 12)); o.body.dragPin = D.s; }
+  // being dragged yourself: your view (and so your place for the room) follows the hand holding you, your head trailing it
+  const D = S.drags.get(S.me.id); if (!D || !S.me.down) return;
+  headWorld(); const dx = head.pos.x - D.g.x, dz = head.pos.z - D.g.z, d = Math.hypot(dx, dz) || 1, keep = Math.min(d, 0.45), k = Math.min(1, dt * 5);
+  rig.position.x += (D.g.x + dx / d * keep - head.pos.x) * k; rig.position.z += (D.g.z + dz / d * keep - head.pos.z) * k;
+  const gy = level.groundY(head.pos.x, head.pos.z, S.feetY); if (Number.isFinite(gy) && Math.abs(gy - S.feetY) < 0.7) { rig.position.y += gy - S.feetY; S.feetY = gy; }
+}
+const dragging = () => hands.some(h => h.hold && h.hold.kind === 'drag');
+function dragTick(h, H, dt) {
+  const o = S.officers.get(H.id); if (!o || !o.down || S.me.down || S.phase !== 'active' || downPt(o).distanceTo(h.pos) > 1.6) return endDrag(h);
+  const D = S.drags.get(H.id) || { g: new THREE.Vector3(), s: null }; D.by = S.me.id; D.g.copy(h.pos); D.at = performance.now(); S.drags.set(H.id, D);
+  H.t += dt; if (H.t - (H.sent || -1) > 0.1) { H.sent = H.t; net.send({ t: 'drag', p: H.id, g: [+h.pos.x.toFixed(2), +h.pos.y.toFixed(2), +h.pos.z.toFixed(2)] }); }
+  buzz(h, 0.15, 20);
+}
+function endDrag(h) { const H = h.hold; if (H && H.kind === 'drag') { net.send({ t: 'drag', p: H.id, end: 1 }); S.drags.delete(H.id); } h.hold = null; }
 // PvP human shield (terrorist players): the nearest hostage still free within reach of p
 const shieldOn = () => S.pvp && S.me.team === 'tango' && S.phase === 'active' && !S.me.down;
 function nearestHostage(p, maxD) { let best = null, bd = maxD; for (const [id, a] of S.actors) { if (a.kind !== 'c' || a.st === 'u' || a.st === 'd' || a.st === 'x') continue; const d = Math.hypot(a.g.position.x - p.x, a.g.position.z - p.z) + Math.abs(a.g.position.y + 1.1 - p.y) * 0.5; if (d < bd) { bd = d; best = id; } } return best; }
@@ -1502,7 +1552,7 @@ function moveVR(dt) {
     if (Math.abs(R.sx) > 0.6 && !snapLatch) { snapLatch = true; headWorld(); const bx = head.pos.x, bz = head.pos.z; rig.rotation.y -= Math.sign(R.sx) * Math.PI / 6; headWorld(); rig.position.x += bx - head.pos.x; rig.position.z += bz - head.pos.z; }
     else if (Math.abs(R.sx) < 0.3) snapLatch = false;
     const dz = Math.abs(L.sy) > 0.15 ? L.sy : 0, dx = Math.abs(L.sx) > 0.15 ? L.sx : 0;
-    if ((dx || dz) && !S.rope) { const sp = (Math.hypot(dx, dz) > 0.92 ? 3.4 : 2.3) * legMul() * dt, s = Math.sin(head.yaw), c = Math.cos(head.yaw); rig.position.x += (-s * -dz + c * dx) * sp; rig.position.z += (-c * -dz - s * dx) * sp; }
+    if ((dx || dz) && !S.rope) { const sp = (Math.hypot(dx, dz) > 0.92 ? 3.4 : 2.3) * legMul() * (dragging() ? 0.5 : 1) * dt, s = Math.sin(head.yaw), c = Math.cos(head.yaw); rig.position.x += (-s * -dz + c * dx) * sp; rig.position.z += (-c * -dz - s * dx) * sp; }
   }
 }
 // quest-store: spectate. Free flight through walls: the left stick flies where you look (pitch included), the right stick goes up and
@@ -1659,7 +1709,7 @@ function useWorld(h) {
   if (nearBreaker(h.pos, 0.45)) { net.send({ t: 'breaker' }); buzz(h, 1, 60); return true; }
   if (nearLaptop(h.pos, 0.5) && !camsOpen()) { if (myRole() === 'tech') { net.send({ t: 'laptop' }); buzz(h, 1, 60); } else hint(M.laptop.x, M.laptop.y + 0.3, M.laptop.z, 'SECURITY LAPTOP: TECHNICIAN ONLY'); return true; }
   const n = nearestCuffable(h.pos, 1.0); if (n != null) { h.hold = { kind: 'cuff', id: n, t: 0, need: 1.2 }; return true; }
-  const p = nearestDowned(h.pos, 0.9); if (p != null) { h.hold = { kind: 'revive', id: p, t: 0, need: 3 }; return true; }
+  const p = nearestDowned(h.pos, 0.9); if (p != null) { h.hold = { kind: 'revive', id: p, t: 0, need: 3, p0: h.pos.clone() }; return true; }
   const d = nearestDoor(h.pos, 0.95); if (d < 0) return false;
   if (tangoTools() && !S.doorOpen[d] && (S.tool === 'pick' || S.tool === 'cutters')) { const D = level.doors[d], lock = S.tool === 'pick';
     if (lock ? S.doorLocked[d] || D.pad !== undefined : S.doorTrap[d]) { hint(D.cx, D.y + 1.2, D.cz, lock ? 'ALREADY LOCKED' : 'ALREADY RIGGED'); return true; }
@@ -1678,7 +1728,7 @@ function handVR(h, o, dt) {
   if (released(h, 'grip')) { ropes.releaseVR(h); h.ledge = null; if (h.shield) { h.shield = false; net.send({ t: 'release' }); } h.support = false; h.sledgeSup = false; h.pumpSup = false; h.rackG = null; if (h.item === 'mag') { guns[h.magKind].mags++; h.item = null; }
     else if ((h.item === 'flash' || h.item === 'smoke') && h.pin) { h.item = null; h.pin = false; sfx.click(); }   // pin still in: back on the vest
     else if (h.item === 'flash' || h.item === 'smoke') { net.send({ t: 'throw', k: h.item, o: [h.pos.x, h.pos.y, h.pos.z], v: [h.vel.x * 1.3, h.vel.y * 1.3 + 0.6, h.vel.z * 1.3] }); h.item = null; buzz(h, 0.7, 40); } }   // let go to throw: it leaves with your hand's speed
-  if (h.hold && !(h.in.grip > 0.5) && !(h.in.trig > 0.5)) h.hold = null;
+  if (h.hold && !(h.in.grip > 0.5) && !(h.in.trig > 0.5)) endDrag(h);
   const G = gunIn(h), OG = gunIn(o);
   if (G) fire(h, G, o);
   else {
@@ -1724,10 +1774,13 @@ function handVR(h, o, dt) {
   pumpTick(h, o);
   if (h.rackG && !h.rackDone) { const back = v1.set(0, 0, 1).applyQuaternion(h.rackG.mesh.quaternion); if (v2.copy(h.pos).sub(h.rackStart).dot(back) > 0.045) { rack(h.rackG.st); h.rackDone = true; sfx.rack(h.rackG.kind); buzz(h, 0.8, 50); buzz(o, 0.4, 50); } }
   const bar = bars[h.i]; bar.visible = !!h.hold;
-  if (h.hold) {
+  // a revive hold with the hand moving off (30 cm): a drag instead (co-op only; in PvP a downed player is out of the round)
+  if (h.hold && h.hold.kind === 'revive' && !S.pvp && h.hold.p0 && h.pos.distanceTo(h.hold.p0) > 0.3) { h.hold = { kind: 'drag', id: h.hold.id, t: 0 }; sfx.click(); buzz(h, 0.6, 40); }
+  if (h.hold && h.hold.kind === 'drag') { bar.visible = false; dragTick(h, h.hold, dt); }
+  else if (h.hold) {
     const H = h.hold; let tx, tz, ok = true;
     if (H.kind === 'pick' || H.kind === 'cam' || H.kind === 'disarm' || H.kind === 'snip' || H.kind === 'lockdoor' || H.kind === 'trapdoor') { const d = level.doors[H.id]; tx = d.cx; tz = d.cz; ok = !S.doorOpen[H.id] && (H.kind === 'pick' || H.kind === 'snip' ? S.doorLocked[H.id] : H.kind === 'disarm' ? S.doorTrap[H.id] > 0 : H.kind === 'lockdoor' ? !S.doorLocked[H.id] : H.kind === 'trapdoor' ? !S.doorTrap[H.id] : true); if (H.kind === 'cam') { dcam.door = H.id; dcam.hand = h; } }
-    else { const tgt = H.kind === 'cuff' ? S.actors.get(H.id) : S.officers.get(H.id), tp = tgt && (H.kind === 'cuff' ? tgt.g.position : tgt.head.position); ok = !!tp; if (tp) { tx = tp.x; tz = tp.z; } }
+    else { const tgt = H.kind === 'cuff' ? S.actors.get(H.id) : S.officers.get(H.id), tp = tgt && (H.kind === 'cuff' ? tgt.g.position : downPt(tgt)); ok = !!tp; if (tp) { tx = tp.x; tz = tp.z; } }
     if (!ok || Math.hypot(tx - h.pos.x, tz - h.pos.z) > 1.3) h.hold = null;
     else {
       H.t += dt; if (H.kind !== 'cam') buzz(h, H.kind === 'pick' ? 0.12 + 0.2 * Math.random() : 0.2, 20); if (H.kind === 'pick' && Math.floor(H.t * 3) !== Math.floor((H.t - dt) * 3)) sfx.pickTick();
@@ -1949,7 +2002,7 @@ function frame(t) {
   if (coach.mesh.visible && S.mode === 'vr') for (const h of hands) { if (!h.active) continue; const G = gunIn(h); if (G) { G.mesh.localToWorld(v1.copy(G.ud.muzzle)); v2.set(0, 0, -1).applyQuaternion(G.mesh.quaternion); } else { v1.copy(h.pos); v2.set(0, 0, -1).applyQuaternion(h.quat); } if (coach.probe(v1, v2, true) !== null) break; }
   if (panel.mesh.visible && S.mode) for (const h of hands) { if (!h.active) continue; const G = gunIn(h); if (G) { G.mesh.localToWorld(v1.copy(G.ud.muzzle)); v2.set(0, 0, -1).applyQuaternion(G.mesh.quaternion); } else { v1.copy(h.pos); v2.set(0, 0, -1).applyQuaternion(h.quat); } if (panel.probe(v1, v2, true) !== null) break; }
   if ((S.phase === 'lobby' || M.training && S.phase === 'active') && !S.menu && (lobbyT -= dt) < 0) { lobbyT = 0.5; showLobbyPanel(); }
-  updateTargets(dt); tut.tick(dt); for (const o of S.officers.values()) o.tick(dt); tickShards(dt);
+  updateTargets(dt); tut.tick(dt); dragPins(dt); for (const o of S.officers.values()) o.tick(dt); tickShards(dt);
   for (const o of S.officers.values()) { const p = o.head.position; if (S.fly && M.fly.aboard(p.x, p.z, p.y)) o.g.position.copy(S.fly.off); else o.g.position.set(0, 0, 0); }   // others aboard the helicopter ride in with it
   if (world && world.lampTick) world.lampTick(head.pos, dt);
   if (world && world.gfx.tick) world.gfx.tick(dt, { S, head, officers: S.officers, level, M, renderer, scene });
@@ -2064,10 +2117,10 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q218';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q219';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
 setTimeout(checkBuild, 3000);
-window.__bl = { TEST, fbAct, toggleMenu, buttSwing, buttPoint, grab, pinRing, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
+window.__bl = { TEST, rig, ragEvent, dragPins, downPt, fbAct, toggleMenu, buttSwing, buttPoint, grab, pinRing, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
 if (Q.get('auto')) { connect(true); begin(Q.get('auto') === 'touch' ? 'desktop' : Q.get('auto')); if (Q.get('auto') === 'touch') initTouch(); }
