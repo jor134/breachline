@@ -104,6 +104,8 @@ export class Social {
     q.exec('CREATE TABLE IF NOT EXISTS acct (id TEXT PRIMARY KEY, call TEXT, seen INTEGER, room TEXT)');
     q.exec('CREATE TABLE IF NOT EXISTS friend (a TEXT, b TEXT, since INTEGER, PRIMARY KEY (a, b))');   // stored both ways
     q.exec('CREATE TABLE IF NOT EXISTS req (src TEXT, dst TEXT, at INTEGER, PRIMARY KEY (src, dst))');
+    // in-game feedback sent (q218): for its rate limit only, no text kept
+    q.exec('CREATE TABLE IF NOT EXISTS fb (ip TEXT, at INTEGER)');
     q.exec('CREATE TABLE IF NOT EXISTS block (a TEXT, b TEXT, PRIMARY KEY (a, b))');                 // a blocked b
     q.exec('CREATE TABLE IF NOT EXISTS tries (ip TEXT, day INTEGER, n INTEGER, PRIMARY KEY (ip, day))');   // tester-code attempts
     q.exec('CREATE TABLE IF NOT EXISTS room (code TEXT PRIMARY KEY, open INTEGER, swat INTEGER, tango INTEGER, n INTEGER, lobby INTEGER, accts TEXT, at INTEGER)');
@@ -162,6 +164,13 @@ export class Social {
         const tok = (this.one('SELECT tok FROM room WHERE code = ?', b.code) || {}).tok || crypto.randomUUID().replace(/-/g, '').slice(0, 16);
         this.sql.exec('INSERT OR REPLACE INTO room (code, open, swat, tango, n, lobby, accts, at, map, tok) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', b.code, b.open ? 1 : 0, b.swat | 0, b.tango | 0, b.n | 0, b.lobby ? 1 : 0, JSON.stringify((b.accts || []).filter(Boolean).slice(0, 8)), now, String(b.map || '').slice(0, 24), tok);
         return json({ ok: true });
+      }
+      // in-game feedback (q218): may this address send one now? 3 in 10 minutes, 12 a day; older marks cleared as it goes
+      if (p === '/internal/fb') {
+        const ip = String(b.ip || '').slice(0, 64); this.sql.exec('DELETE FROM fb WHERE at < ?', now - 86400000);
+        const day = (this.one('SELECT COUNT(*) AS n FROM fb WHERE ip = ?', ip) || {}).n || 0, ten = (this.one('SELECT COUNT(*) AS n FROM fb WHERE ip = ? AND at > ?', ip, now - 600000) || {}).n || 0;
+        if (day >= 12 || ten >= 3) return json({ ok: false });
+        this.sql.exec('INSERT INTO fb (ip, at) VALUES (?, ?)', ip, now); return json({ ok: true });
       }
       if (p === '/internal/rels') {   // [[playerId, acct], ...] -> for each player: what each other player is to them
         const list = (b.players || []).slice(0, 8), out = {};

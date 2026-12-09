@@ -33,6 +33,7 @@ table{border-collapse:collapse;width:100%;font-size:15px;margin:10px 0}th,td{bor
 <tr><td>Quick match: number of players on each side, the hashed friends IDs of the players in an open room</td><td>Reported by the room while its owner keeps it open to strangers</td><td>Places a terrorist player in an open room, never with someone who blocked them</td><td>Our server, only while the room is open</td></tr>
 <tr><td>Maps you share from the map editor: the map, its 8-digit code, your callsign, the network address it was shared from</td><td>When you press SHARE in the editor</td><td>Lets anyone with the code play it; the address limits sharing to 20 maps a day</td><td>Our server, deleted 180 days after it was last played, or on request</td></tr>
 <tr><td>Network address (IP) and request details</td><td>Automatically, by our hosting provider Cloudflare, as for any internet service</td><td>Delivering the game; fixing problems; limiting tester-code attempts to 20 a day per address</td><td>Cloudflare request logs, up to 7 days; tester-code attempts, 2 days</td></tr>
+<tr><td>Feedback and ideas you send from the game (only if you send some): your message, its topic, the mission, the game build, whether you play on Quest, a browser or a phone, and whether you own the full game</td><td>When you press SEND on the FEEDBACK &amp; IDEAS screen</td><td>Reading what players think, fixing bugs and choosing new features</td><td>Posted to the studio's private Discord channel (Discord Inc.), kept there until deleted. Our server keeps only the time and your network address, for a day, to limit sending to 12 a day. Do not put personal details in it</td></tr>
 <tr><td>Player reports</td><td>When you report a player through the Meta Quest menu, Meta forwards the report to us</td><td>Looking into the behaviour reported</td><td>Only as long as needed for that, then deleted</td></tr>
 <tr><td>Settings on your headset: callsign, voice on or off, music, body fit, tutorial progress, map editor drafts, "full game unlocked" flag</td><td>Saved by the game in its own storage on your headset</td><td>Remembering your choices; playing offline</td><td>Your headset only. Not sent to us</td></tr>
 </table>
@@ -42,8 +43,9 @@ table{border-collapse:collapse;width:100%;font-size:15px;margin:10px 0}th,td{bor
 <ul>
 <li><b>Cloudflare</b> runs our game server, storage and voice relay, so data may be processed in data centres outside Canada, including the United States.</li>
 <li><b>Meta</b> handles the store, payments and purchase checks.</li>
+<li><b>Discord</b> holds the feedback you choose to send from the game, in the studio's private channel.</li>
 </ul>
-<p>Both process the data only to provide their service to us.</p>
+<p>They process the data only to provide their service to us.</p>
 
 <h2 id="delete">3. Deleting your data</h2>
 <ul>

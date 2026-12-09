@@ -43,6 +43,22 @@ export default {
     // KILL HOUSE leaderboard, public: GET /api/kh?map=mansion -> { top: [{ names, n, ms }] }
     if (url.pathname === '/api/kh') { const mp = url.searchParams.get('map') || ''; if (!MAPS[mp] || !social(env)) return json({ top: [] }); return social(env).fetch(new Request('https://social/internal/khtop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ map: mp }) })); }
     if (url.pathname === '/api/ice') return json(await iceServers(env));   // voice chat connection servers
+    // In-game feedback (q218): FEEDBACK & IDEAS on the end-of-mission screen and the radio menu. Posted to the studio's Discord
+    // channel through the webhook in the Worker secret DISCORD_FEEDBACK_WEBHOOK (set by the studio; never in the code). Nobody else
+    // sees it, mentions are switched off, 3 in 10 minutes and 12 a day from one address. Kept nowhere else.
+    if (url.pathname === '/api/feedback' && req.method === 'POST') {
+      const b = await req.json().catch(() => ({})), TOPICS = { bug: 'Bug', idea: 'Idea', map: 'Map request', other: 'Other' };
+      const text = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, 500), topic = TOPICS[b.topic] || 'Other';
+      if (text.length < 3) return json({ ok: false, why: 'empty' });
+      if (!env.DISCORD_FEEDBACK_WEBHOOK) return json({ ok: false, why: 'off' });
+      const S = social(env); if (S) { const r = await S.fetch(new Request('https://social/internal/fb', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ip: req.headers.get('cf-connecting-ip') || '' }) })).then(x => x.json()).catch(() => ({ ok: true })); if (!r.ok) return json({ ok: false, why: 'slow' }); }
+      const clip = (v, n) => String(v || '').replace(/[\r\n`]/g, ' ').slice(0, n);
+      const meta = [clip(b.map, 24) && 'Map: ' + clip(b.map, 24), clip(b.build, 8) && 'Build: ' + clip(b.build, 8), clip(b.plat, 16) && 'On: ' + clip(b.plat, 16), b.full != null && (b.full ? 'Full game' : 'Demo'), clip(b.where, 16) && 'From: ' + clip(b.where, 16)].filter(Boolean).join('  ·  ');
+      const res = await fetch(env.DISCORD_FEEDBACK_WEBHOOK, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: "You Can't Hide feedback", allowed_mentions: { parse: [] },
+        embeds: [{ title: topic, description: text, footer: { text: meta.slice(0, 2000) }, color: { Bug: 0xe05050, Idea: 0x50c878, 'Map request': 0x5090e0, Other: 0xb0b0b0 }[topic], timestamp: new Date().toISOString() }] }) }).catch(() => null);
+      return json({ ok: !!(res && res.ok) });
+    }
+
     if (url.pathname === '/api/unlock' && req.method === 'POST') {   // quest-store: unlocks the full game on a development device (?dev=<creator code>)
       const body = await req.json().catch(() => ({})), want = env.CREATOR_CODE || '', got = typeof body.code === 'string' ? body.code : '';
       let diff = want.length === got.length && want.length > 0 ? 0 : 1; for (let i = 0; i < Math.min(want.length, got.length); i++) diff |= want.charCodeAt(i) ^ got.charCodeAt(i);

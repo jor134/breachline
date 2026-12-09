@@ -87,7 +87,10 @@ if (!/OculusBrowser|Quest|Pacific/.test(navigator.userAgent) && typeof XRRenderS
 // Start-up trace for PC VR (desktop Chrome/Edge through Virtual Desktop or SteamVR): each step of going into VR, any frame or task
 // that holds the page over a quarter of a second, and a count of headset frames every 5 s, all in the browser console as [BL vr].
 const VRT = { t0: performance.now(), frames: 0, first: false, beat: 0 }; const vrlog = (...a) => console.info('[BL vr]', '+' + Math.round(performance.now() - VRT.t0) + 'ms', ...a);
-renderer.xr.addEventListener('sessionstart', () => { VRT.frames = 0; VRT.first = false; VRT.beat = performance.now(); const s = renderer.xr.getSession(); vrlog('session started: blend', s.environmentBlendMode, 'rates', s.supportedFrameRates ? [...s.supportedFrameRates].join(',') : '-', 'layer', s.renderState.baseLayer ? s.renderState.baseLayer.framebufferWidth + 'x' + s.renderState.baseLayer.framebufferHeight : 'none');
+// the feedback keyboard (q218): focus on the trigger's release, read the text back when the keyboard closes
+renderer.xr.addEventListener('sessionstart', () => { { const ses = renderer.xr.getSession();
+    ses.addEventListener('select', () => { if (FBK.want && FBK.el) { FBK.want = false; try { FBK.el.focus(); } catch (e) { } } });
+    ses.addEventListener('visibilitychange', e => { if (e.session.visibilityState === 'visible' && FBK.el && S.fb) { FBK.want = false; S.fb.text = FBK.el.value.slice(0, 500); if (S.fb.status.startsWith('Type on')) S.fb.status = ''; FBK.el.blur(); if (S.panel === 'fb') showFeedback(); } }); } VRT.frames = 0; VRT.first = false; VRT.beat = performance.now(); const s = renderer.xr.getSession(); vrlog('session started: blend', s.environmentBlendMode, 'rates', s.supportedFrameRates ? [...s.supportedFrameRates].join(',') : '-', 'layer', s.renderState.baseLayer ? s.renderState.baseLayer.framebufferWidth + 'x' + s.renderState.baseLayer.framebufferHeight : 'none');
   s.addEventListener('visibilitychange', () => vrlog('visibility', s.visibilityState)); s.addEventListener('end', () => vrlog('session ended after', VRT.frames, 'frames'));
   s.addEventListener('inputsourceschange', e => vrlog('controllers', [...s.inputSources].map(i => i.handedness + ':' + (i.profiles || []).join('/') + (i.hand ? ':hand' : '')).join(' '))); });
 try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (e.duration > 250) vrlog('page busy', Math.round(e.duration) + 'ms', (e.attribution || []).map(a => a.containerSrc || a.name).join(' ')); }).observe({ type: 'longtask', buffered: false }); } catch (e) { }
@@ -1026,14 +1029,52 @@ function showFit(place = true) {
     [['BODY BACK', 'fit:back'], ['BODY FORWARD', 'fit:fwd'], ['BODY UP', 'fit:up'], ['BODY DOWN', 'fit:down'], ['GEAR FORWARD', 'fit:nfwd'], ['GEAR BACK', 'fit:nback'], ['GEAR UP', 'fit:gup'], ['GEAR DOWN', 'fit:gdown'], ['RESET', 'fit:reset'], ['DONE', 'fit:done']]);
 }
 function showEndPanel() {
-  const R = S.report; if (!R || S.menu) return; S.panel = 'end'; panel.mesh.visible = true; frontOfHead(1.9);
+  const R = S.report; if (!R || S.menu || S.panel === 'fb') return; S.panel = 'end'; panel.mesh.visible = true; frontOfHead(1.9);
   const tm = Math.floor(R.time / 60) + ':' + String(R.time % 60).padStart(2, '0');
   if (R.kh) {
     const k = S.khRank && S.khRank.ms === R.ms ? S.khRank : null, posted = R.ms && S.net === 'online' && !(MAPS[R.map] || {}).test && !String(R.map).includes('_');
     const extra = !R.ms ? [] : !posted ? ['Practice run: only online rooms post to the leaderboard.'] : k ? ['Leaderboard place: #' + k.rank + (k.best ? '  (your squad\'s best)' : ''), ...k.top.slice(0, 5).map(khRow)] : ['Posting your time...'];
-    return panel.draw(R.result, R.ms ? 'KILL HOUSE   Time ' + fmtT(R.ms / 1000) : 'KILL HOUSE', [...R.lines.map(l => l[0]), ...extra], [...(S.edTest ? [['BACK TO THE EDITOR', 'edit']] : []), ['RESTART', 'start'], ['TRAINING', 'train']]);
+    return panel.draw(R.result, R.ms ? 'KILL HOUSE   Time ' + fmtT(R.ms / 1000) : 'KILL HOUSE', [...R.lines.map(l => l[0]), ...extra], [...(S.edTest ? [['BACK TO THE EDITOR', 'edit']] : []), ['RESTART', 'start'], ['FEEDBACK & IDEAS', 'fb:open'], ['TRAINING', 'train']]);
   }
-  panel.draw(R.result, R.pvp ? (R.winner === S.me.team ? 'YOUR SIDE WON' : 'YOUR SIDE LOST') + '   Time ' + tm : 'Grade ' + R.grade + '   Score ' + R.total + '/100   Time ' + tm, R.lines, [...(S.edTest ? [['BACK TO THE EDITOR', 'edit']] : []), ['RESTART', 'start'], ['TRAINING', 'train']]);
+  panel.draw(R.result, R.pvp ? (R.winner === S.me.team ? 'YOUR SIDE WON' : 'YOUR SIDE LOST') + '   Time ' + tm : 'Grade ' + R.grade + '   Score ' + R.total + '/100   Time ' + tm, R.lines, [...(S.edTest ? [['BACK TO THE EDITOR', 'edit']] : []), ['RESTART', 'start'], ['FEEDBACK & IDEAS', 'fb:open'], ['TRAINING', 'train']]);
+}
+// FEEDBACK & IDEAS (q218): from the end-of-mission screen and the radio menu. Pick a topic, type with the headset's own keyboard (the
+// Quest browser shows it for a text field in VR; elsewhere the page's own prompt), send: it goes to the studio's Discord channel
+// (src/worker.js /api/feedback). The Quest keyboard starts a fresh text each time it opens, so typing again replaces the message.
+const FB_TOPICS = ['idea', 'bug', 'map', 'other'], FB_NAME = { idea: 'IDEA / FEATURE', bug: 'BUG', map: 'MAP REQUEST', other: 'OTHER' };
+const FBK = { el: null, want: false, from: 'end' };
+function showFeedback() {
+  S.panel = 'fb'; panel.mesh.visible = true; const F = S.fb || (S.fb = { topic: 'idea', text: '', status: '' });
+  const words = F.text ? F.text.split(/\s+/) : [], lines = []; let cur = '';
+  for (const w of words) { if ((cur + ' ' + w).trim().length > 58) { lines.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); } if (cur) lines.push(cur);
+  panel.draw('FEEDBACK & IDEAS', 'Tell us anything: bugs, ideas for new features, maps you want to play', ['We read every one. Please leave out personal details.', 'Topic: ' + FB_NAME[F.topic],
+    ...(lines.length ? ['Your message (' + F.text.length + '/500):', ...lines.slice(0, 6).map(l => '  ' + l), ...(lines.length > 6 ? ['  ...'] : [])] : ['Your message: nothing yet. Pick TYPE A MESSAGE.']), ...(F.status ? ['', F.status] : [])],
+    [['TOPIC: ' + FB_NAME[F.topic], 'fb:topic'], [F.text ? 'TYPE AGAIN' : 'TYPE A MESSAGE', 'fb:type'], ['SEND', 'fb:send'], ['BACK', 'fb:back']]);
+}
+function fbAct(k) {
+  const F = S.fb || (S.fb = { topic: 'idea', text: '', status: '' }); sfx.click();
+  if (k === 'open') { FBK.from = S.menu ? 'radio' : 'end'; F.status = ''; return showFeedback(); }
+  if (k === 'topic') { F.topic = FB_TOPICS[(FB_TOPICS.indexOf(F.topic) + 1) % FB_TOPICS.length]; return showFeedback(); }
+  if (k === 'back') { S.panel = null; if (S.menu) return toggleMenu(true); if (S.phase === 'ended') return showEndPanel(); return toggleMenu(false); }
+  if (k === 'type') {
+    let el = FBK.el; if (!el) { el = FBK.el = document.createElement('textarea'); el.maxLength = 500; el.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;border:0;padding:0';
+      document.body.appendChild(el); el.addEventListener('input', () => { F.text = el.value.slice(0, 500); F.status = ''; if (S.panel === 'fb') showFeedback(); }); }
+    const ses = renderer.xr.getSession && renderer.xr.getSession();
+    if (!ses) { const t = prompt('Your feedback or idea (up to 500 characters):', F.text); if (t != null) { F.text = t.slice(0, 500); F.status = ''; } return showFeedback(); }
+    if (!ses.isSystemKeyboardSupported) { F.status = 'This headset has no keyboard in VR: send it from the game on a computer or phone instead.'; return showFeedback(); }
+    // focus now, and again on the trigger's release: the keyboard wants a user's action
+    el.value = F.text; FBK.want = true; try { el.focus(); } catch (e) { }
+    F.status = 'Type on the keyboard, then close it to come back.'; return showFeedback();
+  }
+  if (k === 'send') {
+    if ((F.text || '').trim().length < 3) { F.status = 'Type a message first.'; return showFeedback(); }
+    F.status = 'Sending...'; showFeedback();
+    const body = { topic: F.topic, text: F.text, map: M.training ? (S.report && S.report.map) || 'training' : M.id, build: BUILD, plat: storeUI.store ? 'Quest app' : S.mode === 'vr' ? 'VR browser' : S.touch ? 'phone' : 'desktop', full: !!(storeUI.unlock && storeUI.unlock.full()), where: FBK.from };
+    fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({ ok: false, why: 'net' })).then(r => {
+      if (r.ok) { F.text = ''; if (FBK.el) FBK.el.value = ''; F.status = 'Sent. Thank you! It goes straight to the studio.'; sfx.ok && sfx.ok(); }
+      else F.status = r.why === 'slow' ? 'That is a lot at once: try again in a few minutes.' : r.why === 'off' ? 'Feedback is not switched on yet. Sorry!' : r.why === 'empty' ? 'Type a message first.' : 'Could not send it (no connection?). Try again later.';
+      if (S.panel === 'fb') showFeedback(); });
+  }
 }
 function frontOfHead(d) { const f = v1.copy(head.fwd).setY(0).normalize(); panel.place(head.pos.x + f.x * d, Math.max(head.pos.y, S.feetY + 1.2), head.pos.z + f.z * d, head.pos.x, head.pos.z, 1); }
 // back to the start screen (or, testing a draft, to the editor): leave VR first, then reload the page fresh
@@ -1052,8 +1093,9 @@ function toggleMenu(open = !S.menu) {
   S.menu = open; sfx.beep(null, open ? 900 : 600);
   if (open && S.watch) { panel.mesh.visible = true; frontOfHead(1.3); panel.draw('SPECTATING', roomTag(), ['You are watching: nobody sees or hears you.', 'Left stick: fly where you look (push all the way: faster).', 'Right stick: up / down, and turn.', 'Point at a button and pull the trigger.'], [[gfxLabel(), 'gfx'], ['MAIN MENU', 'home'], ['CLOSE', 'close']]); return; }
   // the radio menu (2 Dec): RETURN TO TRAINING (the score first) and RESTART in a mission, then FRIENDS & PLAYERS and SETTINGS
+  if (open && S.panel === 'fb' && S.menu) S.panel = null;
   if (open) { if (storeUI.menuOpened) storeUI.menuOpened(); panel.mesh.visible = true; frontOfHead(1.3);
-    const live = S.phase === 'active' && !M.training, mb = [...(live ? [['RETURN TO TRAINING', 'end'], ['RESTART MISSION', 'start']] : !M.training ? [['RETURN TO TRAINING', 'train']] : []), ...storeUI.menuButtons(), ['SETTINGS', 'set:open'], ...(S.net === 'online' && voice.on && DBG.on ? [[voice.mic ? (voice.muted ? 'MIC: MUTED' : 'MIC: ON') : 'MIC: NONE', 'mic']] : []), ...(S.edTest && S.mode === 'vr' ? [['BACK TO THE MAP EDITOR', 'edit']] : []), ...(DRAFT ? [['BACK TO EDITOR', 'home']] : []), ['CLOSE', 'close']];
+    const live = S.phase === 'active' && !M.training, mb = [...(live ? [['RETURN TO TRAINING', 'end'], ['RESTART MISSION', 'start']] : !M.training ? [['RETURN TO TRAINING', 'train']] : []), ...storeUI.menuButtons(), ['FEEDBACK & IDEAS', 'fb:open'], ['SETTINGS', 'set:open'], ...(S.net === 'online' && voice.on && DBG.on ? [[voice.mic ? (voice.muted ? 'MIC: MUTED' : 'MIC: ON') : 'MIC: NONE', 'mic']] : []), ...(S.edTest && S.mode === 'vr' ? [['BACK TO THE MAP EDITOR', 'edit']] : []), ...(DRAFT ? [['BACK TO EDITOR', 'home']] : []), ['CLOSE', 'close']];
     const ml = live ? ['Return to Training: the score for what is done now,', 'then back to the training room.', 'Restart: a new mission here (new suspect, hostage and bomb positions).'] : ['FRIENDS & PLAYERS: join friends, find other players,', 'and the players in this room.'];
     panel.draw(S.net === 'online' || TUT ? 'MENU' : 'MENU  -  OFFLINE MODE', (S.net === 'online' ? roomTag() : TUT ? 'Tutorial' : 'No connection: playing alone') + (DBG.on ? '   ·   ' + perf.report() : ''), ml, mb); }
   else if (S.phase === 'ended') showEndPanel(); else if (S.phase === 'lobby' || M.training) showLobbyPanel(); else { panel.mesh.visible = false; S.panel = null; }
@@ -1065,6 +1107,7 @@ function tryPanel(o, d) {
   if ((act === 'edit' || act === 'start') && storeUI.gate(act === 'edit' ? 'editor' : M.training ? S.nextMap : M.id)) { if (S.menu) { S.menu = false; } return true; }   // quest-store: demo limits (js/store/ui.js)
   if (act === 'edit') { if (S.menu) toggleMenu(false); openEditor(); return true; }   // a pull on the panel background is swallowed, not fired
   if (act === 'mic') { toggleMic(); toggleMenu(true); return true; }
+  if (act.startsWith('fb:')) { fbAct(act.slice(3)); return true; }
   if (storeUI.act(act)) return true;
   if (act === 'home') { goHome(); return true; }
   if (act === 'gfx') { toggleGfx(); perf.fov = gfxMode() === 'quality' ? 0.35 : 1; applyGfx(world, renderer); if (S.panel === 'settings') showSettings(); else toggleMenu(true); return true; }
@@ -2021,10 +2064,10 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q217';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q218';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
 setTimeout(checkBuild, 3000);
-window.__bl = { TEST, buttSwing, buttPoint, grab, pinRing, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
+window.__bl = { TEST, fbAct, toggleMenu, buttSwing, buttPoint, grab, pinRing, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
 if (Q.get('auto')) { connect(true); begin(Q.get('auto') === 'touch' ? 'desktop' : Q.get('auto')); if (Q.get('auto') === 'touch') initTouch(); }
