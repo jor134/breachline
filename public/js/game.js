@@ -142,8 +142,10 @@ function prewarm(gen) {
 // the loading screen: gen is the map generation that has fully loaded on this device; wait is the room's [ready, players, seconds]
 // while it holds the start for the squad
 const loading = { gen: 0, t0: 0, wait: null, sent: 0 };
-// holding: a mission has started but this map is not loaded here yet, or the room is waiting for someone else's
-const holding = () => !!S.mode && !S.watch && S.phase === 'active' && !M.training && (!!loading.wait || loading.gen !== mapGen);
+// holding: a mission has started but this map is not loaded here yet, or the room is waiting for someone else's; or the training
+// facility is still loading (q213: it stuttered badly until everything was in; at most 45 s, in case something never arrives)
+const holding = () => !!S.mode && !S.watch && (M.training ? loading.gen !== mapGen && performance.now() - loading.t0 < 45000
+  : S.phase === 'active' && (!!loading.wait || loading.gen !== mapGen));
 // the screen itself: a dark sphere round your head with a line of text, drawn over everything (VR and flat alike)
 const loadScr = (() => {
   const g = new THREE.Group(), top = { transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false };
@@ -1897,7 +1899,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q212';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q213';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
