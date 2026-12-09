@@ -212,6 +212,21 @@ export class Sim {
       this.ev({ e: 'hit', n: n.id, dead: false, ll: 1 });
     }
   }
+  // The rifle butt (q216): a real swing of the gun in VR that lands its stock, muzzle or the pistol's grip on someone in reach (the
+  // client finds the contact; the server checks the reach and the timing). A suspect still dazed by a flashbang, the shotgun or an
+  // earlier blow gives up; one who isn't is knocked off balance for a moment (his aim gone), so a second blow puts him down to his
+  // knees. In KILL HOUSE nobody gives up: a blow only staggers. A surrendered or cuffed suspect struck is unauthorised force; a
+  // hostage struck costs points.
+  butt(id, nid) {
+    const p = this.players.get(id), n = this.npcs.find(q => q.id === nid); if (!p || p.down || !n || this.phase !== 'active' || this.M.training || p.team === 'tango' || n.held) return;
+    if (this.t - (p.lastButt || -9) < 0.6 || n.st === 'd' || !this.near(p, n.x, n.y, n.z, 2.0)) return; p.lastButt = this.t;
+    this.ev({ e: 'butt', n: n.id, p: id }); this.noise(n.x, n.z, 6, p);
+    if (n.kind === 'c') { this.log.civStruck = (this.log.civStruck || 0) + 1; this.ev({ e: 'hit', n: n.id, dead: false, ll: 1 }); return; }
+    if (n.st === 's' || n.st === 'k' || n.st === 'u' || n.st === 'i' || n.st === 'j') { if (n.st === 's' || n.st === 'k' || n.st === 'u') this.log.unauth++; this.ev({ e: 'hit', n: n.id, dead: false, ll: 1 }); return; }
+    const dazed = n.stun > 0; if (n.shield) this.unshield(n, 'shot');
+    n.exec = null; this.ev({ e: 'hit', n: n.id, dead: false, ll: 1 });
+    if (dazed && !this.kh) this.surrender(n); else n.stun = Math.max(n.stun || 0, Sim.BUTT_STUN);
+  }
   spheres(n) { if (n.st === 'i' || n.st === 'j') return [[n.x, n.y + 0.2, n.z, 0.28, 'torso']]; const k = KNEEL[n.st] || n.crouch ? 0.62 : n.st === 'x' ? 0.93 : 1; return [[n.x, n.y + 1.62 * k, n.z, 0.13, 'head'], [n.x, n.y + 1.32 * k, n.z, 0.2, 'torso'], [n.x, n.y + 1.02 * k, n.z, 0.2, 'torso'], [n.x, n.y + 0.55 * k, n.z, 0.18, 'legs']]; }
   hitNpc(n, dmg, p, part) {
     n.hp -= dmg; const dead = n.hp <= 0;
@@ -798,6 +813,7 @@ export class Sim {
     if (L.civKilled) lines.push(['Civilian killed x' + L.civKilled, -Math.round(7.5 * L.civKilled)]);
     if (L.civExecuted) lines.push(['Hostage killed by a suspect x' + L.civExecuted, -5 * L.civExecuted]);
     if (L.ff) lines.push(['Friendly fire x' + L.ff, -Math.round(2.5 * L.ff)]);
+    if (L.civStruck) lines.push(['Hostage struck x' + L.civStruck, -2 * L.civStruck]);
     const loose = sus.filter(n => !SECURED[n.st]).length, unsafe = this.bombs.length - defused, left = civ.filter(n => n.st === 'w' || n.st === 'y').length;
     if (this.left) lines.push([(this.left === 'exit' ? 'Walked out' : 'Ended by radio') + (loose ? ', ' + loose + ' suspect' + (loose > 1 ? 's' : '') + ' unaccounted for' : '') + (left ? ', ' + left + ' hostage' + (left > 1 ? 's' : '') + ' left inside' : '') + (unsafe ? ', ' + unsafe + ' bomb' + (unsafe > 1 ? 's' : '') + ' live' : ''), null]);
     // the caps are lines of their own, so the lines always add up to the score shown
@@ -824,6 +840,6 @@ export class Sim {
   }
 }
 Object.assign(Sim.prototype, BotMixin);   // SWAT bots: core/bots.js
-Sim.KH_PENALTY = 10; Sim.MEDIC_BAG = 4; Sim.ARMOUR = 0.4; Sim.DRONE_HP = 3; Sim.PELLETS = 8; Sim.SG_STUN = 3; Sim.SG_SURRENDER = 0.45;
+Sim.KH_PENALTY = 10; Sim.BUTT_STUN = 2.2; Sim.MEDIC_BAG = 4; Sim.ARMOUR = 0.4; Sim.DRONE_HP = 3; Sim.PELLETS = 8; Sim.SG_STUN = 3; Sim.SG_SURRENDER = 0.45;
 Sim.MEDIC_MAX = 3; Sim.MEDIC_TIME = 4;   // PvP: AI suspects revive a downed human terrorist up to 3 times a mission, 4 s each
 Sim.RUN_FOR_COVER = 0.25;   // the share of suspects who run for cover when a fight starts (or when flanked); the rest stand and fight

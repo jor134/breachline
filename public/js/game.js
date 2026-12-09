@@ -1172,6 +1172,7 @@ function onEvent(e) {
     case 'clip': { const o = S.officers.get(e.p); if (o) sfx.clink(o.head.position); break; }
     case 'lift': { const L = M.lift; if (L) { const y = L.stops[e.from], c = L.car; sfx.chime(v1.set((c.x0 + c.x1) / 2, y + 2, c.z1)); sayAt((c.x0 + c.x1) / 2, y + 2.4, c.z1 + 0.3, e.to > e.from ? 'GOING UP' : 'GOING DOWN', '#9fd8ff'); } break; }
     case 'liftmove': { if (e.ids.includes(S.me.id)) { rig.position.y += e.dy; S.feetY += e.dy; headWorld(); for (const h of hands) buzz(h, 0.4, 120); } const L = M.lift; if (L) { const y = L.stops[e.at], c = L.car; sfx.chime(v1.set((c.x0 + c.x1) / 2, y + 2, c.z1)); } break; }
+    case 'butt': if (a) sfx.impact(v1.set(a.g.position.x, a.g.position.y + 1.3, a.g.position.z)); break;
     case 'kick': { const d = level.doors[e.d]; const ko = S.officers.get(e.p); if (ko) ko.body.kick(); if (e.p === S.me.id) myBody.kick(); sfx.kick(v1.set(d.cx, d.y + 1, d.cz), e.ok); if (e.ok) world.doors[e.d].cur = 0.9; else sayAt(d.cx, d.y + 1.5, d.cz, 'HELD', '#ffb060'); break; }
     case 'say': if (a) { const L = LINES[e.k]; if (L) { say(a, L[0], L[1]); if (a.kind === 's' && sfx.vo('vo_s_' + e.k, v1.set(a.g.position.x, a.g.position.y + 1.6, a.g.position.z))) { /* recorded suspect line */ }
       else if (a.kind === 'c' && CIV_VO[e.k] && sfx.vo('vo_c_' + CIV_VO[e.k] + '_' + (a.female ? 'f' : 'm'), v1.set(a.g.position.x, a.g.position.y + 1.5, a.g.position.z), 1.5)) { cryT.set(e.n, 6 + Math.random() * 6); /* recorded hostage line */ } else if (L[2] && a.g.position.distanceTo(head.pos) < 14) { sfx.say(L[2], a.kind === 'c' ? 1.4 : 0.8); if (voiceState.error) noteErr(voiceState.error); } } } break;
@@ -1298,6 +1299,35 @@ function deskInteract() {
   if (D.pad !== undefined && S.doorLocked[bi]) { if (S.tool === 'cutters') S.deskPick = { id: bi, t: 2.5, snip: true }; else hint(D.cx, D.y + 1.2, D.cz, 'PADLOCKED: USE CUTTERS'); return; }
   net.send({ t: 'door', d: bi });
   if (S.doorLocked[bi] && !S.doorOpen[bi] && !tangoTools()) { if (S.tool === 'pick') S.deskPick = { id: bi, t: 0 }; else hint(D.cx, D.y + 1.2, D.cz, 'NEED LOCKPICK OR KICK'); }
+}
+// Gun-butt strikes (q216), VR only and only by really doing it: swing the gun so its stock (the pistol: the bottom of its grip) or
+// its muzzle lands on a suspect or hostage at speed (over 2.2 m/s at the point of contact). The server checks the reach: a suspect
+// still dazed by a flashbang (or the shotgun, or an earlier blow) gives up; one who isn't staggers for a moment, so a second blow
+// does it. No button: there is nothing to press.
+const BUTT = { prev: [null, null], t: 0, at: {} };
+function buttPoint(G) {   // where the stock ends, in the gun's own frame (found once from its shape)
+  if (BUTT.at[G.kind]) return BUTT.at[G.kind];
+  const m = G.mesh, bb = new THREE.Box3(), mt = new THREE.Matrix4(); m.updateMatrixWorld(true); const inv = m.matrixWorld.clone().invert();
+  m.traverse(o => { if (o.isMesh && o.geometry) { o.geometry.computeBoundingBox(); bb.union(o.geometry.boundingBox.clone().applyMatrix4(mt.multiplyMatrices(inv, o.matrixWorld))); } });
+  return (BUTT.at[G.kind] = G.kind === 'pistol' ? new THREE.Vector3(0, bb.min.y + 0.02, Math.min(bb.max.z - 0.02, 0.03)) : new THREE.Vector3(0, (bb.min.y + bb.max.y) / 2, bb.max.z - 0.03));
+}
+function buttSwing(dt) {
+  if (S.mode !== 'vr' || S.watch || S.me.down || S.phase !== 'active' || M.training || !(dt > 0)) { BUTT.prev = [null, null]; return; }
+  BUTT.t -= dt;
+  for (const h of hands) {
+    const G = h.active ? gunIn(h) : null; if (!G) { BUTT.prev[h.i] = null; continue; }
+    const pts = [G.mesh.localToWorld(buttPoint(G).clone()), G.mesh.localToWorld(G.ud.muzzle.clone())], prev = BUTT.prev[h.i]; BUTT.prev[h.i] = pts;
+    if (!prev || BUTT.t > 0) continue;
+    for (let k = 0; k < 2; k++) {
+      if (pts[k].distanceTo(prev[k]) / dt < 2.2) continue;
+      for (const [id, a] of S.actors) {
+        const st = a.st; if (st === 'd' || st === 'i' || st === 'j') continue; const P = a.g.position, kn = 'kswy'.includes(st) ? 0.62 : 1;
+        if (Math.hypot(P.x - pts[k].x, P.z - pts[k].z) > 0.6) continue;
+        for (const [hy, r] of [[1.6, 0.16], [1.32, 0.24], [1.02, 0.24]]) if (pts[k].distanceTo(v1.set(P.x, P.y + hy * kn, P.z)) < r + 0.05) {
+          net.send({ t: 'butt', n: id }); BUTT.t = 0.6; buzz(h, 1, 140); return; }
+      }
+    }
+  }
 }
 // nearest door whose opening is within reach of a point (hand or head), on the same storey
 function nearestDoor(p, maxD) { let bd = maxD, bi = -1; level.doors.forEach((d, i) => { if (d.panel) return; const dd = Math.hypot(d.cx - p.x, d.cz - p.z); if (Math.abs(d.y - S.feetY) < 1.2 && dd < bd) { bd = dd; bi = i; } }); return bi; }
@@ -1762,7 +1792,7 @@ function frame(t) {
     const h = hands[1]; h.pos.copy(S.ads ? v1.set(0, -guns[h.item || 'rifle'].ud.sightY, -0.3) : v1.set(0.16, -0.17, -0.34)).applyMatrix4(camera.matrixWorld); h.quat.copy(head.quat);
   } else { const a = t * 0.00005, Y = M.YARD, cx = (Y.x0 + Y.x1) / 2, cz = (Y.z0 + Y.z1) / 2, k = M.id === 'mansion' ? 1 : 2.6; camera.position.set(cx + Math.sin(a) * 26 * k, 9 * k, cz + 14 + Math.cos(a) * 14 * k); camera.lookAt(cx, 2, cz - 7); headWorld(); }
   for (const h of hands) { if (h.active) { v1.copy(h.pos).sub(h.last).multiplyScalar(1 / dt); if (v1.lengthSq() < 900) h.vel.lerp(v1, 0.45); h.last.copy(h.pos); } }
-  placeGuns(dt); placeSlung();
+  placeGuns(dt); placeSlung(); buttSwing(dt);
   for (const h of hands) h.pose = handPose(h, hands[1 - h.i]);
   if (S.watch) { for (const g of Object.values(guns)) g.mesh.visible = false; }
   myBody.g.visible = S.mode === 'vr' && !S.watch; if (S.mode === 'vr' && !S.watch) myBody.update(head.pos, S.bodyYaw, [handOnGun(hands[0]), handOnGun(hands[1])], S.feetY, head.quat, { down: !!S.me.down, stride: 0.5, nvg: S.nvg });   // your own legs step, smaller
@@ -1900,10 +1930,10 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q215';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q216';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
 setTimeout(checkBuild, 3000);
-window.__bl = { TEST, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
+window.__bl = { TEST, buttSwing, buttPoint, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
 if (Q.get('auto')) { connect(true); begin(Q.get('auto') === 'touch' ? 'desktop' : Q.get('auto')); if (Q.get('auto') === 'touch') initTouch(); }

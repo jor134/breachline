@@ -756,6 +756,15 @@ await t('no suspect or hostage starts inside furniture', () => {
     for (const p of [...(sp.s || []), ...(sp.c || []), ...(M.civMust || [])]) { if (!Array.isArray(p)) continue; const [f, x, z] = p;
       const o = M.furniture.find(q => q[0] === f && q[6] !== 'dancer' && x > q[1] - 0.25 && x < q[3] + 0.25 && z > q[2] - 0.25 && z < q[4] + 0.25); assert.ok(!o, id + ': spot ' + p + ' in ' + (o && o[6])); } }
 });
+await t('rifle butt: a dazed suspect struck gives up; a steady one staggers and gives up to a second blow; a hostage struck costs points; out of reach nothing', () => {
+  const s = new Sim('mansion'); s.addPlayer(1, 'A'); s.start(3, false, 'clear', 'mansion'); s.phase = 'active'; const p = s.players.get(1);
+  const sus = s.npcs.filter(n => n.kind === 's'), civ = s.npcs.find(n => n.kind === 'c'), put = n => { p.hx = n.x + 0.6; p.hz = n.z; p.y = n.y; p.hy = n.y + 1.65; };
+  const a = sus[0]; a.st = 'g'; a.stun = 4; put(a); s.butt(1, a.id); assert.equal(a.st, 's', 'flashbanged and struck: surrenders');
+  const b = sus[1]; b.st = 'c'; b.stun = 0; put(b); s.t += 1; s.butt(1, b.id); assert.equal(b.st, 'c'); assert.ok(b.stun > 1.5, 'staggered');
+  s.t += 1; s.butt(1, b.id); assert.equal(b.st, 's', 'second blow: surrenders');
+  const c = sus[2]; c.st = 'g'; c.stun = 4; p.hx = c.x + 5; p.hz = c.z; s.t += 1; s.butt(1, c.id); assert.equal(c.st, 'g', 'out of reach');
+  put(civ); s.t += 1; s.butt(1, civ.id); assert.equal(s.log.civStruck, 1); assert.ok(s.score().lines.some(l => /Hostage struck/.test(l[0])));
+});
 await t('villa (stretched 1.4x): every spot reachable from the street; in by the open garage and up the model\'s stair to the bedrooms; crew, hostages and bombs placed; day and night', async () => {
   const L = buildLevel('villa'), M = L.map, [sx, sz] = M.spawn[0], sy = L.groundY(sx, sz, -3.2), near = (p, x, z) => { const e = p && p[p.length - 1]; return !!p && Math.hypot(e[0] - x, e[1] - z) < 1.2; };
   const go = ([f, x, z]) => near(findPath(L, sx, sz, sy, x, z, f * M.H, true), x, z);
