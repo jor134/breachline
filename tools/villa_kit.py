@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # The villa from "Modern Coastal Hillside Villa" by Visthetique (Sketchfab), CC BY 4.0.
-#   1. scales the model to game metres (S = 0.154, a door 2.1 m, storeys 3.2 m) and moves it so the living floor lands on y = 0,
-#      the house within about x 0..16, z 4.5..15 (game = S * (model + (60, -39.65, 92))): the street and garage at y -3.2 on the
-#      south (+z), the pool terrace at the living floor on the north;
+#   1. scales the model to game metres (S = 0.154, a door 2.1 m, storeys 3.2 m) and moves it so the living floor lands on y = 0
+#      (game = S * (model + (60, -39.65, 92))), then stretches it K = 1.4 times along x and z, not up (q215: the house as modelled
+#      had a third of the mansion's floor space): rooms, halls, doors (0.66 -> 0.92 m) and the stair's lanes widen, every height
+#      stays; the loose furniture, fittings, planting and rocks keep their real size and only move with the stretch. The house
+#      lies within about x 0..22.5, z 6..21; the street and garage at y -3.2 on the south (+z), the pool terrace on the north;
 #   2. drops the car (a real make), the trees and the bonsai (the game plants its own), the door leaves and the glass of the doors
 #      the squad uses (the game hangs its own doors; the living room's middle slider stands open), the kitchen's spice rack and
 #      colander (tens of thousands of triangles for a few jars) and the garage door (left open: the street-level way in), and
@@ -19,9 +21,18 @@ import numpy as np
 from PIL import Image
 SRC, DST, SCENEJS = sys.argv[1:4]
 S, OFF = 0.154, np.array([60.0, -39.65, 92.0])
+K = 1.4   # the stretch along x and z
+# keep their real size (each moved as a whole to where the stretch puts its middle)
+REAL = re.compile(r'^(DiningTable|Cylinder|Sphere|Faucet|OutdoorDining|sunbed|Plane(\.\d+)?_(BBQ|Black|Glass)|plants|rock|ferns|trop_leav|Cube(\.\d+)?_TilesTravertine)')
+def stretch(G, NR, real):
+    G = G.copy()
+    if real is not None: G[:, [0, 2]] += real[[0, 2]] * (K - 1); return G, NR
+    G[:, 0] *= K; G[:, 2] *= K
+    if NR is not None: NR = NR.copy(); NR[:, 0] /= K; NR[:, 2] /= K; NR /= np.maximum(np.linalg.norm(NR, axis=1, keepdims=True), 1e-12)
+    return G, NR
 CS, BIG, TILE = float(os.environ.get('CS', 0.035)), float(os.environ.get('BIG', 4.0)), 20.0
 # what goes: the car, the model's trees (positions kept for the game's own), the door leaves, the jars, the garage door
-DROP = re.compile(r'^(Porsche|Oak\+Tree|DogwoodTree|Bonsai|Door)(\.\d+)?_|Faucet1(\.\d+)?_(Spice|SpicyRack|Salt|Oregano|Cayenne|BlackPepper|Sink3Colander|Sink3Gird|Cable)|^Plane(\.\d+)?_synthetic_wood|^Cube\.(018_Chrome|021_Glass|023_Glass|023_Chrome|024_Chrome|001_Glass|020_Glass)_')
+DROP = re.compile(r'^(Porsche|Oak\+Tree|DogwoodTree|Bonsai|Door)(\.\d+)?_|Faucet1(\.\d+)?_(Spice|SpicyRack|Salt|Oregano|Cayenne|BlackPepper|Sink3Colander|Sink3Gird|Cable)|^Plane(\.\d+)?_synthetic_wood|^Cube\.(018_Chrome|021_Glass|023_Glass|023_Chrome|024_Chrome|024_Glass|001_Glass|020_Glass)_')
 TREES = re.compile(r'^(Oak\+Tree|DogwoodTree|Bonsai)')
 # the model's basement under the house and the terrace: emptied (the game's rooms); the stair down stays
 BASEDEL = (0.65, 17.55, -1.8, 15.0)
@@ -53,21 +64,24 @@ parts = {}; solids = []; floorsT = []; glassT = []; trees = []; waterT = []
 def walk(i, W):
     n = j['nodes'][i]; W = W @ loc(n); name = n.get('name', '')
     if 'mesh' in n:
-        for p in j['meshes'][n['mesh']]['primitives']:
-            if p.get('mode', 4) != 4: continue
-            P = acc(p['attributes']['POSITION']).astype(np.float64); P = (np.c_[P, np.ones(len(P))] @ W.T)[:, :3]
-            G = S * (P + OFF)
-            I = (acc(p['indices']).reshape(-1) if 'indices' in p else np.arange(len(P))).reshape(-1, 3).astype(np.int64)
+        prims = [p for p in j['meshes'][n['mesh']]['primitives'] if p.get('mode', 4) == 4]
+        Gs = [S * ((np.c_[acc(p['attributes']['POSITION']).astype(np.float64), np.ones(j['accessors'][p['attributes']['POSITION']]['count'])] @ W.T)[:, :3] + OFF) for p in prims]
+        # a real-size piece moves by its middle (all its parts together)
+        real = np.concatenate(Gs).mean(0) if REAL.match(name) and Gs else None
+        for p, G in zip(prims, Gs):
+            I = (acc(p['indices']).reshape(-1) if 'indices' in p else np.arange(len(G))).reshape(-1, 3).astype(np.int64)
             if np.linalg.det(W[:3, :3]) < 0: I = I[:, ::-1]
-            if TREES.match(name): trees.append(G[I].reshape(-1, 3)); continue
+            if TREES.match(name): trees.append(stretch(G[I].reshape(-1, 3), None, None)[0]); continue
             if DROP.search(name): continue
             mi = p.get('material', 0); mname = j['materials'][mi].get('name', '')
+            # (the cuts are in the unstretched frame)
             if not name.startswith('Stair'):
                 c = G[I].mean(1); gone = (c[:, 0] > BASEDEL[0]) & (c[:, 0] < BASEDEL[1]) & (c[:, 2] > BASEDEL[2]) & (c[:, 2] < BASEDEL[3]) & (c[:, 1] < -0.3)
                 gone |= incut(c); I = I[~gone]
             if not len(I): continue
-            NR = acc(p['attributes']['NORMAL']).astype(np.float64) @ np.linalg.inv(W[:3, :3]).T if 'NORMAL' in p['attributes'] else np.zeros((len(P), 3)); NR /= np.maximum(np.linalg.norm(NR, axis=1, keepdims=True), 1e-12)
-            UV = acc(p['attributes']['TEXCOORD_0']).astype(np.float64) if 'TEXCOORD_0' in p['attributes'] else np.zeros((len(P), 2))
+            NR = acc(p['attributes']['NORMAL']).astype(np.float64) @ np.linalg.inv(W[:3, :3]).T if 'NORMAL' in p['attributes'] else np.zeros((len(G), 3)); NR /= np.maximum(np.linalg.norm(NR, axis=1, keepdims=True), 1e-12)
+            G, NR = stretch(G, NR, real)
+            UV = acc(p['attributes']['TEXCOORD_0']).astype(np.float64) if 'TEXCOORD_0' in p['attributes'] else np.zeros((len(G), 2))
             parts.setdefault(mi, []).append((G, UV, I, NR, name))
             T = G[I]
             if mname == 'Water': waterT.append(T)
@@ -101,7 +115,7 @@ for key, lst in parts.items():
 print('after simplifying:', sum(len(v[2]) for v in merged.values()), 'triangles'); print(sorted([(len(v[2]), j['materials'][k]['name']) for k, v in merged.items()])[-14:])
 
 # ---- walkable heights and collision ----
-GX0, GX1, GZ0, GZ1 = -12.0, 30.0, -18.0, 32.0
+GX0, GX1, GZ0, GZ1 = -17.0, 42.0, -25.0, 45.0
 F = 0.05; FNX, FNZ = int(round((GX1 - GX0) / F)), int(round((GZ1 - GZ0) / F))
 Y0S, SL = -4.0, 0.1; NS = int(12.4 / SL)
 def tri_samples(T, step):
@@ -113,7 +127,7 @@ def tri_samples(T, step):
         out.append((a[:, None, :] + b[:, None, :] * u[None, :, None] + c[:, None, :] * v[None, :, None]).reshape(-1, 3))
     return np.concatenate(out) if out else np.zeros((0, 3))
 def outcut(P):   # samples not in the cut over the stair (the slab's big floor faces run into it: they stay in the look, not in the floors or collision)
-    return ~incut(P)
+    Q = P.copy(); Q[:, 0] /= K; Q[:, 2] /= K; return ~incut(Q)   # (the cuts are in the unstretched frame)
 def cells(P):
     i = np.floor((P[:, 0] - GX0) / F).astype(np.int64); k = np.floor((P[:, 2] - GZ0) / F).astype(np.int64); ok = (i >= 0) & (k >= 0) & (i < FNX) & (k < FNZ); return i, k, ok
 # occupancy: 5 cm cells, 10 cm slices
@@ -145,7 +159,7 @@ for c, h in zip(cid, fh):
         if len(lst) < 8: lst.append(float(h))
 # the pool is no floor (a fence round it); the game's basement: its floor (-3.2) under the house and the terrace
 # (the same footprint as BASE in js/core/maps/villa.js; not under the stair's lower flight and landing, which are their own floor)
-BASE = [(0.5, 17.5, -1.0, 12.0), (0.5, 12.5, 12.0, 14.0), (0.5, 6.5, 14.0, 15.3)]
+BASE = [(0.5, 24.5, -1.5, 16.5), (0.5, 17.5, 16.5, 19.5), (0.5, 9.0, 19.5, 21.42)]
 for k in range(FNZ):
     z = GZ0 + (k + 0.5) * F
     for (x0, x1, z0, z1) in BASE:

@@ -12,9 +12,9 @@ import { H, FURNITURE, YARD } from '../core/maps/villa.js';
 let tod = 'night', glowMats = [];
 // lamps [x, y, z, intensity, range]: the living room, the kitchen, the east rooms, the bedrooms, the basement hall and rooms, the
 // garage, the porch, the terrace
-const LAMPS = [[5, 2.7, 7, 7, 10], [11, 2.7, 7, 7, 10], [4, 2.7, 11, 5, 8], [14.6, 2.7, 8, 5, 8], [4, 5.9, 7, 5, 8], [11, 5.9, 7, 5, 8], [14.8, 5.9, 8.5, 5, 8], [5, 5.9, 9.4, 4, 7],
-  [4, -0.6, 8.5, 5, 9], [13, -0.6, 8.5, 5, 9], [3.5, -0.6, 5, 4, 7], [9, -0.6, 4.5, 5, 8], [15, -0.6, 1.5, 4, 7], [14.5, -0.6, 5.5, 4, 7], [3.5, -0.6, 12, 5, 9], [12.5, -0.6, 10.8, 4, 7],
-  [8.2, 2.8, 14, 4, 8], [8, 2.5, 1.5, 5, 10]];
+const LAMPS = [[7, 2.7, 9.8, 7, 10], [15.4, 2.7, 9.8, 7, 10], [5.6, 2.7, 15.4, 5, 8], [20.44, 2.7, 11.2, 5, 8], [5.6, 5.9, 9.8, 5, 8], [15.4, 5.9, 9.8, 5, 8], [20.72, 5.9, 11.9, 5, 8], [7, 5.9, 13.16, 4, 7],
+  [5.6, -0.6, 11.9, 5, 9], [18.2, -0.6, 11.9, 5, 9], [4.9, -0.6, 7, 4, 7], [12.6, -0.6, 6.3, 5, 8], [21, -0.6, 2.1, 4, 7], [20.3, -0.6, 7.7, 4, 7], [4.9, -0.6, 16.8, 5, 9], [17.5, -0.6, 15.12, 4, 7],
+  [11.48, 2.8, 19.6, 4, 8], [11.2, 2.5, 2.1, 5, 10]];
 const DAY = {
   sky: [[0, '#3f78c4'], [0.3, '#84b2e4'], [0.45, '#c2d8ee'], [0.5, '#d4e0ea'], [1, '#d4e0ea']], skyR: 300, moon: [160, 140, -40],
   fog: [0xcddbe6], fogD: [0.003, 0.006], sunAt: [8, 6], sunFrom: [40, 70, 30], shadow: 40, sunCol: 0xfff0d8, sunK: 1.5, hemi: 1.4, hemiSky: 0xdde8f6, hemiGround: 0x8a8070,
@@ -94,12 +94,12 @@ export default {
   scenery({ b, hills, hillM }) {
     const flat = (m, x0, x1, z0, z1, y, s = 0.2) => b(m).quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], s);
     // the land round the model's plot: the hillside behind and to the sides, a little under the model's own ground
-    flat('lawn', -300, 300, -300, 29.5, -3.45, 0.05);   // under it all: no sky through the gaps at the model's ragged edges
-    flat('lawn', -300, 300, -300, -15.5, -1.35, 0.05); flat('lawn', -300, -9.6, -15.5, 29.5, -3.3, 0.05); flat('lawn', 24.6, 300, -15.5, 29.5, -1.0, 0.05);
+    flat('lawn', -300, 300, -300, 41.3, -3.45, 0.05);   // under it all: no sky through the gaps at the model's ragged edges
+    flat('lawn', -300, 300, -300, -21.7, -1.35, 0.05); flat('lawn', -300, -13.4, -21.7, 41.3, -3.3, 0.05); flat('lawn', 34.4, 300, -21.7, 41.3, -1.0, 0.05);
     // the coast road below the house and the sea beyond: a low wall, then the cliff down to the water
-    flat('asphalt', -300, 300, 29.5, 37, -3.22, 0.06); for (let x = -60; x < 80; x += 6) flat('roadline', x, x + 3, 33.15, 33.3, -3.21);
-    b('stone').box(-300, 300, -3.22, -2.5, 37, 37.4, 'yYzZ', 1); b('cliff').box(-300, 300, -16, -3.22, 37.4, 38, 'Z', 0.5);
-    flat('ocean', -900, 900, 38, 900, -15, 0.02);
+    flat('asphalt', -300, 300, 41.3, 51.8, -3.22, 0.06); for (let x = -60; x < 90; x += 6) flat('roadline', x, x + 3, 46.5, 46.65, -3.21);
+    b('stone').box(-300, 300, -3.22, -2.5, 51.8, 52.2, 'yYzZ', 1); b('cliff').box(-300, 300, -16, -3.22, 52.2, 52.8, 'Z', 0.5);
+    flat('ocean', -900, 900, 52.8, 900, -15, 0.02);
     for (const [x, z, r, h] of [[-160, -120, 120, 60], [-20, -190, 140, 70], [140, -150, 130, 64], [200, -20, 90, 40], [-200, 20, 90, 38]]) { const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7, 1), hillM); m.position.set(x, h / 2 - 3, z); m.rotation.y = x; hills.add(m); }
   },
 };

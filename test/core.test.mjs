@@ -756,12 +756,12 @@ await t('no suspect or hostage starts inside furniture', () => {
     for (const p of [...(sp.s || []), ...(sp.c || []), ...(M.civMust || [])]) { if (!Array.isArray(p)) continue; const [f, x, z] = p;
       const o = M.furniture.find(q => q[0] === f && q[6] !== 'dancer' && x > q[1] - 0.25 && x < q[3] + 0.25 && z > q[2] - 0.25 && z < q[4] + 0.25); assert.ok(!o, id + ': spot ' + p + ' in ' + (o && o[6])); } }
 });
-await t('villa: every spot reachable from the street; in by the open garage and up the model\'s stair to the bedrooms; crew, hostages and bombs placed; day and night', async () => {
+await t('villa (stretched 1.4x): every spot reachable from the street; in by the open garage and up the model\'s stair to the bedrooms; crew, hostages and bombs placed; day and night', async () => {
   const L = buildLevel('villa'), M = L.map, [sx, sz] = M.spawn[0], sy = L.groundY(sx, sz, -3.2), near = (p, x, z) => { const e = p && p[p.length - 1]; return !!p && Math.hypot(e[0] - x, e[1] - z) < 1.2; };
   const go = ([f, x, z]) => near(findPath(L, sx, sz, sy, x, z, f * M.H, true), x, z);
   for (const sp of [...M.spots.s, ...M.spots.c, ...M.spots.b.filter(b => !b[3])]) assert.ok(go(sp), 'reachable from the street: ' + sp);
-  const garage = findPath(L, sx, sz, sy, 3, 12, -M.H, true); assert.ok(near(garage, 3, 12), 'into the garage from the street');
-  const up = findPath(L, 3, 8.5, -M.H, 3, 9.3, M.H, true); assert.ok(near(up, 3, 9.3) && up.some(([x, z]) => x > 9.2 && x < 11 && z > 9.5 && z < 13.3), 'basement hall to the bedrooms by the stair');
+  const garage = findPath(L, sx, sz, sy, 4.5, 17, -M.H, true); assert.ok(near(garage, 4.5, 17), 'into the garage from the street');
+  const up = findPath(L, 4, 12, -M.H, 4, 13, M.H, true); assert.ok(near(up, 4, 13) && up.some(([x, z]) => x > 12.88 && x < 15.4 && z > 13.3 && z < 18.62), 'basement hall to the bedrooms by the stair');
   const s = new Sim('villa'); s.addPlayer(1, 'A'); s.start(3, false, 'clear', 'villa');
   assert.equal(s.npcs.filter(n => n.kind === 's').length, 12); assert.equal(s.npcs.filter(n => n.kind === 'c').length, 6); assert.equal(s.bombs.length, 3);
   assert.deepEqual(M.tods, ['day', 'night']); assert.ok(M.test, 'a test map');
