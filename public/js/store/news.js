@@ -1,22 +1,20 @@
-// The news bulletin on the training room's welcome menu (js/game.js, the lobby board's first page). Each item shows from `from`
-// until `to` (Toronto time); `full` says who sees it: true only players with the full game, false only demo players, absent everyone.
-// Edit the text here. Keep each line under about 60 characters, so it fits the board; the newest goes first.
+// The news window: its own board hung to the right of the welcome menu in the training room (js/game.js, Panel.drawNews). It only
+// shows with the menu's first page, and editing it never moves anything on the menu itself.
+// Each item shows from `from` until `to` (Toronto time); `full` says who sees it: true only players with the full game, false only
+// demo players, absent everyone. `head` is the bold first line, `text` wraps by itself (no need to break it), `imgs` adds a row of
+// mission pictures (ids from img/maps/). The newest goes first; the window fits about four items.
 import { RELEASE_AT } from '../core/level.js';
 
 const T = s => Date.parse(s);
 const mapsOut = T(RELEASE_AT.stadium || '2026-12-13T00:00:00-05:00');
 export const NEWS = [
-  { to: mapsOut, text: 'NEW MISSIONS 13 DEC: three join the full game.', imgs: ['stadium', 'winery', 'bank'] },
-  { from: mapsOut, to: T('2027-01-31T00:00:00-05:00'), text: 'OUT NOW: three new missions in the full game.', imgs: ['stadium', 'winery', 'bank'] },
-  { to: T('2027-01-31T00:00:00-05:00'), text: 'Coming through the holidays: better physics, graphics', more: 'and animations on every map.' },
+  { to: mapsOut, head: 'NEW MISSIONS 13 DEC', text: 'Three missions join the full game: the stadium, the winery and the bank.', imgs: ['stadium', 'winery', 'bank'] },
+  { from: mapsOut, to: T('2027-01-31T00:00:00-05:00'), head: 'OUT NOW: THREE NEW MISSIONS', text: 'The stadium, the winery and the bank are in the full game.', imgs: ['stadium', 'winery', 'bank'] },
+  { to: T('2027-03-31T00:00:00-04:00'), head: 'PLEASE LEAVE A REVIEW', text: "Even if you're only playing the demo, a review on the Meta store helps more than you'd think. We're a small team with big ambitions, and every review gets read." },
+  { to: T('2027-01-31T00:00:00-05:00'), head: 'COMING THROUGH THE HOLIDAYS', text: 'Better physics, graphics and animations on every map.' },
 ];
 
-// the lines for the board: a heading, then each item showing now (at most four lines in all, so the board keeps its room)
-export function newsLines(now = Date.now(), full = false) {
-  const out = [];
-  for (const n of NEWS) {
-    if (n.from && now < n.from) continue; if (n.to && now >= n.to) continue; if (n.full === true && !full) continue; if (n.full === false && full) continue;
-    out.push('  ' + n.text); if (n.more) out.push('    ' + n.more); if (n.imgs) out.push({ imgs: n.imgs, h: 150 });
-  }
-  return out.length ? ['NEWS', ...out.slice(0, 6)] : [];
+// the items showing now, for this player
+export function newsItems(now = Date.now(), full = false) {
+  return NEWS.filter(n => !(n.from && now < n.from) && !(n.to && now >= n.to) && !(n.full === true && !full) && !(n.full === false && full));
 }

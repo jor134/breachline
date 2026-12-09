@@ -10,7 +10,7 @@ import { DBG } from './store/debug.js';
 // motion-captured movement: the debug switch in SETTINGS
 import { MOCAP } from './mocap.js';
 // the news bulletin on the welcome menu
-import { newsLines } from './store/news.js';
+import { newsItems } from './store/news.js';
 import { CHARS, charReady, charsIdle, setCivMap } from './chars.js';
 import { voiceState, initAudio, setListener, setAmbience, setOccluder, sfx, setMusic } from './audio.js';
 import { makeWeather } from './weather.js';
@@ -685,6 +685,10 @@ class Panel {
     { const c = document.createElement('canvas'); c.width = 768; c.height = 480; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
       this.photoC = c; this.photoT = t; this.photo = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.6), new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: false }));
       this.photo.position.set(-1.36, 0.08, 0.02); this.photo.rotation.y = 0.15; this.photo.visible = false; this.mesh.add(this.photo); this.photoId = ''; }
+    // the news window (quest-store, 9 Dec): its own board to the right of the welcome menu, so the menu keeps its room
+    { const c = document.createElement('canvas'); c.width = 768; c.height = 960; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      this.newsC = c; this.newsT = t; this.news = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 1.2), new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: false }));
+      this.news.position.set(1.36, 0, 0.02); this.news.rotation.y = -0.15; this.news.visible = false; this.mesh.add(this.news); this.newsKey = ''; }
     // the mission map's scan line: a soft bright band sweeping across the map, its own layer over the board (no redraw of the board)
     { const c = document.createElement('canvas'); c.width = 64; c.height = 4; const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 64, 0); gr.addColorStop(0, 'rgba(90,255,140,0)'); gr.addColorStop(0.85, 'rgba(90,255,140,0.28)'); gr.addColorStop(1, 'rgba(180,255,200,0.9)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 4);
       const t = new THREE.CanvasTexture(c); this.scan = new THREE.Mesh(new THREE.PlaneGeometry(64 / 1024 * 1.6, MAPBOX.h / 768 * 1.2), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false }));
@@ -712,7 +716,7 @@ class Panel {
   // opts.photo: a mission id whose picture hangs beside the board. A line may be { imgs: [mission ids], h } instead of text: a row
   // of small mission pictures with their names, h pixels tall
   draw(title, sub, lines, btns, opts) {
-    this.setPhoto(opts && opts.photo);
+    this.setPhoto(opts && opts.photo); this.drawNews(opts && opts.news);
     const imgKey = lines.map(l => l && l.imgs ? l.imgs.map(id => id + (mapPhoto(id).complete ? 1 : 0)).join() : '').join('');
     const key = title + sub + lines.map(l => l && l.imgs ? '#' : l).join('|') + btns.join('|') + imgKey; if (key === this.key) return; this.key = key; this.mapOn = false;
     const g = this.c.getContext('2d'); this.frame(g, title, sub);
@@ -732,7 +736,7 @@ class Panel {
   // the mission selector. region null: the world, with a labelled box per region that has missions (the box and the region are its
   // button). A region: its zoomed map, with a blip and a labelled box per mission (the box is its button). Buttons below.
   drawMap(sub, items, btns, info, region) {
-    this.setPhoto(null);
+    this.setPhoto(null); this.drawNews(null);
     const img = mapImg(region || 'world'), key = 'map' + (region || '') + sub + items.map(m => m.id + m.locked).join() + btns.join('|') + info + (img.complete ? 1 : 0); if (key === this.key) return; this.key = key; this.mapOn = true;
     const R = region && REGIONS[region], view = R ? R.slice(1, 5) : WORLD, xy = (lon, lat) => geoXY(lon, lat, view);
     const g = this.c.getContext('2d'); this.frame(g, R ? R[0] : 'SELECT MISSION', sub); const M0 = MAPBOX;
@@ -785,6 +789,38 @@ class Panel {
     const n = btns.length, bw = n > 3 ? 292 : 300, per = n > 3 ? 3 : n, rows = Math.ceil(n / per);
     btns.forEach(([text, act], i) => { const r = Math.floor(i / per), c = i % per, inRow = Math.min(per, n - r * per), x0 = 512 - (inRow * bw + (inRow - 1) * 14) / 2; const b = { x: x0 + c * (bw + 14), y: 676 - (rows - 1 - r) * 86, w: bw, h: 74, text, act }; this.btns.push(b); this.button(g, b); });
     this.tex.needsUpdate = true;
+  }
+  // the news window: each item's heading, its text wrapped to the window, and its row of mission pictures; null or none hides it
+  drawNews(items) {
+    this.news.visible = !!(items && items.length); if (!this.news.visible) return;
+    const key = items.map(n => n.head + n.text + (n.imgs || []).map(id => id + (mapPhoto(id).complete ? 1 : 0)).join()).join('|'); if (key === this.newsKey) return; this.newsKey = key;
+    const g = this.newsC.getContext('2d'), W = 768, Hh = 960;
+    g.fillStyle = TAC.bg; g.fillRect(0, 0, W, Hh); g.strokeStyle = TAC.grid; g.lineWidth = 1;
+    for (let x = 32; x < W; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, Hh); g.stroke(); } for (let y = 32; y < Hh; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+    g.strokeStyle = TAC.dim; g.lineWidth = 2; g.strokeRect(10, 10, W - 20, Hh - 20); g.strokeStyle = TAC.hi; g.lineWidth = 5;
+    for (const [x, y, sx, sy] of [[10, 10, 1, 1], [W - 10, 10, -1, 1], [10, Hh - 10, 1, -1], [W - 10, Hh - 10, -1, -1]]) { g.beginPath(); g.moveTo(x + sx * 46, y); g.lineTo(x, y); g.lineTo(x, y + sy * 46); g.stroke(); }
+    g.fillStyle = TAC.hi; g.font = 'bold 54px monospace'; g.textAlign = 'center'; g.fillText('NEWS', W / 2, 82);
+    g.strokeStyle = TAC.dim; g.lineWidth = 2; g.beginPath(); g.moveTo(48, 108); g.lineTo(W - 48, 108); g.stroke();
+    // the text shrinks a step at a time until every item fits the window
+    const wrap = (t, w) => { const out = []; let line = ''; for (const word of String(t).split(/\s+/)) { const tr = line ? line + ' ' + word : word; if (line && g.measureText(tr).width > w) { out.push(line); line = word; } else line = tr; } if (line) out.push(line); return out; };
+    let fs = 30, lay;
+    for (; fs >= 18; fs -= 2) {
+      g.font = fs + 'px sans-serif'; lay = items.map(n => ({ n, lines: wrap(n.text || '', W - 120) }));
+      const h = lay.reduce((a, it) => a + fs * 1.5 + it.lines.length * fs * 1.28 + (it.n.imgs ? 150 : 0) + 30, 0); if (h <= Hh - 150) break;
+    }
+    let y = 156; g.textAlign = 'left';
+    for (const { n, lines } of lay) {
+      g.fillStyle = TAC.hi; g.font = 'bold ' + Math.round(fs * 1.05) + 'px monospace'; g.fillText(n.head || '', 60, y); y += fs * 1.5;
+      g.fillStyle = TAC.text; g.font = fs + 'px sans-serif'; for (const l of lines) { g.fillText(l, 60, y); y += fs * 1.28; }
+      if (n.imgs) { const k = n.imgs.length, gap = 14, w = (W - 120 - gap * (k - 1)) / k, h = Math.min(130, w * 9 / 16);
+        n.imgs.forEach((id, i) => { const x = 60 + i * (w + gap), im = mapPhoto(id), y0 = y - fs * 0.5;
+          if (im.complete && im.naturalWidth) g.drawImage(im, x, y0, w, h); else { g.fillStyle = 'rgba(40,80,50,0.5)'; g.fillRect(x, y0, w, h); im.addEventListener('load', () => { this.newsKey = ''; showLobbyPanel(); }, { once: true }); }
+          g.fillStyle = 'rgba(0,0,0,0.62)'; g.fillRect(x, y0 + h - 26, w, 26); g.fillStyle = '#e8fff0'; g.font = 'bold 16px monospace'; g.textAlign = 'center'; g.fillText(((MAPS[id] && MAPS[id].name) || id).slice(0, 14), x + w / 2, y0 + h - 8); g.textAlign = 'left';
+          g.strokeStyle = TAC.hi; g.lineWidth = 2; g.strokeRect(x, y0, w, h); });
+        y += 150; }
+      y += 30;
+    }
+    this.newsT.needsUpdate = true;
   }
   // a row of mission pictures, each with its name across the bottom (redrawn once each picture has loaded)
   photoRow(g, ids, y0, h) {
@@ -848,10 +884,10 @@ function showBoard() {
   // the menu (quest-store, 2 Dec): SETTINGS, FRIENDS & PLAYERS, LAUNCH MISSION, and online OPEN ROOMS; offline, it says so at the top
   if (S.bstep === 'menu' || !S.bstep) {
     const req = storeUI.requests ? storeUI.requests() : 0, off = S.net !== 'online';
-    return panel.draw(off ? 'OFFLINE MODE' : "YOU CAN'T HIDE", off ? 'No connection: you play alone, with AI officers' : sub, (() => { const n = newsLines(Date.now(), !storeUI.unlock || storeUI.unlock.full());
-      // with news up, the board drops its how-to lines to make room for the news pictures
-      return n.length ? [...n, '', squadLine() + '     ' + range, ...(off ? ['Friends and other players come back when the connection does.'] : [])] : [squadLine(), ...(off ? ['Friends and other players come back when the connection does.'] : ['Friends can join you here. LAUNCH MISSION picks the job;', 'its settings open your squad to other players.']), range]; })(),
-      [['LAUNCH MISSION', 'bmaps'], ...(off ? [] : [['OPEN ROOMS', 'st:rooms:home']]), ['FRIENDS & PLAYERS' + (req ? '  (' + req + ' NEW)' : ''), 'st:online'], ['SETTINGS', 'set:open']]);
+    // the news has its own window to the right of the menu (Panel.drawNews)
+    return panel.draw(off ? 'OFFLINE MODE' : "YOU CAN'T HIDE", off ? 'No connection: you play alone, with AI officers' : sub,
+      [squadLine(), ...(off ? ['Friends and other players come back when the connection does.'] : ['Friends can join you here. LAUNCH MISSION picks the job;', 'its settings open your squad to other players.']), range],
+      [['LAUNCH MISSION', 'bmaps'], ...(off ? [] : [['OPEN ROOMS', 'st:rooms:home']]), ['FRIENDS & PLAYERS' + (req ? '  (' + req + ' NEW)' : ''), 'st:online'], ['SETTINGS', 'set:open']], { news: newsItems(Date.now(), !storeUI.unlock || storeUI.unlock.full()) });
   }
   if (!storeUI.isOwner()) return panel.draw('MISSION BOARD', sub, [squadLine(), 'Next: ' + nx.op + '  (' + nx.name + ')', ...(nx.story || []).map(l => '  ' + l), 'Weather ' + S.wxPick.toUpperCase() + (nx.tods ? ', time ' + S.todPick.toUpperCase() : '') + (S.khPick ? ',  KILL HOUSE' : ''), '', 'The room owner picks the mission and starts it.', range], [teamBtn(), ...(rolesOn() ? [roleBtn()] : []), ['MAP EDITOR', 'edit'], ['BACK', 'bmenu']]);
   // step 1: which mission. The world map shows the regions; pick one to zoom in to its missions (player-made and unplaced maps: PLAYER MAPS)
@@ -1861,7 +1897,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q211';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q212';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
