@@ -290,7 +290,13 @@ const PROP_SCALE = { sledge: 0.8, shield: 1.15 }, SLEDGE_HEAD = 0.75 * PROP_SCAL
 // only its window, clear in the texture, is see-through
 const SHIELD_DEPTH = 0.13;
 function propSlot(k) { const g = new THREE.Group(); propModel(k).then(m => { if (m) { const c = m.clone(true); c.scale.multiplyScalar(PROP_SCALE[k] || 1); if (k === 'shield') { c.rotation.y = Math.PI; c.position.z = -SHIELD_DEPTH * PROP_SCALE.shield; c.traverse(o => { if (o.isMesh) { const mt = o.material = o.material.clone(); mt.transparent = false; mt.alphaTest = 0.5; mt.depthWrite = true; } }); } c.traverse(o => { if (o.isMesh) o.castShadow = false; }); g.add(c); } }); return g; }
-const hands = [0, 1].map(i => { const h = { i, pos: V(), quat: new THREE.Quaternion(), active: false, item: null, magKind: null, support: false, rackG: null, rackStart: V(), rackDone: false, hold: null, aT: 0, vel: V(), last: V(), zone: null, in: mkIn(), prev: mkIn(), pad: null, xr: null, mags: { rifle: makeMag('rifle', true), pistol: makeMag('pistol', true) }, tools: { pick: makeTool('pick'), cutters: makeTool('cutters'), cam: makeTool('cam'), shotgun: propSlot('shotgun'), shield: propSlot('shield'), sledge: propSlot('sledge'), drone: tech.handModel() }, nades: { flash: makeNade('flash'), smoke: makeNade('smoke') } }; for (const m of [...Object.values(h.mags), ...Object.values(h.tools), ...Object.values(h.nades)]) { m.visible = false; scene.add(m); } return h; });
+const hands = [0, 1].map(i => { const h = { i, pos: V(), quat: new THREE.Quaternion(), active: false, item: null, magKind: null, support: false, rackG: null, rackStart: V(), rackDone: false, hold: null, aT: 0, vel: V(), last: V(), zone: null, in: mkIn(), prev: mkIn(), pad: null, xr: null, mags: { rifle: makeMag('rifle', true), pistol: makeMag('pistol', true) }, tools: { pick: makeTool('pick'), cutters: makeTool('cutters'), cam: makeTool('cam'), shotgun: propSlot('shotgun'), shield: propSlot('shield'), sledge: propSlot('sledge'), drone: tech.handModel() }, nades: { flash: makeNade('flash'), smoke: makeNade('smoke') }, pin: false }; for (const m of [...Object.values(h.mags), ...Object.values(h.tools), ...Object.values(h.nades)]) { m.visible = false; scene.add(m); }
+  for (const m of Object.values(h.nades)) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.0028, 6, 16), new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 0.8, roughness: 0.35 })); r.name = 'pin'; m.add(r); }
+  return h; });
+// The grenade's pin ring (q217): it sits at the top of the grenade in your hand, off to the side of its spoon; its place is found
+// from the grenade's shape (the downloaded models arrive after the built-in ones, so it is found again when the shape changes).
+function pinRing(m) { const r = m.getObjectByName('pin'); if (m.userData.pinGeo !== m.geometry) { m.userData.pinGeo = m.geometry; m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox; r.position.set(b.min.x - 0.006, b.max.y - 0.012, 0); r.rotation.set(0, Math.PI / 2, 0); } return r; }
+const PIN_TIP = { n: (() => { try { return +localStorage.getItem('bl_pintip') || 0; } catch (e) { return 0; } })() };
 const press = (h, k) => h.in[k] > 0.5 && !(h.prev[k] > 0.5), released = (h, k) => !(h.in[k] > 0.5) && h.prev[k] > 0.5;
 const buzz = (h, s, ms) => { try { h.pad && h.pad.hapticActuators && h.pad.hapticActuators[0] && h.pad.hapticActuators[0].pulse(s, ms); } catch { } };
 const mkGun = (kind, mesh) => { scene.add(mesh); return { kind, st: createGun(kind), mesh, ud: mesh.userData, where: 'holster', mags: GUNS[kind].mags, kick: 0, flashT: 0 }; };
@@ -678,6 +684,59 @@ const MAPBOX = { x: 40, y: 150, w: 944, h: 357 }, geoXY = (lon, lat, v = WORLD) 
 // mission pictures (img/maps/<id>.jpg, rendered from the game: tools/mapshots): beside the board on the options page, and in the news
 const MAP_PHOTOS = ['mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank'], PHOTO = {}, mapPhoto = id => PHOTO[id] || (PHOTO[id] = Object.assign(new Image(), { src: 'img/maps/' + id + '.jpg' }));
 const MAP_IMG = {}, mapImg = id => MAP_IMG[id] || (MAP_IMG[id] = Object.assign(new Image(), { src: id === 'world' ? 'img/worldmap.png' : 'img/map-' + id + '.png' }));
+// The gear pictures (tools/kitshots: the game's own models) and simple drawings for the rest, for the briefing window
+const KIT_FILES = ['rifle', 'pistol', 'suppressor', 'flash', 'smoke', 'sledge', 'shotgun', 'shield', 'drone'], KIT = {}, KIT_READY = { n: 0 };
+const kitImg = k => KIT[k] || (KIT[k] = Object.assign(new Image(), { src: 'img/kit/' + k + '.png', onload: () => { KIT_READY.n++; } }));
+function kitPic(g, k, x, y, s, again) {
+  g.save(); g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x, y, s, s);
+  const img = KIT_FILES.includes(k) ? kitImg(k) : k === 'butt' ? kitImg('rifle') : null;
+  if (img) { if (img.complete && img.naturalWidth) { if (k === 'butt') { g.translate(x + s * 0.55, y + s * 0.5); g.rotate(-0.7); g.drawImage(img, -s * 0.62, -s * 0.62, s * 1.24, s * 1.24); g.restore(); g.save();
+        g.strokeStyle = '#ffe08a'; g.lineWidth = 3; for (const r of [0.34, 0.42]) { g.beginPath(); g.arc(x + s * 0.55, y + s * 0.5, s * r, 1.9, 2.9); g.stroke(); } g.fillStyle = '#ffe08a'; g.font = 'bold ' + Math.round(s * 0.22) + 'px monospace'; g.fillText('!', x + s * 0.08, y + s * 0.85); }
+      else g.drawImage(img, x, y, s, s); } else img.addEventListener('load', again, { once: true }); g.restore(); return; }
+  const c = TAC.hi, w = s / 100; g.strokeStyle = c; g.fillStyle = c; g.lineWidth = 3.5 * w; g.lineCap = 'round'; g.lineJoin = 'round'; g.translate(x, y); g.scale(w, w);
+  const L = (...p) => { g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); }, C = (cx, cy, r, f) => { g.beginPath(); g.arc(cx, cy, r, 0, 6.283); f ? g.fill() : g.stroke(); };
+  if (k === 'tablet') { g.strokeRect(14, 22, 72, 56); const im = mapPhoto('mansion'); if (im.complete && im.naturalWidth) g.drawImage(im, 19, 27, 62, 46); else im.addEventListener('load', again, { once: true }); g.fillStyle = '#ff4040'; C(74, 33, 3, true); g.fillStyle = '#e8fff0'; g.font = 'bold 9px monospace'; g.fillText('CAM 2', 22, 69); }
+  else if (k === 'cuffs') { C(35, 55, 17); C(65, 55, 17); L(48, 45, 52, 45); }
+  else if (k === 'shout') { L(20, 42, 34, 42, 54, 26, 54, 74, 34, 58, 20, 58, 20, 42); for (const r of [12, 22, 32]) { g.beginPath(); g.arc(56, 50, r + 6, -0.6, 0.6); g.stroke(); } }
+  else if (k === 'orders') { L(50, 18, 50, 82); L(18, 50, 82, 50); C(50, 50, 30); g.fillStyle = '#e8fff0'; C(50, 50, 6, true); }
+  else if (k === 'nvg') { L(22, 40, 78, 40); C(36, 56, 12); C(64, 56, 12); L(50, 40, 50, 22); g.fillStyle = 'rgba(89,255,143,0.35)'; C(36, 56, 8, true); C(64, 56, 8, true); }
+  else if (k === 'medkit') { g.strokeRect(22, 30, 56, 44); g.fillStyle = '#ff5050'; g.fillRect(45, 38, 10, 28); g.fillRect(36, 47, 28, 10); }
+  else if (k === 'stopwatch') { C(50, 56, 28); L(50, 56, 50, 38); L(50, 56, 62, 62); L(44, 22, 56, 22); L(50, 22, 50, 28); }
+  else if (k === 'pvp') { C(32, 38, 10); L(32, 48, 32, 72); C(68, 38, 10); L(68, 48, 68, 72); g.strokeStyle = '#ff6060'; L(42, 56, 58, 56); L(52, 50, 58, 56, 52, 62); }
+  else if (k === 'clear' || k === 'day') { C(50, 50, 16); for (let a = 0; a < 8; a++) { const t = a * 0.785; L(50 + Math.cos(t) * 24, 50 + Math.sin(t) * 24, 50 + Math.cos(t) * 32, 50 + Math.sin(t) * 32); } }
+  else if (k === 'night') { g.beginPath(); g.arc(50, 50, 26, 0.8, 5.5); g.arc(60, 40, 22, 5.0, 1.3, true); g.closePath(); g.stroke(); }
+  else if (k === 'rain' || k === 'storm') { g.beginPath(); g.arc(38, 40, 14, 3.1, 4.9); g.arc(56, 36, 16, 3.8, 6.0); g.arc(68, 48, 10, 4.7, 1.6); g.lineTo(30, 58); g.arc(30, 48, 10, 1.6, 3.1); g.stroke();
+    if (k === 'rain') for (const xx of [34, 50, 66]) L(xx, 66, xx - 6, 82); else { g.strokeStyle = '#ffe08a'; L(54, 62, 44, 76, 56, 76, 46, 92); } }
+  else if (k === 'fog') { for (const yy of [34, 48, 62, 76]) L(18 + (yy % 3) * 4, yy, 82 - (yy % 4) * 3, yy); }
+  else if (k === 'random') { g.strokeRect(26, 26, 48, 48); for (const [a, b] of [[38, 38], [62, 62], [50, 50], [38, 62], [62, 38]]) C(a, b, 4, true); }
+  g.restore();
+}
+// what the briefing shows for your role, everyone, and the mission picked
+const ROLE_KIT = {
+  breacher: [['sledge', 'SLEDGEHAMMER', 'Reach over a shoulder and grip. Swing it hard into a door or a cracked wall to smash through.']],
+  tech: [['tablet', 'CAMERA TABLET', 'Left shoulder. Hack the security laptop, then flick through every camera in the building.'], ['drone', 'DRONE', 'Right shoulder. Trigger launches it; fly it ahead to scout. Three hits bring it down.']],
+  assault: [['shotgun', 'STUN SHOTGUN', 'On your back. Stuns whoever it hits; suspects often give up. Pump between shots.'], ['rifle', 'MORE AMMO, ARMOUR', '+2 rifle magazines, +1 pistol magazine and body armour.']],
+  medic: [['shield', 'RIOT SHIELD', 'On your back. Stops shots from the front; pistol only while you hold it.'], ['medkit', 'HEAL THE SQUAD', 'Tops up officers who already used their own med kit, 4 times a mission.']],
+};
+const EVERY_KIT = [
+  ['flash', 'FLASHBANG', 'On your vest. Grip it, pull the ring with your other hand, throw. Stuns whoever sees it.'],
+  ['smoke', 'SMOKE', 'Same three steps. Hides you crossing open ground or pulling a hostage out.'],
+  ['butt', 'RIFLE BUTT', 'Swing the stock into a suspect. If he is flashed or stunned, he gives up.'],
+  ['suppressor', 'SUPPRESSOR', 'On your sidearm (SETTINGS). Quieter shots: suspects hear less.'],
+  ['cuffs', 'CUFFS', 'Grip a surrendered suspect or a hostage and hold to cuff them.'],
+  ['shout', 'SHOUT', 'Tap B or Y: "POLICE!" Suspects may give up, hostages get down.'],
+  ['orders', 'SQUAD ORDERS', 'Hold B or Y and point: stack up, breach, hold, follow.'],
+  ['nvg', 'NIGHT VISION', 'Touch your helmet. For a power cut or a night mission.'],
+];
+const WX_TXT = { random: 'Weather picked when the mission starts.', clear: 'Clear: suspects see you from 22 m.', rain: 'Rain: they see a fifth less and hear less.', fog: 'Fog: they see less than half as far.', storm: 'Storm: noise carries half as far.' };
+const TOD_TXT = { random: 'Day or night, picked at the start.', day: 'Daylight through the windows.', night: 'Night: dark rooms. A flashlight gives you away. Night vision helps.' };
+function briefFor(nx) {
+  const mis = [[S.wxPick === 'random' ? 'random' : S.wxPick, 'WEATHER: ' + S.wxPick.toUpperCase(), WX_TXT[S.wxPick] || '']];
+  if (nx && nx.tods) mis.push([S.todPick === 'random' ? 'random' : S.todPick, 'TIME: ' + S.todPick.toUpperCase(), TOD_TXT[S.todPick] || '']);
+  if (S.khPick) mis.push(['stopwatch', 'KILL HOUSE', 'Kill every suspect, fastest time wins. No AI, no bombs, no surrenders.']);
+  if (pvpOn()) mis.push(['pvp', 'PVP', 'Other players are the crew. Terrorists against the squad.']);
+  return [{ head: 'YOUR ROLE: ' + (ROLE_NAME[S.role] || ''), items: ROLE_KIT[S.role] || [], big: true }, { head: 'EVERY OFFICER', items: EVERY_KIT }, { head: 'THIS MISSION', items: mis }];
+}
 class Panel {
   constructor() {
     this.c = document.createElement('canvas'); this.c.width = 1024; this.c.height = 768; this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace;
@@ -719,7 +778,7 @@ class Panel {
   // opts.photo: a mission id whose picture hangs beside the board. A line may be { imgs: [mission ids], h } instead of text: a row
   // of small mission pictures with their names, h pixels tall
   draw(title, sub, lines, btns, opts) {
-    this.setPhoto(opts && opts.photo); this.drawNews(opts && opts.news);
+    this.setPhoto(opts && opts.photo); this.drawNews(opts && opts.news); if (opts && opts.brief) this.drawBrief(opts.brief);
     const imgKey = lines.map(l => l && l.imgs ? l.imgs.map(id => id + (mapPhoto(id).complete ? 1 : 0)).join() : '').join('');
     const key = title + sub + lines.map(l => l && l.imgs ? '#' : l).join('|') + btns.join('|') + imgKey; if (key === this.key) return; this.key = key; this.mapOn = false;
     const g = this.c.getContext('2d'); this.frame(g, title, sub);
@@ -795,7 +854,7 @@ class Panel {
   }
   // the news window: each item's heading, its text wrapped to the window, and its row of mission pictures; null or none hides it
   drawNews(items) {
-    this.news.visible = !!(items && items.length); if (!this.news.visible) return;
+    this.news.visible = !!(items && items.length); if (!this.news.visible) return; this.news.scale.setScalar(1); this.news.position.x = 1.36;
     const key = items.map(n => n.head + n.text + (n.imgs || []).map(id => id + (mapPhoto(id).complete ? 1 : 0)).join()).join('|'); if (key === this.newsKey) return; this.newsKey = key;
     const g = this.newsC.getContext('2d'), W = 768, Hh = 960;
     g.fillStyle = TAC.bg; g.fillRect(0, 0, W, Hh); g.strokeStyle = TAC.grid; g.lineWidth = 1;
@@ -822,6 +881,32 @@ class Panel {
           g.strokeStyle = TAC.hi; g.lineWidth = 2; g.strokeRect(x, y0, w, h); });
         y += 150; }
       y += 30;
+    }
+    this.newsT.needsUpdate = true;
+  }
+  // The briefing window (q217): on the mission options page, the same board as the news, to the right: your role's gear, what every
+  // officer carries and can do, and this mission's settings, each with a picture (the gear as the game draws it, img/kit/; simple
+  // drawings for the rest) and a line on how to use it.
+  drawBrief(b) {
+    const key = 'brief' + JSON.stringify(b) + KIT_READY.n; if (key === this.newsKey && this.news.visible) return; this.newsKey = key; this.news.visible = true;
+    this.news.scale.setScalar(1.25); this.news.position.x = 1.48;   // a size up from the news: more to read
+    const g = this.newsC.getContext('2d'), W = 768, Hh = 960;
+    g.fillStyle = TAC.bg; g.fillRect(0, 0, W, Hh); g.strokeStyle = TAC.grid; g.lineWidth = 1;
+    for (let x = 32; x < W; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, Hh); g.stroke(); } for (let y = 32; y < Hh; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+    g.strokeStyle = TAC.dim; g.lineWidth = 2; g.strokeRect(10, 10, W - 20, Hh - 20); g.strokeStyle = TAC.hi; g.lineWidth = 5;
+    for (const [x, y, sx, sy] of [[10, 10, 1, 1], [W - 10, 10, -1, 1], [10, Hh - 10, 1, -1], [W - 10, Hh - 10, -1, -1]]) { g.beginPath(); g.moveTo(x + sx * 46, y); g.lineTo(x, y); g.lineTo(x, y + sy * 46); g.stroke(); }
+    g.fillStyle = TAC.hi; g.font = 'bold 44px monospace'; g.textAlign = 'center'; g.fillText('BRIEFING', W / 2, 66);
+    const wrap = (t, w) => { const out = []; let line = ''; for (const word of String(t).split(/\s+/)) { const tr = line ? line + ' ' + word : word; if (line && g.measureText(tr).width > w) { out.push(line); line = word; } else line = tr; } if (line) out.push(line); return out; };
+    let y = 92;
+    for (const sec of b) {
+      g.textAlign = 'left'; g.fillStyle = TAC.mid; g.font = 'bold 22px monospace'; g.fillText(sec.head, 40, y + 22); g.strokeStyle = TAC.dim; g.lineWidth = 2; g.beginPath(); g.moveTo(40, y + 32); g.lineTo(W - 40, y + 32); g.stroke(); y += 42;
+      const cols = 2, cw = (W - 80 - 16) / cols, th = sec.big ? 112 : 96, pic = th - 8;
+      sec.items.forEach((it, i) => { const x = 40 + (i % cols) * (cw + 16), ty = y + Math.floor(i / cols) * (th + 8);
+        g.fillStyle = 'rgba(20,60,35,0.55)'; g.fillRect(x, ty, cw, th); g.strokeStyle = TAC.dim; g.lineWidth = 1.5; g.strokeRect(x, ty, cw, th);
+        kitPic(g, it[0], x + 4, ty + 4, pic, () => { this.newsKey = ''; showLobbyPanel(); });
+        g.fillStyle = '#e8fff0'; g.font = 'bold 19px monospace'; g.textAlign = 'left'; g.fillText(it[1], x + pic + 14, ty + 26);
+        g.fillStyle = TAC.text; g.font = '16px sans-serif'; wrap(it[2], cw - pic - 22).slice(0, 4).forEach((l, k) => g.fillText(l, x + pic + 14, ty + 48 + k * 18)); });
+      y += Math.ceil(sec.items.length / cols) * (th + 8) + 10;
     }
     this.newsT.needsUpdate = true;
   }
@@ -892,7 +977,7 @@ function showBoard() {
       [squadLine(), ...(off ? ['Friends and other players come back when the connection does.'] : ['Friends can join you here. LAUNCH MISSION picks the job;', 'its settings open your squad to other players.']), range],
       [['LAUNCH MISSION', 'bmaps'], ...(off ? [] : [['OPEN ROOMS', 'st:rooms:home']]), ['FRIENDS & PLAYERS' + (req ? '  (' + req + ' NEW)' : ''), 'st:online'], ['SETTINGS', 'set:open']], { news: newsItems(Date.now(), !storeUI.unlock || storeUI.unlock.full()) });
   }
-  if (!storeUI.isOwner()) return panel.draw('MISSION BOARD', sub, [squadLine(), 'Next: ' + nx.op + '  (' + nx.name + ')', ...(nx.story || []).map(l => '  ' + l), 'Weather ' + S.wxPick.toUpperCase() + (nx.tods ? ', time ' + S.todPick.toUpperCase() : '') + (S.khPick ? ',  KILL HOUSE' : ''), '', 'The room owner picks the mission and starts it.', range], [teamBtn(), ...(rolesOn() ? [roleBtn()] : []), ['MAP EDITOR', 'edit'], ['BACK', 'bmenu']]);
+  if (!storeUI.isOwner()) return panel.draw('MISSION BOARD', sub, [squadLine(), 'Next: ' + nx.op + '  (' + nx.name + ')', ...(nx.story || []).map(l => '  ' + l), 'Weather ' + S.wxPick.toUpperCase() + (nx.tods ? ', time ' + S.todPick.toUpperCase() : '') + (S.khPick ? ',  KILL HOUSE' : ''), '', 'The room owner picks the mission and starts it.', range], [teamBtn(), ...(rolesOn() ? [roleBtn()] : []), ['MAP EDITOR', 'edit'], ['BACK', 'bmenu']], { brief: briefFor(nx) });
   // step 1: which mission. The world map shows the regions; pick one to zoom in to its missions (player-made and unplaced maps: PLAYER MAPS)
   if (S.bstep === 'maps') {
     const geo = missions().filter(id => GEO[id]), items = geo.map(id => { const [city, lon, lat, region] = GEO[id], [wx, wy] = geoXY(lon, lat), m = MAPS[id]; return { id, name: m.name, city, lon, lat, region, wx, wy, locked: !!storeUI.lockTag(id), test: !!m.test }; });
@@ -910,7 +995,7 @@ function showBoard() {
   }
   // step 2: its options, then go
   panel.draw('MISSION OPTIONS', sub, [squadLine(), 'Mission: ' + nx.op + '  (' + nx.name + ')' + storeUI.lockTag(S.nextMap), ...(S.khPick ? [] : (nx.story || []).map(l => '  ' + l)), ...(rolesOn() ? [ROLE_INFO[S.role]] : []), ...(S.net === 'online' && storeUI.isOpen() ? ['Open: players looking for a game are sent to your squad.'] : []), ...(nx.test ? ['Test map  ·  test mode ' + (TEST.ok ? (TEST.off ? 'OFF' : 'ON') : 'NOT SET') + '  ·  build ' + BUILD] : []), ...(S.khPick ? ['KILL HOUSE: kill every suspect, fastest time wins.', 'No AI officers, no bombs, no surrenders. +10 s per hostage shot.', ...(nx.test || S.nextMap.includes('_') ? ['(No leaderboard on test or player-made maps.)'] : khBoard(S.nextMap, 3))] : [range])],
-    [['WEATHER: ' + S.wxPick.toUpperCase(), 'wx'], ...(nx.tods ? [['TIME: ' + S.todPick.toUpperCase(), 'tod']] : []), khBtn(), ...(rolesOn() ? [roleBtn()] : []), teamBtn(), ...(S.net === 'online' ? [['OTHER PLAYERS: ' + (storeUI.isOpen() ? 'WELCOME' : 'FRIENDS ONLY'), 'st:hostopen']] : []), ['CHANGE MISSION', 'bmaps'], ...(S.nextMap.startsWith('s_') ? [['REPORT THIS MAP', 'st:freport']] : []), ['START ' + (pvpOn() ? 'PVP ' : '') + 'MISSION', 'start']], { photo: S.nextMap });
+    [['WEATHER: ' + S.wxPick.toUpperCase(), 'wx'], ...(nx.tods ? [['TIME: ' + S.todPick.toUpperCase(), 'tod']] : []), khBtn(), ...(rolesOn() ? [roleBtn()] : []), teamBtn(), ...(S.net === 'online' ? [['OTHER PLAYERS: ' + (storeUI.isOpen() ? 'WELCOME' : 'FRIENDS ONLY'), 'st:hostopen']] : []), ['CHANGE MISSION', 'bmaps'], ...(S.nextMap.startsWith('s_') ? [['REPORT THIS MAP', 'st:freport']] : []), ['START ' + (pvpOn() ? 'PVP ' : '') + 'MISSION', 'start']], { photo: S.nextMap, brief: briefFor(nx) });
 }
 // SETTINGS: on the board in the training room, or from the radio menu (then in front of you); BODY FIT only on the board
 function showSettings() {
@@ -1497,6 +1582,10 @@ function fire(h, G, o) {
   if (press(h, 'stick') && G.kind === 'rifle') { toggleMode(G.st); sfx.selector(); }
 }
 function grab(h, o) {   // grip pressed on hand h; o is the other hand
+  // the other hand holds a grenade with its pin in, and this hand closes on the ring: the pin comes out (q217: a grenade is three
+  // steps: take it off the vest, pull the pin with the other hand, throw it; let go with the pin still in and it goes back on the vest)
+  if ((o.item === 'flash' || o.item === 'smoke') && o.pin) { const m = o.nades[o.item], r = pinRing(m); m.updateMatrixWorld(true); r.getWorldPosition(v4);
+    if (v4.distanceTo(h.pos) < 0.13) { o.pin = false; sfx.selector(); buzz(h, 0.8, 50); buzz(o, 0.4, 30); return; } }
   const G = gunIn(h); if (G) { G.where = 'holster'; h.item = null; o.support = false; o.rackG = null; sfx.click(); return; }
   if (h.item) return;
   if (S.propHand === h.i && isPerk(S.tool)) { if (S.tool === 'drone' && tech.flying()) tech.droneUse(h.pos, head.yaw); S.tool = 'hands'; S.propHand = null; o.sledgeSup = false; o.pumpSup = false; sfx.click(); buzz(h, 0.5, 30); return; }
@@ -1513,7 +1602,8 @@ function grab(h, o) {   // grip pressed on hand h; o is the other hand
     else if (z.startsWith('perk:')) { const k = perkSlot(z.slice(5)); if (k) { S.tool = k; S.propHand = h.i; o.sledgeSup = false; o.pumpSup = false; sfx.click(); if (k === 'drone' && !tech.flying()) hint(h.pos.x, h.pos.y + 0.12, h.pos.z, 'TRIGGER: LAUNCH  GRIP: PUT BACK'); } }
     else if (z === 'rifle' || z === 'pistol') { guns[z].where = h.i; h.item = z; sfx.click(); }
     else if (z === 'pouch') { const kind = OG ? OG.kind : 'rifle'; if (guns[kind].mags > 0) { guns[kind].mags--; h.item = 'mag'; h.magKind = kind; sfx.click(); } else sfx.beep(null, 200); }
-    else if (z === 'flash' || z === 'smoke') { h.item = z; sfx.click(); }
+    else if (z === 'flash' || z === 'smoke') { h.item = z; h.pin = true; sfx.click();
+      if (PIN_TIP.n < 3) { PIN_TIP.n++; try { localStorage.setItem('bl_pintip', PIN_TIP.n); } catch (e) { } hint(h.pos.x, h.pos.y + 0.15, h.pos.z, 'PULL THE PIN WITH YOUR OTHER HAND'); } }
     return;
   }
   if (S.me.down) return;
@@ -1543,6 +1633,7 @@ function handVR(h, o, dt) {
   if (!h.active) return;
   if (press(h, 'grip')) grab(h, o);
   if (released(h, 'grip')) { ropes.releaseVR(h); h.ledge = null; if (h.shield) { h.shield = false; net.send({ t: 'release' }); } h.support = false; h.sledgeSup = false; h.pumpSup = false; h.rackG = null; if (h.item === 'mag') { guns[h.magKind].mags++; h.item = null; }
+    else if ((h.item === 'flash' || h.item === 'smoke') && h.pin) { h.item = null; h.pin = false; sfx.click(); }   // pin still in: back on the vest
     else if (h.item === 'flash' || h.item === 'smoke') { net.send({ t: 'throw', k: h.item, o: [h.pos.x, h.pos.y, h.pos.z], v: [h.vel.x * 1.3, h.vel.y * 1.3 + 0.6, h.vel.z * 1.3] }); h.item = null; buzz(h, 0.7, 40); } }   // let go to throw: it leaves with your hand's speed
   if (h.hold && !(h.in.grip > 0.5) && !(h.in.trig > 0.5)) h.hold = null;
   const G = gunIn(h), OG = gunIn(o);
@@ -1573,7 +1664,7 @@ function handVR(h, o, dt) {
     if (OG && OG.kind === h.magKind && OG.st.mag === null && OG.mesh.localToWorld(v1.copy(OG.ud.magwell)).distanceTo(h.pos) < 0.1) { insertMag(OG.st, GUNS[OG.kind].cap); h.item = null; sfx.magIn(OG.kind); buzz(h, 0.8, 40); buzz(o, 0.5, 40); }
   }
   for (const k in h.mags) h.mags[k].visible = h.item === 'mag' && h.magKind === k;
-  for (const k in h.nades) { const m = h.nades[k]; m.visible = h.item === k; if (m.visible) { m.position.copy(h.pos); m.quaternion.copy(h.quat); } }
+  for (const k in h.nades) { const m = h.nades[k]; m.visible = h.item === k; if (m.visible) { m.position.copy(h.pos); m.quaternion.copy(h.quat); pinRing(m).visible = h.pin; } }
   // the sledgehammer: a hard swing (the hand past 2.6 m/s) with its head on a closed door or wall panel smashes it
   { const m = h.tools.sledge; if (m.visible && h.vel && h.vel.length() > 2.6 && S.now - (S.smashT || 0) > 0.6) { const i = nearDoor(v3.set(0, 0, -SLEDGE_HEAD).applyQuaternion(m.quaternion).add(m.position), 0.6); if (i >= 0) { S.smashT = S.now; net.send({ t: 'smash', d: i }); buzz(h, 1, 120); } } }
   for (const k in h.tools) { const m = h.tools[k], prop = !!PROPS[k]; m.visible = !h.item && S.tool === k && (isPerk(k) && S.propHand != null ? S.propHand === h.i : k === 'shield' ? h.i === 0 : (!!OG || h.i === 0)) && !(k === 'drone' && (S.mode !== 'vr' || tech.flying())) && (!prop || !!myRole());
@@ -1930,10 +2021,10 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q216';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q217';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
 setTimeout(checkBuild, 3000);
-window.__bl = { TEST, buttSwing, buttPoint, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
+window.__bl = { TEST, buttSwing, buttPoint, grab, pinRing, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
 if (Q.get('auto')) { connect(true); begin(Q.get('auto') === 'touch' ? 'desktop' : Q.get('auto')); if (Q.get('auto') === 'touch') initTouch(); }
