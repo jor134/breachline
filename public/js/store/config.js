@@ -6,6 +6,9 @@ export const STORE = {
   sku: 'full_game',                          // the add-on's SKU in the Developer Dashboard (durable)
   gate: 'iap',
   demoMaps: ['training', 'mansion'],
+  // q231: the missions open one after another: each needs a B or better (80+) on the one before it, as SWAT. A mission not yet
+  // released (still a test map) is skipped in the chain; maps not in this list (player-made, test-only) are not chained.
+  order: ['mansion', 'terminal', 'grandprix', 'airport', 'casino', 'club', 'stadium', 'winery', 'bank'], passGrades: ['A', 'B'],
   // everything unlocked for everyone until then (q229: Meta's purchase check failed for buyers; free to try until Fri 11 Dec, 1 PM
   // Toronto time). Checked by the page (store/unlock.js) and the Worker (/api/me, rooms).
   freeUntil: '2026-12-11T13:00:00-05:00',

@@ -16,6 +16,7 @@ import { voiceState, initAudio, setListener, setAmbience, setOccluder, sfx, setM
 import { makeWeather } from './weather.js';
 import { loadVegetation } from './veg.js';
 import { resolveCircle, rayStatic, ledgeNear, solidAt, MAP_IDS, MAPS, MISSION_IDS, registerMap } from './core/level.js';
+import { STORE } from './store/config.js';
 import { RW } from './ragdoll.js';
 import { compile as compileCustom } from './core/maps/custom.js';
 import { createVoice } from './voice.js';
@@ -1259,6 +1260,15 @@ function onMsg2(m) {
   else if (m.t === 's') applySnap(m);
   else if (m.t === 'kh') { S.khRank = m; S.khTop[m.map] = m.top || []; if (S.panel === 'end') showEndPanel(); }
 }
+// the mission chain (q231): a B or better as SWAT opens the next mission, for everyone in the squad (each on their own headset).
+// Returns the mission it opened, if any.
+function chainReport(R) {
+  const id = R.map || M.id, U = storeUI.unlock;
+  if (R.pvp || R.kh || !S.me || S.me.team === 'tango' || S.watch || !STORE.passGrades.includes(R.grade) || !U || !U.earn(id)) return '';
+  const o = STORE.order, nx = o.slice(o.indexOf(id) + 1).find(k => MAPS[k] && !MAPS[k].test) || '';
+  if (nx) sayAt(head.pos.x + head.fwd.x * 1.5, head.pos.y + 0.3, head.pos.z + head.fwd.z * 1.5, 'UNLOCKED: ' + MAPS[nx].name, '#7dffa0');
+  return nx;
+}
 function applySnap(m) {
   loading.wait = m.W || null;
   if (loading.wait && loading.gen === mapGen && performance.now() - loading.sent > 1000) { loading.sent = performance.now(); net.send({ t: 'loaded' }); }
@@ -1280,7 +1290,7 @@ function applySnap(m) {
   }
   for (const [id, o] of S.officers) if (!seen.has(id)) { scene.remove(o.g); S.officers.delete(id); }
   voice.sync(S.me.id, [...[...S.officers.entries()].filter(([, o]) => !o.bot).map(([id]) => id), ...(S.watch ? [] : storeUI.specIds())], S.net === 'online');   // spectators: they hear the players, nobody hears them
-  if (m.R) S.report = m.R;
+  if (m.R) { const fresh = !S.report || S.report.time !== m.R.time || S.report.total !== m.R.total; S.report = m.R; if (fresh) chainReport(m.R); }
   if (m.RT != null) { const d = m.RT - S.raceT; S.raceT = Math.abs(d) > 0.6 ? m.RT : S.raceT + d * 0.25; }
   if (m.TP && S.net !== 'offline') S.todPick = m.TP;
   if (m.TG) { m.TG.forEach((r, i) => { const t = targets[i]; if (!t) return; t.up = r[0]; t.tx = r[1]; if (t.hostile !== r[2]) { t.hostile = r[2]; t.board.material = r[2] ? tgTex.h : tgTex.n; } }); S.house = m.HS; S.tstats = m.TS; if (m.NM) { S.nextMap = m.NM; ensureCustom(m.NM); } if (m.WP && S.net !== 'offline') S.wxPick = m.WP; if (m.KH != null && S.net !== 'offline' && S.khPick !== !!m.KH) { S.khPick = !!m.KH; if (S.khPick) khFetch(S.nextMap); } }
@@ -2141,10 +2151,10 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q230';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q231';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
 setTimeout(checkBuild, 3000);
-window.__bl = { TEST, rig, ragEvent, dragPins, downPt, fbAct, toggleMenu, buttSwing, buttPoint, grab, pinRing, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
+window.__bl = { TEST, chainReport, rig, ragEvent, dragPins, downPt, fbAct, toggleMenu, buttSwing, buttPoint, grab, pinRing, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
 if (Q.get('auto')) { connect(true); begin(Q.get('auto') === 'touch' ? 'desktop' : Q.get('auto')); if (Q.get('auto') === 'touch') initTouch(); }

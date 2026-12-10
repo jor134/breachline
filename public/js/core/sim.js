@@ -831,7 +831,7 @@ export class Sim {
     else if (raw > 100) lines.push(['Capped at 100', 100 - raw]);
     const total = Math.max(0, lines.reduce((s, l) => s + (l[1] || 0), 0));
     const grade = total >= 90 ? 'A' : total >= 80 ? 'B' : total >= 70 ? 'C' : total >= 60 ? 'D' : 'F';
-    return { result, lines, total, grade, time: Math.round(this.M.time - this.timer) };
+    return { result, lines, total, grade, map: this.mapId, time: Math.round(this.M.time - this.timer) };
   }
   snapshot() {
     const P = [...this.players.values()].map(p => [p.id, p.name, p.slot, Math.round(p.hp), p.down ? 1 : 0, p.h, p.l, p.r, p.g, p.w | (p.med ? 64 : 0) | (p.fl << 7) | (p.sm << 9) | (p.team === 'tango' ? 2048 : 0) | (p.hold ? 4096 : 0) | ((p.locks || 0) & 3) << 13 | ((p.traps || 0) & 3) << 15 | (p.bot ? 1 << 17 | p.bot.st << 18 : 0) | (ROLES.indexOf(p.role) + 1) << 22 | Math.min(7, p.bag ?? Sim.MEDIC_BAG) << 25, p.bot ? Math.round(this.t * 1000) : p.ts]);

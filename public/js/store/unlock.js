@@ -3,6 +3,7 @@
 // PaymentRequest opens Meta's own purchase dialog. Anywhere else (the bare website, a copied APK) there is no service, so only
 // the demo plays, unless this device was unlocked for development with ?dev=<creator code> (checked by the Worker).
 import { STORE } from './config.js';
+import { MAPS } from '../core/level.js';
 
 const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
 const skuOf = p => p && (p.itemId || p.sku || p.itemID);
@@ -68,7 +69,16 @@ export function makeUnlock() {
   // (and while the free weekend runs: STORE.freeUntil)
   U.free = () => !!STORE.freeUntil && Date.now() < Date.parse(STORE.freeUntil);
   U.full = () => !U.gate || U.owned || U.dev || U.free();
-  U.mapOk = id => U.full() || STORE.demoMaps.includes(id);
+  // owning a mission: the full game (or the free weekend), or a demo map. Enough to join someone else's room on it.
+  U.ownsMap = id => U.full() || STORE.demoMaps.includes(id);
+  // the chain (STORE.order): the missions this headset has cleared with a B or better as SWAT, kept on the headset
+  U.prog = new Set((() => { try { return JSON.parse(get('bl_prog') || '[]'); } catch (e) { return []; } })());
+  U.earn = id => { if (!STORE.order.includes(id) || U.prog.has(id)) return false; U.prog.add(id); put('bl_prog', JSON.stringify([...U.prog])); return true; };
+  // the mission that must be cleared first ('' when none): the nearest released one before it in the order
+  U.needs = id => { const o = STORE.order, i = o.indexOf(id); if (i <= 0 || U.dev) return '';
+    for (let k = i - 1; k >= 0; k--) { const p = o[k]; if (MAPS[p] && !MAPS[p].test) return U.prog.has(p) ? '' : p; } return ''; };
+  // leading a mission (picking it on the board): owned, and the one before it cleared
+  U.mapOk = id => U.ownsMap(id) && !U.needs(id);
   // Meta's purchase dialog. Resolves true once the add-on is owned.
   U.buy = async () => {
     if (!U.svc || typeof PaymentRequest !== 'function') return false;

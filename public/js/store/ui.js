@@ -5,6 +5,8 @@ import { CREDITS } from './credits.js';
 import { DBG, toggleDebug } from './debug.js';
 import { WORDS, isCallsign, randomCallsign } from './callsigns.js';
 import { makeUnlock } from './unlock.js';
+import { STORE } from './config.js';
+import { MAPS } from '../core/level.js';
 import { makeSocial } from './social.js';
 import { CODE_CHARS, isRoomCode, randomRoomCode } from './roomcode.js';
 import { TEST } from './tester.js';
@@ -116,6 +118,9 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
   // ---- the full game: what the demo leaves out, and Meta's purchase dialog ----
   function showBuy(why, from) {
     U.buyWhy = why; U.buyFrom = from; S.panel = 'buy'; placeBoard(); panel.mesh.visible = true;
+    // a mission the player owns but has not opened yet: clear the one before it with a B or better (q231)
+    if (why.startsWith('prog:')) { const id = why.slice(5), prev = unlock.needs(id), chain = STORE.order.filter(m => MAPS[m] && !MAPS[m].test);
+      return panel.draw('MISSION LOCKED', mapName(id), ['Clear ' + mapName(prev) + ' as SWAT with a grade of B or better', 'to open this mission.', '', 'The missions open one after another:', ...chain.map((m, i) => '   ' + (i + 1) + '. ' + mapName(m) + (unlock.mapOk(m) ? '' : '   (locked)')), '', 'Join a friend\'s room to play any mission with them.'], [['OK', 'st:nobuy']]); }
     if (U.bought) return panel.draw('FULL GAME UNLOCKED', 'Thank you!', ['Every mission, online co-op and PvP, and the map editor', 'are yours on this account, on every headset.'], [['CONTINUE', 'st:nobuy']]);
     const what = { editor: 'The map editor is part of the full game.', map: 'This mission is part of the full game.', swat: 'Leading this mission as SWAT is part of the full game.', swatmid: 'Your friend is on a full-game mission: join again when' }[why] || '';
     const what2 = { swat: 'You are on the terrorist side for it.', swatmid: 'they are back in the lobby, and play it as a terrorist.' }[why];
@@ -127,8 +132,8 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
   }
   const back2 = () => { try { back.lobby(); } catch (e) { } };
   // called by game.js before it starts a mission or opens the editor: true = blocked (the purchase panel is showing instead)
-  U.gate = what => { if (what === 'editor' ? unlock.full() : unlock.mapOk(what)) return false; showBuy(what === 'editor' ? 'editor' : 'map', 'board'); return true; };
-  U.lockTag = id => unlock.mapOk(id) ? '' : '   [FULL GAME]';
+  U.gate = what => { if (what === 'editor' ? unlock.full() : unlock.mapOk(what)) return false; showBuy(what === 'editor' ? 'editor' : unlock.ownsMap(what) ? 'prog:' + what : 'map', 'board'); return true; };
+  U.lockTag = id => !unlock.ownsMap(id) ? '   [FULL GAME]' : unlock.needs(id) ? '   [LOCKED]' : '';
   // the game redraws its own panels twice a second; while the start menu is up it redraws this instead
   U.redraw = () => { if (S.panel === 'storecheck') return showCheck();
     if (S.panel === 'roomplayers') { if (U.pview.startsWith('pl:')) showPlayer(+U.pview.slice(3)); else showPlayers(); } else if (S.panel === 'tpad') showTestPad(); else if (S.panel === 'buy') showBuy(U.buyWhy, U.buyFrom); else if (S.panel === 'friend') showFriendPad(); else if (S.panel === 'keypad') showKeypad(); else if (S.panel === 'credits') showCredits(U.page); else if (S.panel === 'privacy') showPrivacy(); else if (S.panel === 'friends') showFriends(); else if (S.panel === 'friend1') showFriend1(); else if (S.panel === 'mm') showMatch(); else if (S.panel === 'qp') showQuick(); };
@@ -221,7 +226,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
   }
   function showRoom1() {
     const r = U.rsel; if (!r) return showRooms(); S.panel = 'room1'; placeBoard(); panel.mesh.visible = true;
-    const swatLocked = !unlock.mapOk(r.map), btns = [];
+    const swatLocked = !unlock.ownsMap(r.map), btns = [];
     if (r.swatOk) btns.push(['JOIN SWAT' + (swatLocked ? '  [FULL GAME]' : ''), 'st:rjoin:swat']);
     if (r.tangoOk) btns.push(['JOIN AS TERRORIST', 'st:rjoin:tango']);
     if (r.watchOk) btns.push(['WATCH', 'st:rjoin:watch']);
@@ -233,7 +238,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
   }
   function roomJoin(side) {
     const r = U.rsel; if (!r) return showRooms();
-    if (side === 'swat' && !unlock.mapOk(r.map)) return showBuy('swat', 'rooms');
+    if (side === 'swat' && !unlock.ownsMap(r.map)) return showBuy('swat', 'rooms');
     U.rmsg = side === 'watch' ? 'Joining as a spectator...' : 'Joining...'; showRoom1();
     social.api('rjoin', { h: r.h, side }).then(j => {
       if (!j.room) { U.rmsg = j.error || 'Could not join.'; return showRoom1(); }
