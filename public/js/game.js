@@ -1048,13 +1048,14 @@ function showEndPanel() {
   }
   panel.draw(R.result, R.pvp ? (R.winner === S.me.team ? 'YOUR SIDE WON' : 'YOUR SIDE LOST') + '   Time ' + tm : 'Grade ' + R.grade + '   Score ' + R.total + '/100   Time ' + tm, R.lines, [...(S.edTest ? [['BACK TO THE EDITOR', 'edit']] : []), ['RESTART', 'start'], ['FEEDBACK & IDEAS', 'fb:open'], ['TRAINING', 'train']]);
 }
-// A news button's page (q221, store/news.js LINKS), e.g. the Discord invite. Opened in a new browser tab while the trigger's press
-// still counts as the player's action, then VR ends so the headset shows it; if the browser blocks it, the address is shown instead.
+// A news button's page (q221, store/news.js LINKS), e.g. the Discord invite. Opened in its own window while the trigger's press
+// still counts as the player's action, and VR is left running (q222): the Quest shows the window beside the game, as Kerbside's
+// old stream-window button did. Ending the session here closed the store app. If the browser blocks it, the address is shown.
 function openLink(id) {
   const url = LINKS[id]; if (!url) return; sfx.click(); let w = null;
   try { w = window.open(url, '_blank'); if (w) w.opener = null; } catch (e) { }
-  if (!w) return hint(head.pos.x + head.fwd.x * 1.2, head.pos.y - 0.1, head.pos.z + head.fwd.z * 1.2, 'Open ' + url.replace(/^https?:\/\//, '') + ' on your phone');
-  const s = renderer.xr.getSession && renderer.xr.getSession(); if (s) s.end().catch(() => { });
+  const say = t => hint(head.pos.x + head.fwd.x * 1.2, head.pos.y - 0.1, head.pos.z + head.fwd.z * 1.2, t);
+  say(w ? 'Opening in its own window: the game keeps running' : 'Open ' + url.replace(/^https?:\/\//, '') + ' on your phone');
 }
 // FEEDBACK & IDEAS (q218): from the end-of-mission screen and the radio menu. Pick a topic, type with the headset's own keyboard (the
 // Quest browser shows it for a text field in VR; elsewhere the page's own prompt), send: it goes to the studio's Discord channel
@@ -2132,7 +2133,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q221';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q222';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
