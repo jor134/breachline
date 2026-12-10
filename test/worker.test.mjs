@@ -55,6 +55,11 @@ a.ws.close(); await sleep(200); assert.equal(rooms.get('ABCDEF').timer, null, 'r
   assert.deepEqual(calls[0].slice(1), ['111111111', 'full_game', 'OC|1766163904906396|appsecret']); assert.match(calls[0][0], /graph\.oculus\.com\/1766163904906396\/verify_entitlement$/);
   const dev = await worker.fetch({ url: 'https://x.dev/api/unlock', method: 'POST', headers: { get: () => null }, json: async () => ({ code: 's3cret' }) }, env2).then(r => JSON.parse(r.body));
   assert.ok((await me({ token: 'dev-device-4', dev: dev.dev })).full, 'the creator-code unlock also gets a pass');
+  // q234 stopgap: a headset claim (a restore, or a purchase the game closed during) is believed while Meta cannot be asked for the
+  // user (the store app reports id "5"), and not once Meta answers no for a real user
+  const claim = await me({ token: 'dev:claim-headset-5', uid: '5', plat: 'quest', owned: true, claim: 'restore' }), denied = await me({ token: 'dev:claim-headset-6', uid: '222222222', plat: 'quest', owned: true, claim: 'restore' });
+  assert.ok(claim.full && claim.pass && claim.check === 'no user id', 'a claim without a Meta user: a pass'); assert.ok(!denied.full && !denied.pass, 'Meta says no: no pass');
+  assert.ok(!(await me({ token: 'dev:claim-headset-7', uid: '5', plat: 'web', owned: true, claim: 'restore' })).full, 'only from the Quest app');
   const j2 = async path => { const r = await worker.fetch(req(path), env2); const msgs = []; r.webSocket.addEventListener('message', e => msgs.push(JSON.parse(e.data))); return { ws: r.webSocket, msgs }; };
   const host = await j2('/ws/GATEAA?name=Host&t=' + encodeURIComponent(demo.ticket)), buyer = await j2('/ws/GATEAA?name=Buyer&t=' + encodeURIComponent(owner.ticket) + '&fp=' + encodeURIComponent(owner.pass));
   const thief = await j2('/ws/GATEAA?name=Thief&t=' + encodeURIComponent(demo.ticket) + '&fp=' + encodeURIComponent(owner.pass)); await sleep(100);

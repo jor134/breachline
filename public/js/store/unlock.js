@@ -7,6 +7,13 @@ import { MAPS } from '../core/level.js';
 
 const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
 const skuOf = p => p && (p.itemId || p.sku || p.itemID);
+// this headset's own id (the friends account when there is no purchase token: the same key and form social.js uses)
+const headsetId = () => { let d = get('ych_devid'); if (!d) { d = 'dev:' + [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); put('ych_devid', d); } return d; };
+// q234 stopgap while Meta's store service fails in the store app (clientAppUnavailable): a purchase the game could not hear about
+// is believed on this headset. ych_pending is set just before Meta's purchase dialog opens and cleared when the game hears the
+// answer; still set at the next launch means the store took over the headset (the game closed) mid-purchase. RESTORE (two taps)
+// claims it by hand. The Worker believes the claim only while Meta cannot be asked; once Meta answers for the user, Meta decides.
+const PEND_DAYS = 14;
 
 export function makeUnlock() {
   const U = { gate: STORE.gate === 'iap', owned: false, token: '', uid: '', devTok: get('bl_devtok') || '', dev: get('bl_dev') === '1', store: false, svc: null, price: '', err: '', platform: 'web', steamMe: null };
@@ -43,6 +50,14 @@ export function makeUnlock() {
       const it = (await U.svc.getDetails([STORE.sku])).find(d => skuOf(d) === STORE.sku);
       if (it && it.price) U.price = new Intl.NumberFormat(undefined, { style: 'currency', currency: it.price.currency }).format(+it.price.value);
     } catch (e) { U.err = String(e && e.message || e); if (get('bl_full') === '1') U.owned = true; }   // offline: trust the last check
+    // the stopgap: a purchase claimed on this headset (a restore, or a purchase the game closed during)
+    U.claim = get('ych_claim') || '';
+    const pend = +get('ych_pending') || 0;
+    if (pend) {
+      try { localStorage.removeItem('ych_pending'); } catch (e) { }
+      if (Date.now() - pend < PEND_DAYS * 864e5 && !U.token && !U.owned && !U.claim) { U.claim = 'pending:' + headsetId(); put('ych_claim', U.claim); U.restored = 'pending'; }
+    }
+    if (U.claim && !U.owned) { U.owned = true; put('bl_full', '1'); }
   })();
   // Store check (q223, settings > STORE CHECK): asks Meta's store service everything again, fresh, and reports each answer or the
   // exact error, for diagnosing purchases on a headset. Read only: buys nothing, changes no unlock.
@@ -85,9 +100,14 @@ export function makeUnlock() {
   U.buy = async () => {
     if (!U.svc || typeof PaymentRequest !== 'function') return false;
     const req = new PaymentRequest([{ supportedMethods: STORE.billing, data: { sku: STORE.sku } }], { total: { label: 'Total', amount: { currency: 'USD', value: '0' } } });   // amounts are not used by Meta
-    const res = await req.show(); await res.complete('success');   // complete() straight away, or the browser holds input until it times out
+    // until show() answers, a purchase is pending: if Meta's store takes over and the game closes, the next launch finds it (above)
+    put('ych_pending', String(Date.now()));
+    let res; try { res = await req.show(); } finally { try { localStorage.removeItem('ych_pending'); } catch (e) { } }
+    await res.complete('success');   // complete() straight away, or the browser holds input until it times out
     try { const mine = (await U.svc.listPurchases()).find(p => skuOf(p) === STORE.sku); U.owned = !!mine; if (mine && mine.purchaseToken) U.token = mine.purchaseToken; } catch (e) { U.owned = !!(res.details && res.details.purchaseToken); if (U.owned) U.token = res.details.purchaseToken; }
     put('bl_full', U.owned ? '1' : '0'); return U.owned;
   };
+  // RESTORE (the second tap): a player who already paid claims the unlock on this headset
+  U.restore = () => { if (!U.store || U.owned) return U.owned; U.claim = 'restore:' + headsetId(); put('ych_claim', U.claim); U.owned = true; put('bl_full', '1'); return true; };
   return U;
 }

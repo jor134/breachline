@@ -128,7 +128,9 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     if (U.buyErr) lines.push('', /CANCEL/i.test(U.buyErr) ? 'The purchase was cancelled or is not available yet.' : 'The purchase did not go through: ' + clip(U.buyErr, 44));   // Meta answers RESULT_CANCELED both when you back out and when the item can't be sold yet
     if (unlock.platform === 'steam') { lines.push('', 'Buy You Can\'t Hide on Steam, then start it from your Steam library.'); return panel.draw('FULL GAME', 'Steam', lines, [['OK', 'st:nobuy']]); }
     if (!unlock.store) { lines.push('', 'Get You Can\'t Hide on the Meta Horizon Store to unlock it.'); return panel.draw('FULL GAME', 'Meta Horizon Store', lines, [['OK', 'st:nobuy']]); }
-    panel.draw('FULL GAME', unlock.price ? 'One purchase, ' + unlock.price : 'One purchase', lines, [['BUY THE FULL GAME' + (unlock.price ? '  ' + unlock.price : ''), 'st:buy'], ['NOT NOW', 'st:nobuy']]);
+    // q234 stopgap: RESTORE for a player whose purchase the game never heard about (Meta's store closed the game mid-purchase)
+    if (Date.now() - (U.rsArm || 0) < 4000) lines.push('', 'Already bought it? Tap Restore again to unlock it on this headset.');
+    panel.draw('FULL GAME', unlock.price ? 'One purchase, ' + unlock.price : 'One purchase', lines, [['BUY THE FULL GAME' + (unlock.price ? '  ' + unlock.price : ''), 'st:buy'], ...(unlock.full() ? [] : [['RESTORE', 'st:restore']]), ['NOT NOW', 'st:nobuy']]);
   }
   const back2 = () => { try { back.lobby(); } catch (e) { } };
   // called by game.js before it starts a mission or opens the editor: true = blocked (the purchase panel is showing instead)
@@ -287,6 +289,8 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
   const hello = () => social.hello(call, U.room()).catch(() => { });
   social.onChange = more => { if (more) notify('FRIEND REQUEST: MENU > FRIENDS & PLAYERS'); if (['online', 'friends', 'friend1', 'start'].includes(S.panel)) U.redraw(); else if (U.inMenu && S.menu) redrawPlayers(); };
   social.ready.then(hello); setInterval(hello, 20000);
+  // a purchase the game closed during, found at this launch (unlock.js)
+  unlock.ready.then(() => { if (unlock.restored === 'pending') setTimeout(() => notify('Welcome back! Your unlock is active on this headset. Thanks!'), 1500); });
 
   // quest-store: a friend's shared map, by its 8-digit code (mission board > FRIEND'S MAP). U.friendMap(code) is set by game.js:
   // it loads the map and resolves true, or false when no map has that code.
@@ -396,7 +400,11 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     else if (what === 'fwatch') { const e = U.fsel; if (!e) return showFriends(), true; U.fmsg = 'Joining as a spectator...'; showFriend1(); social.api('join', { id: e.id, watch: true }).then(j => { if (j.room) { U.fmsg = ''; U.code = j.room; go(false, false, true); } else { U.fmsg = j.error || 'Could not spectate.'; showFriend1(); } }); }
     else if (what === 'fjoin') { const e = U.fsel; if (!e) return showFriends(), true; U.fmsg = 'Joining...'; showFriend1(); social.api('join', { id: e.id }).then(j => { if (j.room) { U.fmsg = ''; U.code = j.room; go(false, false); } else { U.fmsg = j.error || 'Could not join.'; showFriend1(); } }); }
     else if (what === 'buy') { unlock.buy().then(ok => { if (ok) { U.bought = true; sendPass(); showBuy(U.buyWhy, U.buyFrom); } }).catch(e => { U.buyErr = String(e && e.message || e); showBuy(U.buyWhy, U.buyFrom); }); }
-    else if (what === 'nobuy') { U.bought = false; U.buyErr = ''; if (U.buyFrom === 'start') U.home(); else if (U.buyFrom === 'rooms') showRoom1(); else { S.panel = null; back2(); } }
+    else if (what === 'restore') {
+      if (Date.now() - (U.rsArm || 0) < 4000) { U.rsArm = 0; if (unlock.restore()) { U.bought = true; sendPass(); } showBuy(U.buyWhy, U.buyFrom); }
+      else { U.rsArm = Date.now(); showBuy(U.buyWhy, U.buyFrom); setTimeout(() => { if (S.panel === 'buy' && U.rsArm && Date.now() - U.rsArm >= 4000) { U.rsArm = 0; showBuy(U.buyWhy, U.buyFrom); } }, 4100); }
+    }
+    else if (what === 'nobuy') { U.rsArm = 0; U.bought = false; U.buyErr = ''; if (U.buyFrom === 'start') U.home(); else if (U.buyFrom === 'rooms') showRoom1(); else { S.panel = null; back2(); } }
     else if (what === 'friend') { if (!unlock.full()) return showBuy('editor', 'board'), true; U.fcode = ''; showFriendPad(''); }
     else if (what === 'fkey') { if (U.fcode.length < 8) U.fcode += arg; showFriendPad(''); }
     else if (what === 'fdel') { U.fcode = U.fcode.slice(0, -1); showFriendPad(''); }

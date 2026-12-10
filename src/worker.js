@@ -106,7 +106,9 @@ export default {
       // lists the purchase is believed rather than locking a buyer out of online missions (q211; the check logs as 'headset')
       const unsure = owns !== 'yes' && owns !== 'no' && owns !== 'dev', trustHeadset = unsure && b.plat === 'quest' && !!b.owned && typeof b.token === 'string' && b.token.length > 8;
       const full = owns === 'yes' || owns === 'dev' || trustHeadset || freeNow();
-      const prog = await seen(env, t.acct, full, owns === 'dev' ? 'dev' : b.plat === 'quest' ? 'quest' : 'web', trustHeadset ? 'headset (' + owns + ')' : owns, !!b.owned);   // owns: what Meta's check said; b.owned: what the headset's own store says
+      // (q234: b.claim says when that purchase is the headset's own claim, a restore or a purchase the game closed during; logged apart)
+      const ck = ['pending', 'restore'].includes(b.claim) ? b.claim : '';
+      const prog = await seen(env, t.acct, full, owns === 'dev' ? 'dev' : b.plat === 'quest' ? 'quest' : 'web', trustHeadset ? 'headset' + (ck ? ' ' + ck : '') + ' (' + owns + ')' : owns, !!b.owned);   // owns: what Meta's check said; b.owned: what the headset's own store says
       return json({ ticket: t.ticket, acct: t.acct.slice(0, 6), full, check: owns, pass: full ? await makePass(env, t.acct) : '', prog });
     }
     // quest-store: test mode. /api/tester takes the TEST_CODE (Worker secret; 20 tries a day per address) and returns a tester token.
