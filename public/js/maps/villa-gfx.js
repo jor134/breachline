@@ -5,7 +5,7 @@
 // sea is our own, as on the mansion. The spa's hot tub is "Simple Hot Tub" by shirlanne (CC BY 4.0, tools/villa_tub.py). Two
 // looks: day, night.
 import * as THREE from '../../vendor/three.module.min.js';
-import { sheen, tex, grid, envMap, pbrMats } from '../mats.js';
+import { sheen, tex, grid, envMap, pbrMats, cheapGlass } from '../mats.js';
 import { ObfLoader } from '../store/obf.js';
 import { gfxMode } from '../store/gfxmode.js';
 import { H, FURNITURE, YARD, FRONT } from '../core/maps/villa.js';
@@ -13,7 +13,9 @@ import { H, FURNITURE, YARD, FRONT } from '../core/maps/villa.js';
 let tod = 'night', glowMats = [];
 // lamps [x, y, z, intensity, range]: the living room, the kitchen, the east rooms, the bedrooms, the basement hall and rooms, the
 // garage, the porch, the terrace
-const LAMPS = [[7, 2.7, 9.8, 7, 10], [15.4, 2.7, 9.8, 7, 10], [5.6, 2.7, 15.4, 5, 8], [20.44, 2.7, 11.2, 5, 8], [5.6, 5.9, 9.8, 5, 8], [15.4, 5.9, 9.8, 5, 8], [20.72, 5.9, 11.9, 5, 8], [7, 5.9, 13.16, 4, 7],
+// the bedrooms' ceiling pod lights (q227), drawn as well as lit: [x, z] at the bedroom floor's ceiling (y PODY)
+const PODY = 6.2, PODS = [[3.4, 8.3], [4.6, 10.2], [8.1, 8.3], [8.1, 10.4], [12.4, 8.6], [15.4, 8.6], [16.9, 10.8], [4.0, 12.9], [6.6, 12.9]];
+const LAMPS = [[7, 2.7, 9.8, 7, 10], [15.4, 2.7, 9.8, 7, 10], [5.6, 2.7, 15.4, 5, 8], [20.44, 2.7, 11.2, 5, 8], [4.0, 6.0, 9.2, 5, 7], [8.1, 6.0, 9.3, 5, 7], [13.9, 6.0, 9.0, 5, 8], [16.9, 6.0, 10.4, 4, 7], [20.72, 5.9, 11.9, 5, 8], [5.3, 6.0, 12.9, 4, 7],
   [5.6, -0.6, 11.9, 5, 9], [18.2, -0.6, 11.9, 5, 9], [4.9, -0.6, 7, 4, 7], [12.6, -0.6, 6.3, 5, 8], [21, -0.6, 2.1, 4, 7], [20.3, -0.6, 7.7, 4, 7], [4.9, -0.6, 16.8, 5, 9], [17.5, -0.6, 15.12, 4, 7],
   [11.48, 2.8, 19.6, 4, 8], [11.2, 2.5, 2.1, 5, 10]];
 const DAY = {
@@ -72,7 +74,12 @@ export default {
       // the spa's hot tub joins the furniture pack's pieces (placed and stretched the same way)
       const t = tub && tub.getObjectByName('tub'); if (furn && t) furn.add(t);
       glowMats = []; const root = new THREE.Group();
-      if (house) house.traverse(o => { if (!o.isMesh) return; const m = o.material;
+      // the model's panes take the game's own glass (q227: its plain see-through glass had no sheen beside the game's panes)
+      const glassM = sheen({ color: 0x0b1216, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }, 'glass');
+      if (house) house.traverse(o => { if (!o.isMesh) return;
+        if (o.material.userData && o.material.userData.kind === 'glass') { o.userData.full = glassM; o.userData.cheap = cheapGlass(glassM); o.material = gfxMode() !== 'quality' ? o.userData.cheap : glassM;
+          o.receiveShadow = false; o.castShadow = false; o.renderOrder = 2; o.matrixAutoUpdate = false; o.updateMatrix(); return; }
+        const m = o.material;
         m.envMap = envMap; m.userData.env = m.envMapIntensity = 0.35; if (!pbrMats.includes(m)) pbrMats.push(m);
         if (m.transparent) { m.depthWrite = false; m.side = THREE.DoubleSide; }
         if ((m.emissive && m.emissive.getHex()) || m.emissiveMap) glowMats.push(m);
@@ -101,6 +108,8 @@ export default {
     const flat = (m, x0, x1, z0, z1, y, s = 0.2) => b(m).quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], s);
     // beside and over the front door, where the model's own leaf was
     for (const [x0, x1, y0, y1] of FRONT.panels) b('walnut').box(x0, x1, y0, y1, FRONT.z0, FRONT.z1);
+    // the bedrooms' pod lights: a steel ring, the lit lens a few millimetres below it
+    for (const [x, z] of PODS) { b('fascia').box(x - 0.1, x + 0.1, PODY - 0.02, PODY + 0.01, z - 0.1, z + 0.1, 'xXyzZ', 1); b('glow').box(x - 0.075, x + 0.075, PODY - 0.026, PODY - 0.02, z - 0.075, z + 0.075, 'xXyzZ', 1); }
     // the land round the model's plot: the hillside behind and to the sides, a little under the model's own ground
     flat('lawn', -300, 300, -300, 41.3, -3.45, 0.05);   // under it all: no sky through the gaps at the model's ragged edges
     flat('lawn', -300, 300, -300, -21.7, -1.35, 0.05); flat('lawn', -300, -13.4, -21.7, 41.3, -3.3, 0.05); flat('lawn', 34.4, 300, -21.7, 41.3, -1.0, 0.05);

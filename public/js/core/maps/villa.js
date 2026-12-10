@@ -11,29 +11,31 @@
 // Generic engine: ../level.js.
 import { HG, PAL, HF, BOXES, GLASS as PANES, FENCE, TREES } from './villa-scene.js';
 import { park, carBox } from './cars.js';
-export const H = 3.2, DOOR_H = 2.1;
+// (doors 2.14 m: the model's frames stand that high; at 2.1 a slit showed over every leaf)
+export const H = 3.2, DOOR_H = 2.14;
 // The nav grid is placed so its cells' middles fall in the stair's two 1.16 m lanes (x 13.6 and 14.6); its paths keep 20 cm off walls
 // (NAV_R; 23.5 elsewhere): the model's doors are 0.92 m wide.
 export const YARD = { x0: -16.65, z0: -24.75, x1: 41.85, z1: 44.75 };
-export const BASE = [[0.5, 24.5, -1.5, 16.5], [0.5, 17.5, 16.5, 19.5], [0.5, 9, 19.5, 21.42]];   // (the garage's floor runs out to the street)
+// (the garage's floor runs out to the street; q227: the north-west corner pulled in, it stood out of the ground there)
+export const BASE = [[1, 24.5, -1, 16.5], [1, 17.5, 16.5, 19.5], [1, 9, 19.5, 21.42]];
 // the house's own rooms (both floors), and the stair from the basement to the bedrooms
 export const HOUSE = [[1.82, 22.54, 6.23, 17.29], [9.1, 15.54, 17.22, 18.34]];
 export const STAIR = { x0: 12.88, x1: 15.4, z0: 13.3, z1: 18.62 };
-export const BREAKER = { x: 0.62, y: -H + 1.4, z: 1.0 };   // in the plant room, on its west wall
+// in the plant room, on its west wall
+export const BREAKER = { x: 1.12, y: -H + 1.4, z: 1.0 };
 export const SPAWN = [[3.1, 35.3], [4.8, 35.3], [6.4, 35.3], [8.1, 35.3]];   // on the street, beside the exit box (on the house's side)
 export const EXIT = { x0: 1.4, x1: 9.8, z0: 36.7, z1: 42 };
 
 // [floor, name, x0, z0, x1, z1, floor finish]: the basement
 export const ROOMS = [
-  [-1,  'Plant room',  0.5,  -1.5,  5.5,  3.5,  'tile'],
-  [-1,  'Store',  5.5,  -1.5,  9,  3.5,  'tile'],
-  [-1,  'Cinema',  0.5,  3.5,  9,  10.5,  'carpet'],
-  [-1,  'Staff room',  9,  -1.5,  17,  3,  'wood'],
+  [-1,  'Plant room',  1,  -1,  9,  3.5,  'tile'],
+  [-1,  'Cinema',  1,  3.5,  9,  10.5,  'carpet'],
+  [-1,  'Staff room',  9,  -1,  17,  3,  'wood'],
   [-1,  'Games room',  9,  3,  17,  10.5,  'wood'],
-  [-1,  'Spa',  17,  -1.5,  24.5,  5,  'marble'],
+  [-1,  'Spa',  17,  -1,  24.5,  5,  'marble'],
   [-1,  'Safe room',  17,  5,  24.5,  10.5,  'tile'],
-  [-1,  'Lower hall',  0.5,  10.5,  24.5,  13.5,  'marble'],
-  [-1,  'Garage',  0.5,  13.5,  9,  21,  'tile'],
+  [-1,  'Lower hall',  1,  10.5,  24.5,  13.5,  'marble'],
+  [-1,  'Garage',  1,  13.5,  9,  21,  'tile'],
   [-1,  'Workshop',  9,  13.5,  12.5,  19.5,  'tile'],
   [-1,  'Stair',  12.5,  13.5,  15.5,  19.5,  'marble'],
   [-1,  'Wine cellar',  15.5,  13.5,  19.5,  16.5,  'tile'],
@@ -43,16 +45,16 @@ export const ROOMS = [
 // [floor, x0, z0, x1, z1, kind, 'ext' | 'hidden']: the basement's doors, then the house's (in the model's own doorways)
 export const OPENINGS = [
   // the garage's overhead door onto the street (q226: shut, so nobody inside sees the squad step out of the van)
-  [-1, 1, 21, 8, 21, 'door', 'garage'],
+  [-1, 1.1, 21, 7.9, 21, 'door', 'garage'],
   [-1, 6.5, 13.5, 7.5, 13.5, 'door'], [-1, 9, 16, 9, 17, 'door'], [-1, 10.5, 13.5, 11.5, 13.5, 'door'], [-1, 12.5, 13.5, 14.5, 13.5, 'gap'],
-  [-1, 17, 13.5, 18, 13.5, 'door'], [-1, 21.5, 13.5, 22.5, 13.5, 'door'], [-1, 16, 16.5, 17, 16.5, 'door'],
+  [-1, 17, 13.5, 18, 13.5, 'door'], [-1, 21.5, 13.5, 22.5, 13.5, 'door'], [-1, 15.5, 16.5, 17.5, 16.5, 'gap'],
   [-1, 4, 10.5, 5, 10.5, 'door'], [-1, 2, 3.5, 3, 3.5, 'door'], [-1, 7, 3.5, 8, 3.5, 'door'],
   [-1, 11.5, 10.5, 14.5, 10.5, 'arch'], [-1, 12.5, 3, 13.5, 3, 'door'], [-1, 17, 1, 17, 2, 'door'], [-1, 21, 10.5, 22, 10.5, 'door'],
   // living floor: the front door, the service door (south-east), the terrace door (north-east), the cloakroom
-  [0, 10.75, 18.27, 12.15, 18.27, 'door', 'ext'], [0, 20.02, 16.62, 21.7, 16.62, 'door', 'ext'], [0, 19.95, 6.2, 21.28, 6.2, 'door', 'ext'],
-  [0, 15.6, 13.54, 16.52, 13.54, 'door'],
-  // bedroom floor: the bedrooms off the landing, the south bedroom's glass door, the balcony door
-  [1, 10.91, 12.35, 11.83, 12.35, 'door'], [1, 12.1, 12.35, 13.02, 12.35, 'door'], [1, 8.54, 12.45, 8.54, 13.37, 'door'], [1, 5.67, 13.92, 6.72, 13.92, 'door'], [1, 12.11, 6.34, 13.51, 6.34, 'door', 'ext'],
+  [0, 10.75, 18.27, 12.15, 18.27, 'door', 'ext'], [0, 20.02, 16.62, 20.86, 16.62, 'door', 'ext'], [0, 19.95, 6.2, 20.62, 6.2, 'door', 'ext'],
+  [0, 15.56, 13.54, 16.56, 13.54, 'door'],
+  // bedroom floor: the bedrooms off the landing, the balcony door (q227: the south bedroom's glass door is a window again)
+  [1, 10.87, 12.35, 11.87, 12.35, 'door'], [1, 12.06, 12.35, 13.06, 12.35, 'door'], [1, 8.54, 12.41, 8.54, 13.41, 'door'], [1, 12.11, 6.34, 12.81, 6.34, 'door', 'ext'],
 ];
 export const GLASS = [];   // (the model's own panes: PANES)
 // rooms on the house's floors are the model's; doors there need no wall of the game's round them (gfx skips those)
@@ -63,29 +65,28 @@ const F = [
   [-1, 4.06, 4.94, 6.16, 5.84, 1.1, 'psofa3', '-x'],
   [-1, 6.68, 4.94, 8.78, 5.84, 1.1, 'psofa3', '-x'],
   [-1, 4.06, 7.74, 6.16, 8.64, 1.1, 'psofa3', '-x'],
-  [-1, 0.62, 4.6, 0.82, 9.4, 2.6, 'tv', '+x'],
+  [-1, 1.12, 4.6, 1.32, 9.4, 2.6, 'tv', '+x'],
   [-1, 9.22, 5, 10.52, 9, 1.14, 'pdesk', '-x'],
   [-1, 13.24, 5.8, 15.04, 6.8, 0.85, 'table'],
   [-1, 15.48, 3.22, 16.78, 3.82, 0.65, 'ptable1', '+z'],
   [-1, 12.2, 7.7, 13, 8.5, 1.02, 'parmchair', '-z'],
   [-1, 15.3, 7.7, 16.1, 8.5, 1.02, 'parmchair', '-z'],
-  [-1, 9.78, -1.28, 11.78, -0.28, 0.6, 'bed', '+z'],
-  [-1, 13.28, -1.28, 15.28, -0.28, 0.6, 'bed', '+z'],
+  [-1, 9.78, -0.78, 11.78, 1.32, 0.6, 'bed', '+z'],
+  [-1, 13.28, -0.78, 15.28, 1.32, 0.6, 'bed', '+z'],
   [-1, 16.18, 1.38, 16.78, 2.78, 1.9, 'cabinet', '-x'],
-  [-1, 17.22, -1.28, 19.22, -0.38, 0.5, 'bed', '+z'],
+  [-1, 17.22, -0.78, 19.22, 0.82, 0.5, 'bed', '+z'],
   [-1, 21.1, 0.5, 24.3, 2.8, 0.8, 'ptub', '-x'],
   [-1, 17.22, 6.2, 17.72, 9.2, 1.9, 'shelf', '+x'],
   [-1, 21.66, 5.76, 23.56, 6.56, 0.65, 'ptable1', '+z'],
   [-1, 21.9, 7.5, 23.1, 8.3, 0.91, 'pframechair', '-z'],
   [-1, 23.88, 7.4, 24.28, 9.4, 1.9, 'cabinet', '-x'],
-  [-1, 1.5, -1.28, 4.8, -0.78, 1.9, 'cabinet', '+z'],
-  [-1, 0.72, 1.48, 1.32, 3.28, 1.6, 'cabinet', '+x'],
-  [-1, 5.72, -1.28, 8.02, -0.78, 1.9, 'shelf', '+z'],
-  [-1, 0.72, 13.72, 1.32, 17.52, 1.9, 'shelf', '+x'],
+  [-1, 1.5, -0.78, 4.8, -0.28, 1.9, 'cabinet', '+z'],
+  [-1, 1.22, 1.48, 1.82, 3.28, 1.6, 'cabinet', '+x'],
+  [-1, 5.72, -0.78, 8.02, -0.28, 1.9, 'shelf', '+z'],
+  [-1, 1.22, 13.72, 1.82, 17.52, 1.9, 'shelf', '+x'],
   [-1, 9.22, 17.22, 11.52, 17.92, 0.92, 'counter', '-z'],
   [-1, 11.68, 13.72, 12.28, 15.52, 1.9, 'shelf', '-x'],
   [-1, 15.72, 13.72, 18.52, 14.22, 2, 'shelf', '+z'],
-  [-1, 15.72, 15.78, 18.52, 16.28, 2, 'shelf', '-z'],
   [-1, 17.24, 14.92, 18.04, 15.32, 0.98, 'ptable3', '+z'],
   [-1, 19.72, 13.72, 20.52, 16.02, 0.9, 'crate'],
   [-1, 23.28, 15.08, 24.28, 16.28, 1, 'crate'],
@@ -98,13 +99,14 @@ const F = [
   [1, 2.57, 7.26, 4.57, 9.26, 0.6, 'bed', '+x'],
   [1, 7.54, 7.26, 9.54, 9.26, 0.6, 'bed', '+x'],
   [1, 15.82, 7.4, 17.92, 9.4, 0.6, 'bed', '-x'],
-  [1, 2.64, 14.78, 4.64, 16.58, 0.6, 'bed', '+x'],
-  [1, 7.22, 16.35, 8.32, 16.9, 0.65, 'ptable1', '-z'],
   [1, 21.23, 6.74, 22.03, 7.54, 1.02, 'parmchair', '-x'],
   [1, 21.53, 9.6, 22.08, 11.4, 1.9, 'cabinet', '-x'],
   [1, 21.53, 13.16, 22.08, 14.56, 0.65, 'ptable1', '-x'],
 ];
 export const FURNITURE = F;
+// the sliding glass doors the squad uses (q227: a door the width of both panes made no sense): [floor, door x0, door x1 (the fixed
+// pane from there), fixed pane x1, z, glass top over the floor] for the terrace door, the service door and the bedroom balcony
+export const SLIDERS = [[0, 19.95, 20.62, 21.28, 6.2, 2.97], [0, 20.02, 20.86, 21.7, 16.62, 2.64], [1, 12.11, 12.81, 13.51, 6.34, 2.96]];
 // the car in the garage, nose to its door (the model's own is a real make: dropped); at the garage's floor
 export const PARKED = park([[6.44, 16.6, 0]], 0, ['sport']).map(c => Object.assign(c, { y: -H }));
 // the front door: the model's leaf is gone (the game hangs its own in the doorway); what it filled beside and over the
@@ -113,14 +115,14 @@ export const FRONT = { z0: 18.21, z1: 18.31, panels: [[10.54, 10.75, 0, 3.04], [
 
 // candidate positions [floor, x, z] (floor: storeys from the living floor; garden spots at their height / H)
 export const SUSPECT_SPOTS = [
-  [-1, 2.8, 1.4], [-1, 7.28, 1.12], [-1, 4.2, 7], [-1, 2.1, 9.52], [-1, 11.2, 1.4], [-1, 14.7, 1.68], [-1, 11.9, 7], [-1, 15.4, 9.1], [-1, 18.9, 2.8], [-1, 23.1, -0.42], [-1, 19.6, 7.7], [-1, 23.52, 5.6], [-1, 4.2, 11.9], [-1, 13.3, 11.9], [-1, 21, 11.9], [-1, 3.5, 16.8], [-1, 7.7, 19.88], [-1, 10.5, 15.4], [-1, 17.5, 15.4], [-1, 21.7, 15.12], [0, 5.04, 8.12], [0, 9.24, 13.02], [0, 15.4, 8.4], [0, 11.2, 16.1], [0, 3.5, 15.4], [0, 20.3, 7.42], [0, 20.3, 10.92], [0, 20.44, 14.7], [0, 17.6, 15.5], [0, 5.6, 0.7], [0, 14, 2.1], [0, 20.6, 0], [0, 3.5, 19.6], [0, 14, 19.6], [0, 25.34, 10.92], [1, 4.2, 11.2], [1, 9.1, 8.4], [1, 15.4, 10.92], [1, 3.5, 13.16], [1, 12.6, 13.02], [1, 21, 13.3], [1, 4.9, 16.1], [1, 4.2, 3.5], [1, 16.8, 4.9], [1, 20.3, 18.2],
+  [-1, 2.8, 1.4], [-1, 7.28, 1.12], [-1, 4.2, 7], [-1, 2.1, 9.52], [-1, 11.1, 2], [-1, 14.6, 2], [-1, 11.9, 7], [-1, 15.4, 9.1], [-1, 18.9, 2.8], [-1, 23.1, -0.42], [-1, 19.6, 7.7], [-1, 23.52, 5.6], [-1, 4.2, 11.9], [-1, 13.3, 11.9], [-1, 21, 11.9], [-1, 3.5, 16.8], [-1, 7.7, 19.88], [-1, 10.5, 15.4], [-1, 17.6, 16], [-1, 21.7, 15.12], [0, 5.04, 8.12], [0, 9.24, 13.02], [0, 15.4, 8.4], [0, 11.2, 16.1], [0, 3.5, 15.4], [0, 20.3, 7.42], [0, 20.3, 10.92], [0, 20.44, 14.7], [0, 17.6, 15.5], [0, 5.6, 0.7], [0, 14, 2.1], [0, 20.6, 0], [0, 3.5, 19.6], [0, 14, 19.6], [0, 25.34, 10.92], [1, 4.2, 11.2], [1, 9.1, 8.4], [1, 15.4, 10.92], [1, 3.5, 13.16], [1, 12.6, 13.02], [1, 21, 13.3], [1, 4.2, 3.5], [1, 16.8, 4.9], [1, 20.3, 18.2],
 ];
 export const CIV_SPOTS = [
-  [-1, 2.1, 0.7], [-1, 8.4, 9.52], [-1, 16.24, 4.62], [-1, 10.5, -0.7], [-1, 23.52, 3.92], [-1, 23.52, 9.52], [-1, 19.04, 15.12], [-1, 23.52, 16.1], [-1, 16.66, 18.9], [-1, 12.04, 17.22], [0, 2.8, 7.28], [0, 17.5, 7.7], [0, 21.56, 7.28], [0, 21.56, 15.82], [0, 16.66, 14.28], [0, 7.84, 15.82], [1, 2.94, 6.02], [1, 10.5, 7], [1, 17.64, 7], [1, 21.7, 6.86], [1, 2.8, 16.66], [1, 18.34, 17.92],
+  [-1, 2.1, 0.7], [-1, 8.4, 9.52], [-1, 16.24, 4.62], [-1, 8.6, 0.5], [-1, 23.52, 3.92], [-1, 23.52, 9.52], [-1, 19.04, 15.12], [-1, 23.52, 16.1], [-1, 16.66, 18.9], [-1, 12.04, 17.22], [0, 2.8, 7.28], [0, 17.5, 7.7], [0, 21.56, 7.28], [0, 21.56, 15.82], [0, 16.66, 14.28], [0, 7.84, 15.82], [1, 2.94, 6.02], [1, 10.5, 7], [1, 17.64, 7], [1, 21.7, 6.86], [1, 18.34, 17.92],
 ];
 // [floor, x, z, surface height]: on tables, counters, the floor
 export const BOMB_SPOTS = [
-  [-1, 14.14, 6.3, 0.85], [-1, 16.13, 3.52, 0.65], [-1, 22.61, 6.16, 0.65], [-1, 10.37, 17.57, 0.92], [-1, 17.64, 15.12, 0.98], [-1, 2.8, -0.28, 0], [-1, 22.4, 15.4, 0], [0, 19.11, 7.49, 0.98], [0, 21.42, 7, 0], [1, 7.49, 14.84, 0.65], [1, 20.72, 7.56, 0], [1, 12.6, 13.02, 0],
+  [-1, 14.14, 6.3, 0.85], [-1, 16.13, 3.52, 0.65], [-1, 22.61, 6.16, 0.65], [-1, 10.37, 17.57, 0.92], [-1, 17.64, 15.12, 0.98], [-1, 2.8, 0.2, 0], [-1, 22.4, 15.4, 0], [0, 19.11, 7.49, 0.98], [0, 21.42, 7, 0], [1, 20.72, 7.56, 0], [1, 12.6, 13.02, 0],
 ];
 // ---- the model's walkable heights ----
 const ROWS = HF.map(r => { const a = []; for (let i = 0; i < r.length; i += 2) for (let k = 0; k < r[i + 1]; k++) a.push(r[i]); return Uint16Array.from(a); });
@@ -196,6 +198,9 @@ function extra({ boxes }) {
   // (none left in the squad's doorways; drawn by the model, not as the game's own panes)
   for (const b of PANES) for (const [x0, x1, y0, y1, z0, z1] of carve(b)) box('glass', x0, x1, y0, y1, z0, z1, { horiz: x1 - x0 > z1 - z0, model: true });
   for (const [x0, x1, y0, y1] of FRONT.panels) box('scene', x0, x1, y0, y1, FRONT.z0, FRONT.z1);
+  // the sliding doors: the game's door in one half, the other half and the light over the door the game's own glass
+  for (const [f, d0, d1, e1, z, top] of SLIDERS) { const y = f * H;
+    box('glass', d1, e1, y, y + top, z - 0.03, z + 0.03, { horiz: true }); box('glass', d0, d1, y + DOOR_H, y + top, z - 0.03, z + 0.03, { horiz: true }); }
   for (const c of PARKED) { const b = carBox(c); box('pcar', b.x0, b.x1, c.y, c.y + b.h, b.z0, b.z1); }
   for (const [x0, x1, y0, y1, z0, z1] of FENCE) box('fence', x0, x1, y0, y1, z0, z1);
   // in the basement the stair is closed underneath: the upper half of the flight (the east lane) and the half landing
@@ -205,7 +210,7 @@ export default {
   id: 'villa', name: 'VILLA', op: 'Operation SEA GLASS', test: true, H, DOOR_H, YARD, navR: 0.2, layers: 3, layerFloor: [-1, 0, 1], maxDrop: 1.2, tods: ['day', 'night'],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, veg: VEG, counts: { s: 12, c: 6, b: 3 }, time: 840,
-  holes: [[0, [STAIR.x0 - 0.28, STAIR.z0, STAIR.x1, 18.9]]], foot: { x0: 0.5, x1: 24.5, z0: -1.5, z1: 21.42 },
+  holes: [[0, [STAIR.x0 - 0.28, STAIR.z0, STAIR.x1, 18.9]]], foot: { x0: 1, x1: 24.5, z0: -1, z1: 21.42 },
   lobby: { x: 5.6, y: -1.6, z: 42.8, tx: 5.6, tz: 35 },
   hint: 'Lights out: MAIN BREAKER in the basement plant room.',
   story: ['02:40. A ransom crew went over the wall of a villa on the coast road and', 'took the family and the staff. Three floors, a garage at street level, a', 'pool terrace behind. They have wired the house. Patrol is holding the street.'],

@@ -23,7 +23,12 @@ SRC, DST, SCENEJS = sys.argv[1:4]
 S, OFF = 0.154, np.array([60.0, -39.65, 92.0])
 K = 1.4   # the stretch along x and z
 # keep their real size (each moved as a whole to where the stretch puts its middle)
-REAL = re.compile(r'^(DiningTable|Cylinder|Sphere|Faucet|OutdoorDining|sunbed|Plane(\.\d+)?_(BBQ|Black|Glass)|plants|rock|ferns|trop_leav|Cube(\.\d+)?_TilesTravertine)')
+REAL = re.compile(r'^(DiningTable|Cylinder|Sphere|Faucet|OutdoorDining|sunbed|Plane(\.\d+)?_(BBQ|Black|Glass)|plants|rock|ferns|trop_leav|Cube(\.\d+)?_TilesTravertine|Cube\.028_|Plane\.002_)')
+# (but the kitchen island's sink basin stretches with the island it is set in: q227, real size it left a gap round it)
+NOTREAL = re.compile(r'^Faucet2_(Sink2|Sink2Metal|Hole)_')
+# pieces that move together, by their common middle (q227: moved one by one, the barbecue counter's parts no longer met)
+GROUPS = [('bbq', re.compile(r'^(Cube\.028_|Faucet1_|Plane\.005_)')), ('coffee', re.compile(r'^(Plane_Black|Plane\.002_)')), ('dining', re.compile(r'^DiningTable'))]
+def groupof(name): return next((g for g, rx in GROUPS if rx.match(name)), None)
 def stretch(G, NR, real):
     G = G.copy()
     if real is not None: G[:, [0, 2]] += real[[0, 2]] * (K - 1); return G, NR
@@ -32,12 +37,12 @@ def stretch(G, NR, real):
     return G, NR
 CS, BIG, TILE = float(os.environ.get('CS', 0.035)), float(os.environ.get('BIG', 4.0)), 20.0
 # what goes: the car, the model's trees (positions kept for the game's own), the door leaves, the jars, the garage door
-DROP = re.compile(r'^(Porsche|Oak\+Tree|DogwoodTree|Bonsai|Door)(\.\d+)?_|Faucet1(\.\d+)?_(Spice|SpicyRack|Salt|Oregano|Cayenne|BlackPepper|Sink3Colander|Sink3Gird|Cable)|^Plane(\.\d+)?_synthetic_wood|^Cube\.(018_Chrome|021_Glass|023_Glass|023_Chrome|024_Chrome|024_Glass|020_Glass|018_Wood049)_')
+DROP = re.compile(r'^(Porsche|Oak\+Tree|DogwoodTree|Bonsai|Door)(\.\d+)?_|Faucet1(\.\d+)?_(Spice|SpicyRack|Salt|Oregano|Cayenne|BlackPepper|Sink3Colander|Sink3Gird|Cable)|^Plane(\.\d+)?_synthetic_wood|^Cube\.(018_Chrome|021_Glass|023_Glass|023_Chrome|024_Chrome|024_Glass|018_Wood049)_')
 TREES = re.compile(r'^(Oak\+Tree|DogwoodTree|Bonsai)')
 # the model's basement under the house and the terrace: emptied (the game's rooms; the same footprint as BASE in
 # js/core/maps/villa.js, in the stretched frame, 10 cm in from its edges so the facades on them stay); the stair down stays.
 # Out of it, the garden and the ground stay (q226: a box round it all took the front garden's ground beside the garage).
-BASE = [(0.5, 24.5, -1.5, 16.5), (0.5, 17.5, 16.5, 19.5), (0.5, 9.0, 19.5, 21.42)]
+BASE = [(1.0, 24.5, -1.0, 16.5), (1.0, 17.5, 16.5, 19.5), (1.0, 9.0, 19.5, 21.42)]
 def inbase(c, e=0.1):
     # (within e of the footprint's outer edge is out; not where two of its rectangles meet)
     def isin(x, z): return np.any([(x > r[0]) & (x < r[1]) & (z > r[2]) & (z < r[3]) for r in BASE], axis=0)
@@ -45,11 +50,15 @@ def inbase(c, e=0.1):
     return isin(x, z) & isin(x + e, z) & isin(x - e, z) & isin(x, z + e) & isin(x, z - e)
 # bigger than modelled: the dining set and the living room's sofa (q226: small beside a person), across and a little up
 SCALE = re.compile(r'^(DiningTable|Cylinder_Couch)')
-SCXZ, SCY = 1.25, 1.1
+# (q227: another 10%)
+SCXZ, SCY = 1.375, 1.15
 # the living floor's slab over the stair's lower flight and half landing (the model closes it over them: 1.4 m of headroom)
 SLABCUT = (9.15, 11.05, 10.84, 13.3, -0.45, 0.05)
 # and the garage's doorway (the model hangs plaster in it, behind its door)
 CUTS = [SLABCUT, (0.7, 5.66, 14.8, 15.3, -3.3, -0.3)]
+# and the strip of the living floor's concrete left over the upper half of the basement flight (q227: it stuck out over the
+# stairwell); only that piece's faces (the stair's own top treads are at the same height)
+STRIP = ('Plane_Concrete048', (10.05, 11.05, 9.76, 12.05, -0.15, 0.05))
 def incut(c): return np.any([(c[:, 0] > b[0]) & (c[:, 0] < b[1]) & (c[:, 2] > b[2]) & (c[:, 2] < b[3]) & (c[:, 1] > b[4]) & (c[:, 1] < b[5]) for b in CUTS], axis=0)
 # not floors: furniture, fittings, planting, water, glass, rugs
 NOTFLOOR = re.compile(r'^(Faucet|Sink|DiningTable|OutdoorDining|sunbed|Cylinder|Sphere|Plane(\.\d+)?_(BBQ|Black|Glass)|plants|Bonsai|ferns|trop_leav|Water|rock|Cube(\.\d+)?_(Glass|Glassend|TilesTravertine))')
@@ -71,6 +80,18 @@ def loc(n):
     M = np.eye(4); M[:3, :3] = qm(n.get('rotation', [0, 0, 0, 1])) * np.array(n.get('scale', [1, 1, 1])); M[:3, 3] = n.get('translation', [0, 0, 0]); return M
 
 WFRAME = next(i for i, m in enumerate(j['materials']) if m.get('name') == 'WindowFrame')
+# the groups' middles (and their lowest points), in the unstretched frame
+gsum = {}
+def gwalk(i, W):
+    n = j['nodes'][i]; W = W @ loc(n); g = groupof(n.get('name', ''))
+    if 'mesh' in n and g:
+        for p in j['meshes'][n['mesh']]['primitives']:
+            if p.get('mode', 4) != 4: continue
+            G = S * ((np.c_[acc(p['attributes']['POSITION']).astype(np.float64), np.ones(j['accessors'][p['attributes']['POSITION']]['count'])] @ W.T)[:, :3] + OFF)
+            a = gsum.setdefault(g, [np.zeros(3), 0, 1e9]); a[0] += G.sum(0); a[1] += len(G); a[2] = min(a[2], G[:, 1].min())
+    for c in n.get('children', []): gwalk(c, W)
+for r in j['scenes'][0]['nodes']: gwalk(r, np.eye(4))
+GMID = {g: (a[0] / a[1], a[2]) for g, a in gsum.items()}
 parts = {}; solids = []; floorsT = []; glassT = []; trees = []; waterT = []
 def walk(i, W):
     n = j['nodes'][i]; W = W @ loc(n); name = n.get('name', '')
@@ -78,23 +99,24 @@ def walk(i, W):
         prims = [p for p in j['meshes'][n['mesh']]['primitives'] if p.get('mode', 4) == 4]
         Gs = [S * ((np.c_[acc(p['attributes']['POSITION']).astype(np.float64), np.ones(j['accessors'][p['attributes']['POSITION']]['count'])] @ W.T)[:, :3] + OFF) for p in prims]
         # a real-size piece moves by its middle (all its parts together)
-        real = np.concatenate(Gs).mean(0) if REAL.match(name) and Gs else None
+        real = np.concatenate(Gs).mean(0) if REAL.match(name) and not NOTREAL.match(name) and Gs else None
         foot = np.concatenate(Gs)[:, 1].min() if Gs else 0.0
+        if real is not None and groupof(name): real, foot = GMID[groupof(name)][0].copy(), GMID[groupof(name)][1]
         for p, G in zip(prims, Gs):
             I = (acc(p['indices']).reshape(-1) if 'indices' in p else np.arange(len(G))).reshape(-1, 3).astype(np.int64)
             if np.linalg.det(W[:3, :3]) < 0: I = I[:, ::-1]
             if TREES.match(name): trees.append(stretch(G[I].reshape(-1, 3), None, None)[0]); continue
             if DROP.search(name): continue
             mi = p.get('material', 0); mname = j['materials'][mi].get('name', '')
-            # the stair's glass sides: solid, finished like the window frames (q226: a wall, not glazing, beside the stair)
-            if name.startswith('Stair') and mname in GLASSM: mi = WFRAME; mname = 'WindowFrame'
             # (the cuts are in the unstretched frame)
             if not name.startswith('Stair'):
                 # in the basement: a face whose middle is under the living floor, or one that hangs below it without reaching
                 # 30 cm over it (the slivers of the model's own basement walls that crossed the game's hall)
                 T0 = G[I]; c = T0.mean(1); low = (c[:, 1] < -0.3) | ((T0[:, :, 1].min(1) < -0.5) & (T0[:, :, 1].max(1) < 0.3))
                 gone = inbase(c) & low
-                gone |= incut(c); I = I[~gone]
+                gone |= incut(c)
+                if name.startswith(STRIP[0]): b = STRIP[1]; gone |= (c[:, 0] > b[0]) & (c[:, 0] < b[1]) & (c[:, 2] > b[2]) & (c[:, 2] < b[3]) & (c[:, 1] > b[4]) & (c[:, 1] < b[5])
+                I = I[~gone]
             if not len(I): continue
             NR = acc(p['attributes']['NORMAL']).astype(np.float64) @ np.linalg.inv(W[:3, :3]).T if 'NORMAL' in p['attributes'] else np.zeros((len(G), 3)); NR /= np.maximum(np.linalg.norm(NR, axis=1, keepdims=True), 1e-12)
             G, NR = stretch(G, NR, real)
@@ -122,7 +144,8 @@ for key, lst in parts.items():
     for G, UV, I, NR, name in lst:
         used, I = np.unique(I.reshape(-1), return_inverse=True); I = I.reshape(-1, 3); G, UV, NR = G[used], UV[used], NR[used]
         G, UV, I, NR = weld(G, UV, I, NR); n = len(I); ext = (G.max(0) - G.min(0)).max()
-        cs = CS * (2.0 if FOLIAGE.match(name) else 1.0)
+        # (the dining chairs and the sofa finer: at CS their curved shells tore)
+        cs = CS * (2.0 if FOLIAGE.match(name) else 0.4 if SCALE.match(name) else 1.0)
         # (not the planting: its leaves are cut out of their texture, and moving their corners showed the texture's blue ground)
         if n > 200 and not FOLIAGE.match(name) and (ext < BIG or name.startswith('rock')):
             ck = np.c_[np.floor(G / cs), np.floor(UV * 6)].astype(np.int64); _, first, inv = np.unique(ck, axis=0, return_index=True, return_inverse=True)
@@ -198,7 +221,7 @@ for mid, t in add:
 print(len(add), 'floor gaps filled')
 # the pool is no floor (a fence round it); the game's basement: its floor (-3.2) under the house and the terrace
 # (the same footprint as BASE in js/core/maps/villa.js; not under the stair's lower flight and landing, which are their own floor)
-BASE = [(0.5, 24.5, -1.5, 16.5), (0.5, 17.5, 16.5, 19.5), (0.5, 9.0, 19.5, 21.42)]
+BASE = [(1.0, 24.5, -1.0, 16.5), (1.0, 17.5, 16.5, 19.5), (1.0, 9.0, 19.5, 21.42)]
 for k in range(FNZ):
     z = GZ0 + (k + 0.5) * F
     for (x0, x1, z0, z1) in BASE:
