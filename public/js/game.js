@@ -160,11 +160,11 @@ const loadScr = (() => {
   const sph = new THREE.Mesh(new THREE.SphereGeometry(1.6, 24, 16), new THREE.MeshBasicMaterial({ color: 0x06090e, side: THREE.BackSide, ...top })); sph.renderOrder = 1e6; g.add(sph);
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256; const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
   const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshBasicMaterial({ map: tx, ...top })); pl.position.z = -1.3; pl.renderOrder = 1e6 + 1; g.add(pl);
-  // the splash (q224): the game's banner above the line of text while the training room loads (img/splash.jpg, the store's hero art)
+  // the splash (q224): the game's banner above the line of text while the training room loads (img/splash.jpg, the store banner, 3:2)
   const bt = new THREE.TextureLoader().load('img/splash.jpg'); bt.colorSpace = THREE.SRGBColorSpace;
-  const ban = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.45), new THREE.MeshBasicMaterial({ map: bt, ...top, opacity: 0 })); ban.position.set(0, 0.2, -1.3); ban.renderOrder = 1e6 + 1; g.add(ban);
+  const ban = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 0.76), new THREE.MeshBasicMaterial({ map: bt, ...top, opacity: 0 })); ban.position.set(0, 0.12, -1.3); ban.renderOrder = 1e6 + 1; g.add(ban);
   g.visible = false; camera.add(g); let last = '';
-  return { banner(on, dt) { const m = ban.material; m.opacity = on ? Math.min(1, m.opacity + dt * 1.5) : 0; ban.visible = on; pl.position.y = on ? -0.2 : 0; pl.scale.setScalar(on ? 0.75 : 1); },
+  return { banner(on, dt) { const m = ban.material; m.opacity = on ? Math.min(1, m.opacity + dt * 1.5) : 0; ban.visible = on; pl.position.y = on ? -0.4 : 0; pl.scale.setScalar(on ? 0.7 : 1); },
     set(on, a = '', b = '') { g.visible = on; if (!on) return; const k = a + '|' + b; if (k === last) return; last = k; const c = cv.getContext('2d');
     c.clearRect(0, 0, 1024, 256); c.textAlign = 'center'; c.fillStyle = '#e8eef5'; c.font = 'bold 72px sans-serif'; c.fillText(a, 512, 105); c.fillStyle = '#9fb3c8'; c.font = '44px sans-serif'; c.fillText(b, 512, 190); tx.needsUpdate = true; } };
 })();
@@ -2139,7 +2139,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q224';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q225';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
