@@ -13,3 +13,9 @@ transmission glass and water redone as plain see-through materials.
 - "Modern Furniture Pack" by Udon-San (Sketchfab): https://sketchfab.com/3d-models/modern-furniture-pack-2dbe6b2092084e30b807c6b09910b83e (CC BY 4.0)
 
 Changes: pieces separated and turned to face forward, textures reduced; stretched in the game to fit their places.
+
+**tub.blx**: built by tools/villa_tub.py from
+- "Simple Hot Tub" by shirlanne (Sketchfab): https://sketchfab.com/3d-models/simple-hot-tub-c3e17734d05848759d6c1b0476f7cc17 (CC BY 4.0)
+
+Changes: its parts joined into one piece in metres, the drawn edge lines and a stray floor square removed, textures reduced;
+stretched in the game to fit its place in the spa.

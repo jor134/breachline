@@ -2,7 +2,8 @@
 // CC BY 4.0, prepared by tools/villa_kit.py); the basement's rooms are the game's (walls, floors, ceilings from the map). This adds
 // the land round the model's plot, the coast road below it, the cliff and the sea beyond, hills behind, the lamps, and the loose
 // furniture from "Modern Furniture Pack" by Udon-San (CC BY 4.0, tools/villa_furn.py) where the map asks for a p* piece. The
-// sea is our own, as on the mansion. Two looks: day, night.
+// sea is our own, as on the mansion. The spa's hot tub is "Simple Hot Tub" by shirlanne (CC BY 4.0, tools/villa_tub.py). Two
+// looks: day, night.
 import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid, envMap, pbrMats } from '../mats.js';
 import { ObfLoader } from '../store/obf.js';
@@ -60,14 +61,16 @@ export default {
   envs: { day: DAY, night: NIGHT },
   setTod(t) { tod = t === 'day' ? 'day' : 'night'; },
   // the pack's pieces draw nothing of the game's own (placeFurniture puts the model there); their collision is the map's box
-  furn: { psofa3: none, pdesk: none, ptable1: none, ptable2: none, ptable3: none, parmchair: none, pframechair: none, pcorner: none,
+  furn: { psofa3: none, pdesk: none, ptable1: none, ptable2: none, ptable3: none, parmchair: none, pframechair: none, pcorner: none, ptub: none,
     // the cinema's screen on the wall the sofas face: a thin dark case, the picture lit
     tv: ({ P, len, h }) => { P('fascia', 0, len, 0, 0.07, 0.85, h); P('tvscreen', 0.06, len - 0.06, 0.07, 0.076, 0.91, h - 0.06); } },
   // only the basement's walls are the game's: in the house the model's walls stand round its doors
   skipWall: w => w.f >= 0,
   load() {
     const get = url => new Promise(res => new ObfLoader().load(url, g => res(g.scene), undefined, () => res(null)));
-    return Promise.all(['models/villa/house.glb', 'models/villa/furn.glb'].map(get)).then(([house, furn]) => {
+    return Promise.all(['models/villa/house.glb', 'models/villa/furn.glb', 'models/villa/tub.glb'].map(get)).then(([house, furn, tub]) => {
+      // the spa's hot tub joins the furniture pack's pieces (placed and stretched the same way)
+      const t = tub && tub.getObjectByName('tub'); if (furn && t) furn.add(t);
       glowMats = []; const root = new THREE.Group();
       if (house) house.traverse(o => { if (!o.isMesh) return; const m = o.material;
         m.envMap = envMap; m.userData.env = m.envMapIntensity = 0.35; if (!pbrMats.includes(m)) pbrMats.push(m);
