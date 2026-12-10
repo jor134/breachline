@@ -43,6 +43,28 @@ export function makeUnlock() {
       if (it && it.price) U.price = new Intl.NumberFormat(undefined, { style: 'currency', currency: it.price.currency }).format(+it.price.value);
     } catch (e) { U.err = String(e && e.message || e); if (get('bl_full') === '1') U.owned = true; }   // offline: trust the last check
   })();
+  // Store check (q223, settings > STORE CHECK): asks Meta's store service everything again, fresh, and reports each answer or the
+  // exact error, for diagnosing purchases on a headset. Read only: buys nothing, changes no unlock.
+  U.check = async () => {
+    const L = [], er = e => (e && e.name ? e.name : 'Error') + ': ' + String(e && e.message || e), wait = (p, s = 10) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('no answer in ' + s + ' s'), { name: 'Timeout' })), s * 1000))]);
+    const dg = typeof window.getDigitalGoodsService === 'function';
+    L.push('Digital Goods API: ' + (dg ? 'present' : 'missing') + '   PaymentRequest: ' + (typeof PaymentRequest === 'function' ? 'present' : 'missing'));
+    L.push('Running as: ' + (document.referrer.startsWith('android-app://') ? document.referrer : matchMedia('(display-mode: standalone)').matches ? 'installed app' : 'browser tab'));
+    let svc = null;
+    if (dg) { try { svc = await wait(window.getDigitalGoodsService(STORE.billing)); L.push('Service: available'); } catch (e) { L.push('Service: ' + er(e)); } }
+    else L.push('Service: not available (no Digital Goods API here)');
+    if (svc) {
+      if (typeof svc.getLoggedInUserId !== 'function') L.push('Meta user id: getLoggedInUserId is missing');
+      else try { L.push('Meta user id: ' + JSON.stringify(await wait(svc.getLoggedInUserId()))); } catch (e) { L.push('Meta user id: ' + er(e)); }
+      try { const d = await wait(svc.getDetails([STORE.sku])) || [], it = d.find(x => skuOf(x) === STORE.sku);
+        L.push('Full game add-on (' + STORE.sku + '): ' + (it ? 'found, ' + (it.price ? it.price.value + ' ' + it.price.currency : 'no price') + (it.title ? ', "' + it.title + '"' : '') : 'not found, ' + d.length + ' item(s) returned')); }
+      catch (e) { L.push('Full game add-on (' + STORE.sku + '): ' + er(e)); }
+      try { const p = await wait(svc.listPurchases()) || []; L.push('Purchases: ' + p.length + ' item(s)' + (p.length ? ': ' + p.map(skuOf).join(', ') : '')); }
+      catch (e) { L.push('Purchases: ' + er(e)); }
+    }
+    L.push('At launch: ' + (U.err || 'no error') + '; owned ' + (U.owned ? 'yes' : 'no') + '; creator unlock ' + (U.dev ? 'yes' : 'no'));
+    return L;
+  };
   U.full = () => !U.gate || U.owned || U.dev;
   U.mapOk = id => U.full() || STORE.demoMaps.includes(id);
   // Meta's purchase dialog. Resolves true once the add-on is owned.

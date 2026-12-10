@@ -130,8 +130,11 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
   U.gate = what => { if (what === 'editor' ? unlock.full() : unlock.mapOk(what)) return false; showBuy(what === 'editor' ? 'editor' : 'map', 'board'); return true; };
   U.lockTag = id => unlock.mapOk(id) ? '' : '   [FULL GAME]';
   // the game redraws its own panels twice a second; while the start menu is up it redraws this instead
-  U.redraw = () => { if (S.panel === 'roomplayers') { if (U.pview.startsWith('pl:')) showPlayer(+U.pview.slice(3)); else showPlayers(); } else if (S.panel === 'tpad') showTestPad(); else if (S.panel === 'buy') showBuy(U.buyWhy, U.buyFrom); else if (S.panel === 'friend') showFriendPad(); else if (S.panel === 'keypad') showKeypad(); else if (S.panel === 'credits') showCredits(U.page); else if (S.panel === 'privacy') showPrivacy(); else if (S.panel === 'friends') showFriends(); else if (S.panel === 'friend1') showFriend1(); else if (S.panel === 'mm') showMatch(); else if (S.panel === 'qp') showQuick(); };
-  U.holdsPanel = () => ['roomplayers', 'keypad', 'friend', 'buy', 'online', 'friends', 'friend1', 'mm', 'qp', 'tpad', 'rooms', 'room1'].includes(S.panel) || S.panel === 'privacy' || (S.panel === 'credits' && U.prev);
+  U.redraw = () => { if (S.panel === 'storecheck') return showCheck();
+    if (S.panel === 'roomplayers') { if (U.pview.startsWith('pl:')) showPlayer(+U.pview.slice(3)); else showPlayers(); } else if (S.panel === 'tpad') showTestPad(); else if (S.panel === 'buy') showBuy(U.buyWhy, U.buyFrom); else if (S.panel === 'friend') showFriendPad(); else if (S.panel === 'keypad') showKeypad(); else if (S.panel === 'credits') showCredits(U.page); else if (S.panel === 'privacy') showPrivacy(); else if (S.panel === 'friends') showFriends(); else if (S.panel === 'friend1') showFriend1(); else if (S.panel === 'mm') showMatch(); else if (S.panel === 'qp') showQuick(); };
+  // the STORE CHECK panel (q223), redrawn from its last answers when the board refreshes
+  const showCheck = () => panel.draw('STORE CHECK', U.chk.sub, U.chk.lines, [['CHECK AGAIN', 'st:check'], ['BACK', 'st:checkback']]);
+  U.holdsPanel = () => ['roomplayers', 'keypad', 'friend', 'buy', 'online', 'friends', 'friend1', 'mm', 'qp', 'tpad', 'rooms', 'room1', 'storecheck'].includes(S.panel) || S.panel === 'privacy' || (S.panel === 'credits' && U.prev);
 
   // a 6-character room code typed on an on-panel keyboard (no system keyboard inside VR)
   function showKeypad(msg) {
@@ -327,6 +330,16 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
   U.act = act => {
     if (!act || !act.startsWith('st:')) return false;
     const [, what, arg] = act.split(':'); sfx.click();
+    // STORE CHECK (q223): what Meta's store service answers on this headset, fresh (unlock.js U.check)
+    if (what === 'check') {
+      S.panel = 'storecheck'; panel.mesh.visible = true; U.chk = { sub: 'Asking the Meta store...', lines: ['One moment.'] }; showCheck();
+      unlock.check().then(L => { const out = [];
+        for (const l of L) { let r = l; while (r.length > 54) { let i = r.lastIndexOf(' ', 54); if (i < 20) i = 54; out.push(r.slice(0, i)); r = '  ' + r.slice(i).trim(); } out.push(r); }
+        U.chk = { sub: 'Checked ' + new Date().toLocaleTimeString(), lines: out }; if (S.panel === 'storecheck') showCheck(); })
+        .catch(e => { U.chk = { sub: 'The check itself failed', lines: [String(e && e.message || e)] }; if (S.panel === 'storecheck') showCheck(); });
+      return true;
+    }
+    if (what === 'checkback') { back.settings(); return true; }
     if (what === 'word') { const [w, n] = call.split('-'); call = WORDS[(WORDS.indexOf(w) + 1) % WORDS.length] + '-' + n; saveCall(); afterSet(); }
     else if (what === 'num') { call = call.split('-')[0] + '-' + String(Math.floor(Math.random() * 90) + 10); saveCall(); afterSet(); }
     // voice: OFF -> ON asks for the microphone straight away (in the store app that is Android's permission prompt), so the question
