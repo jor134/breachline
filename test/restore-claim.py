@@ -6,7 +6,7 @@ MOCK = """
 window.__dgFail = true;
 window.getDigitalGoodsService = async () => ({
   getLoggedInUserId: async () => '5',
-  listPurchases: async () => { const e = new Error('clientAppUnavailable'); e.name = 'OperationError'; throw e; },
+  listPurchases: async () => { if (!window.__dgFail) return window.__buyer ? [{ itemId: 'full_game', purchaseToken: 'tok-123456789' }] : []; const e = new Error('clientAppUnavailable'); e.name = 'OperationError'; throw e; },
   getDetails: async () => { const e = new Error('clientAppUnavailable'); throw e; } });
 window.PaymentRequest = function () { this.show = () => window.__show(); };
 """
@@ -28,6 +28,10 @@ JS = """async () => {
   // RESTORE
   localStorage.clear(); U = makeUnlock(); await U.ready; out.restore = U.restore(); out.restoreClaim = (U.claim || '').split(':')[0];
   U = makeUnlock(); await U.ready; out.restoreKept = U.owned; out.sameId = U.claim.slice(8) === localStorage.getItem('ych_devid');
+  // q235: once Meta's purchase list can be read, its answer wins: the claim and a pending purchase are dropped, RESTORE refuses
+  window.__dgFail = false; localStorage.setItem('ych_pending', String(Date.now()));
+  U = makeUnlock(); await U.ready; out.metaOk = { owned: U.owned, claim: U.claim, claimKept: !!localStorage.getItem('ych_claim'), pendingKept: !!localStorage.getItem('ych_pending'), restore: U.restore() };
+  window.__buyer = true; localStorage.setItem('ych_claim', 'restore:x'); U = makeUnlock(); await U.ready; out.metaBuyer = { owned: U.owned, claimKept: !!localStorage.getItem('ych_claim') };
   return out; }"""
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(); errs = []

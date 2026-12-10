@@ -16,7 +16,7 @@ const headsetId = () => { let d = get('ych_devid'); if (!d) { d = 'dev:' + [...c
 const PEND_DAYS = 14;
 
 export function makeUnlock() {
-  const U = { gate: STORE.gate === 'iap', owned: false, token: '', uid: '', devTok: get('bl_devtok') || '', dev: get('bl_dev') === '1', store: false, svc: null, price: '', err: '', platform: 'web', steamMe: null };
+  const U = { gate: STORE.gate === 'iap', listOk: false, owned: false, token: '', uid: '', devTok: get('bl_devtok') || '', dev: get('bl_dev') === '1', store: false, svc: null, price: '', err: '', platform: 'web', steamMe: null };
   U.ready = (async () => {
     const code = new URLSearchParams(location.search).get('dev');
     if (code === 'off') { try { localStorage.removeItem('bl_dev'); localStorage.removeItem('bl_devtok'); localStorage.removeItem('bl_full'); } catch (e) { } U.dev = false; U.devTok = ''; history.replaceState(null, '', location.pathname); }   // ?dev=off: back to what a buyer sees
@@ -45,12 +45,14 @@ export function makeUnlock() {
       U.svc = await window.getDigitalGoodsService(STORE.billing); U.store = true;
       // the Meta user (app-scoped id): the server asks Meta whether this user owns the full game (needs the User ID grant in the Data Use Checkup; 0 = none)
       try { if (U.svc.getLoggedInUserId) { const id = String(await U.svc.getLoggedInUserId()); if (id && id !== '0') U.uid = id; } } catch (e) { }
-      const mine = (await U.svc.listPurchases()).find(p => skuOf(p) === STORE.sku); U.owned = !!mine; put('bl_full', U.owned ? '1' : '0');
+      const mine = (await U.svc.listPurchases()).find(p => skuOf(p) === STORE.sku); U.owned = !!mine; U.listOk = true; put('bl_full', U.owned ? '1' : '0');
       if (mine && mine.purchaseToken) U.token = mine.purchaseToken;   // quest-store: the account for friends (js/store/social.js)
       const it = (await U.svc.getDetails([STORE.sku])).find(d => skuOf(d) === STORE.sku);
       if (it && it.price) U.price = new Intl.NumberFormat(undefined, { style: 'currency', currency: it.price.currency }).format(+it.price.value);
     } catch (e) { U.err = String(e && e.message || e); if (get('bl_full') === '1') U.owned = true; }   // offline: trust the last check
-    // the stopgap: a purchase claimed on this headset (a restore, or a purchase the game closed during)
+    // the stopgap: a purchase claimed on this headset (a restore, or a purchase the game closed during). Only while Meta's
+    // purchase list can't be read: when it can, its answer wins and any claim (and a pending purchase) is dropped
+    if (U.listOk) { for (const k of ['ych_claim', 'ych_pending']) try { localStorage.removeItem(k); } catch (e) { } U.claim = ''; return; }
     U.claim = get('ych_claim') || '';
     const pend = +get('ych_pending') || 0;
     if (pend) {
@@ -108,6 +110,7 @@ export function makeUnlock() {
     put('bl_full', U.owned ? '1' : '0'); return U.owned;
   };
   // RESTORE (the second tap): a player who already paid claims the unlock on this headset
-  U.restore = () => { if (!U.store || U.owned) return U.owned; U.claim = 'restore:' + headsetId(); put('ych_claim', U.claim); U.owned = true; put('bl_full', '1'); return true; };
+  // (refused when Meta's purchase list was read and the add-on isn't in it: 'meta-no')
+  U.restore = () => { if (U.listOk && !U.owned) return 'meta-no'; if (!U.store || U.owned) return U.owned; U.claim = 'restore:' + headsetId(); put('ych_claim', U.claim); U.owned = true; put('bl_full', '1'); return true; };
   return U;
 }

@@ -104,7 +104,9 @@ export default {
       const dev = await readDevToken(env, b.dev), owns = dev ? 'dev' : b.uid ? await metaOwns(env, b.uid, STORE.sku, STORE.appId) : 'no user id';
       // Meta's answer decides; when Meta could not be asked (no user id from the headset, Meta down), a Quest app whose own store
       // lists the purchase is believed rather than locking a buyer out of online missions (q211; the check logs as 'headset')
-      const unsure = owns !== 'yes' && owns !== 'no' && owns !== 'dev', trustHeadset = unsure && b.plat === 'quest' && !!b.owned && typeof b.token === 'string' && b.token.length > 8;
+      // q235: only when the headset gave no usable Meta user id (the store app's "5"): with a valid id Meta's answer decides alone,
+      // and a headset's claim (its own store's word, a restore) is ignored even when Meta could not be reached
+      const trustHeadset = owns === 'no user id' && b.plat === 'quest' && !!b.owned && typeof b.token === 'string' && b.token.length > 8;
       const full = owns === 'yes' || owns === 'dev' || trustHeadset || freeNow();
       // (q234: b.claim says when that purchase is the headset's own claim, a restore or a purchase the game closed during; logged apart)
       const ck = ['pending', 'restore'].includes(b.claim) ? b.claim : '';

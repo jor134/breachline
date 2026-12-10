@@ -60,6 +60,10 @@ a.ws.close(); await sleep(200); assert.equal(rooms.get('ABCDEF').timer, null, 'r
   const claim = await me({ token: 'dev:claim-headset-5', uid: '5', plat: 'quest', owned: true, claim: 'restore' }), denied = await me({ token: 'dev:claim-headset-6', uid: '222222222', plat: 'quest', owned: true, claim: 'restore' });
   assert.ok(claim.full && claim.pass && claim.check === 'no user id', 'a claim without a Meta user: a pass'); assert.ok(!denied.full && !denied.pass, 'Meta says no: no pass');
   assert.ok(!(await me({ token: 'dev:claim-headset-7', uid: '5', plat: 'web', owned: true, claim: 'restore' })).full, 'only from the Quest app');
+  // q235: a valid Meta user id means Meta decides, even when Meta can't be reached: the headset's word is ignored
+  { const f0 = globalThis.fetch; globalThis.fetch = async (u, o) => String(u).includes('graph.oculus.com') ? { status: 500, json: async () => ({ error: { message: 'down' } }) } : f0(u, o);
+    const down = await me({ token: 'dev:claim-headset-8', uid: '333333333', plat: 'quest', owned: true, claim: 'restore' }); globalThis.fetch = f0;
+    assert.ok(!down.full && !down.pass && /^meta error 500/.test(down.check), 'Meta unreachable with a valid user id: no pass from a headset claim'); }
   const j2 = async path => { const r = await worker.fetch(req(path), env2); const msgs = []; r.webSocket.addEventListener('message', e => msgs.push(JSON.parse(e.data))); return { ws: r.webSocket, msgs }; };
   const host = await j2('/ws/GATEAA?name=Host&t=' + encodeURIComponent(demo.ticket)), buyer = await j2('/ws/GATEAA?name=Buyer&t=' + encodeURIComponent(owner.ticket) + '&fp=' + encodeURIComponent(owner.pass));
   const thief = await j2('/ws/GATEAA?name=Thief&t=' + encodeURIComponent(demo.ticket) + '&fp=' + encodeURIComponent(owner.pass)); await sleep(100);
