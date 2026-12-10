@@ -8,7 +8,8 @@ import { RELEASE_AT } from '../core/level.js';
 
 const T = s => Date.parse(s);
 // pages a news button opens (outside the game: the headset leaves VR for the browser)
-export const LINKS = { discord: 'https://discord.gg/y3xWJghpAd' };
+// store: the game's page on the Meta Horizon Store (reviews are left there); on a Quest it opens in the store
+export const LINKS = { discord: 'https://discord.gg/y3xWJghpAd', store: 'https://www.meta.com/experiences/1766163904906396/' };
 const mapsOut = T(RELEASE_AT.stadium || '2026-12-13T00:00:00-05:00');
 const freeEnds = T('2026-12-11T13:00:00-05:00');
 export const NEWS = [
@@ -16,7 +17,7 @@ export const NEWS = [
   { to: mapsOut, head: 'NEW MISSIONS 13 DEC', text: 'Three missions join the full game: the stadium, the winery and the bank.', imgs: ['stadium', 'winery', 'bank'] },
   { from: mapsOut, to: T('2027-01-31T00:00:00-05:00'), head: 'OUT NOW: THREE NEW MISSIONS', text: 'The stadium, the winery and the bank are in the full game.', imgs: ['stadium', 'winery', 'bank'] },
   { head: 'JOIN US ON DISCORD', text: 'Get help, report bugs, suggest features and find a squad.', btn: ['JOIN THE DISCORD', 'link:discord'] },
-  { to: T('2027-03-31T00:00:00-04:00'), head: 'PLEASE LEAVE A REVIEW', text: "Even if you're only playing the demo, a review on the Meta store helps more than you'd think. We're a small team with big ambitions, and every review gets read." },
+  { to: T('2027-03-31T00:00:00-04:00'), head: 'PLEASE LEAVE A REVIEW', text: "Even if you're only playing the demo, a review on the Meta store helps more than you'd think. We're a small team with big ambitions, and every review gets read." , btn: ['REVIEW ON THE META STORE', 'link:store'] },
   { to: T('2027-01-31T00:00:00-05:00'), head: 'COMING THROUGH THE HOLIDAYS', text: 'Better physics, graphics and animations on every map.' },
 ];
 
