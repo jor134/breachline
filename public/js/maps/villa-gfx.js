@@ -7,7 +7,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid, envMap, pbrMats } from '../mats.js';
 import { ObfLoader } from '../store/obf.js';
 import { gfxMode } from '../store/gfxmode.js';
-import { H, FURNITURE, YARD } from '../core/maps/villa.js';
+import { H, FURNITURE, YARD, FRONT } from '../core/maps/villa.js';
 
 let tod = 'night', glowMats = [];
 // lamps [x, y, z, intensity, range]: the living room, the kitchen, the east rooms, the bedrooms, the basement hall and rooms, the
@@ -60,7 +60,9 @@ export default {
   envs: { day: DAY, night: NIGHT },
   setTod(t) { tod = t === 'day' ? 'day' : 'night'; },
   // the pack's pieces draw nothing of the game's own (placeFurniture puts the model there); their collision is the map's box
-  furn: { psofa3: none, pdesk: none, ptable1: none, ptable2: none, ptable3: none, parmchair: none, pframechair: none, pcorner: none },
+  furn: { psofa3: none, pdesk: none, ptable1: none, ptable2: none, ptable3: none, parmchair: none, pframechair: none, pcorner: none,
+    // the cinema's screen on the wall the sofas face: a thin dark case, the picture lit
+    tv: ({ P, len, h }) => { P('fascia', 0, len, 0, 0.07, 0.85, h); P('tvscreen', 0.06, len - 0.06, 0.07, 0.076, 0.91, h - 0.06); } },
   // only the basement's walls are the game's: in the house the model's walls stand round its doors
   skipWall: w => w.f >= 0,
   load() {
@@ -81,18 +83,21 @@ export default {
   noCast: ['asphalt', 'roadline', 'lawn', 'cliff'],
   outer: () => 'stone',
   inner: w => 'plaster',
-  door: d => d.exterior ? 'walnut' : d.f < 0 ? 'door' : 'door',
+  door: d => d.roll ? 'garage' : d.exterior ? 'walnut' : 'door',
   mats(M) {
     if (M.lawn) return;
     const S = (t, gl) => sheen({ map: t }, gl);
     Object.assign(M, {
       lawn: S(tex('#5f6b3e', 4000, grid(1, 1, 'rgba(40,50,20,0.15)')), 'matte'), asphalt: S(tex('#3a3c3f', 9000), 'matte'), roadline: sheen({ color: 0xe8e8e0 }, 'matte'),
       cliff: S(tex('#8a7a66', 2400, grid(1, 2, 'rgba(60,50,40,0.35)', true)), 'matte'),
+      garage: S(tex('#c9c9c4', 1500), 'satin'), tvscreen: new THREE.MeshBasicMaterial({ color: 0x24486a }),
     });
   },
   look(night) { for (const m of glowMats) m.emissiveIntensity = night ? 0.15 : 1; },
   scenery({ b, hills, hillM }) {
     const flat = (m, x0, x1, z0, z1, y, s = 0.2) => b(m).quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], s);
+    // beside and over the front door, where the model's own leaf was
+    for (const [x0, x1, y0, y1] of FRONT.panels) b('walnut').box(x0, x1, y0, y1, FRONT.z0, FRONT.z1);
     // the land round the model's plot: the hillside behind and to the sides, a little under the model's own ground
     flat('lawn', -300, 300, -300, 41.3, -3.45, 0.05);   // under it all: no sky through the gaps at the model's ragged edges
     flat('lawn', -300, 300, -300, -21.7, -1.35, 0.05); flat('lawn', -300, -13.4, -21.7, 41.3, -3.3, 0.05); flat('lawn', 34.4, 300, -21.7, 41.3, -1.0, 0.05);

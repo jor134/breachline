@@ -256,7 +256,9 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
   }
   // walls: plaster inside, the map's cladding outside, glass with dark mullions
   for (const w of level.boxes) {
-    if ((w.kind === 'wall' || w.kind === 'lintel') && G.skipWall && G.skipWall(w)) continue;   // a map whose own model has the walls round a door (the villa's house)
+    if ((w.kind === 'wall' || w.kind === 'lintel') && G.skipWall && G.skipWall(w)) continue;
+    // a pane of the map's own model (drawn by it): only its collision is the game's
+    if (w.kind === 'glass' && w.model) continue;   // a map whose own model has the walls round a door (the villa's house)
     if (w.kind === 'wall' || w.kind === 'lintel') {
       const wall = w.kind === 'wall', hz = wall ? w.horiz : (w.z1 - w.z0 < 0.3 && w.x1 - w.x0 > 0.3), out = w.out || '';
       // Only faces that can be seen are drawn: an end buried in a crossing wall has no end face, so no two surfaces share a plane (that was the flicker).
@@ -352,6 +354,12 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
       const leaf = new THREE.Mesh(new THREE.BoxGeometry(len, h, 0.2), mats); leaf.position.set(len / 2, h / 2, 0); g.add(leaf); leaf.castShadow = leaf.receiveShadow = true;
       if (!d.solid) for (const sg of [1, -1]) { const c = new THREE.Mesh(new THREE.PlaneGeometry(len * 0.96, h * 0.9), crackMat()); c.position.set(len / 2, h * 0.5, sg * 0.103); if (sg < 0) c.rotation.y = Math.PI; c.userData.crack = true; g.add(c); }
       handle.visible = false; g.add(handle);
+    } else if (d.roll) {
+      // an overhead garage door: hung from its head, it tips up and in under the ceiling (game.js); ribbed in five sections
+      g.position.y = d.y + h; const gm = MATS[G.door ? G.door(d) : 'door'] || MATS.door;
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(len - 0.03, h - 0.02, 0.05), gm); leaf.position.set(len / 2, -h / 2, 0); g.add(leaf); leaf.castShadow = leaf.receiveShadow = true;
+      for (let i = 1; i < 5; i++) for (const sg of [1, -1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(len - 0.06, 0.03, 0.012), MATS.fascia || gm); r.position.set(len / 2, -h * i / 5, sg * 0.03); g.add(r); }
+      handle.position.set(len / 2, -h + 0.25, 0); g.add(handle);
     } else {
       const leaf = new THREE.Mesh(new THREE.BoxGeometry(len - 0.03, h - 0.02, d.hidden ? 0.2 : 0.05), d.hidden ? MATS.stone : MATS[G.door ? G.door(d) : 'door']); leaf.position.set(len / 2, h / 2, 0); g.add(leaf);
       handle.position.set(len - 0.12, 1.0, 0); handle.visible = !d.hidden; g.add(handle); leaf.castShadow = leaf.receiveShadow = true;

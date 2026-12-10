@@ -145,16 +145,18 @@ export function buildLevel(id = 'mansion') {
     // between the cut and the opening are filled (a jamb to the door's head, or full height beside a gap) and the lintel spans the
     // whole cut, so there is no slit beside a door or above it
     const a0 = hz ? x0 : z0, a1 = hz ? x1 : z1, S = Math.floor(a0 / U + 1e-6) * U, E = Math.ceil(a1 / U - 1e-6) * U, line = hz ? z0 : x0;
-    const jamb = (u0, u1, capA, capB) => { if (u1 - u0 < 0.01) return; const y1 = f * H + (kind === 'gap' ? H : DOOR_H);
+    // an overhead garage door ('door' tagged 'garage'): 2.5 m high, one leaf that tips up under the ceiling
+    const roll = kind === 'door' && tag === 'garage', DH = roll ? 2.5 : DOOR_H;
+    const jamb = (u0, u1, capA, capB) => { if (u1 - u0 < 0.01) return; const y1 = f * H + (kind === 'gap' ? H : DH);
       boxes.push(hz ? { f, kind: 'wall', ext: !!out, out, capA, capB, horiz: true, x0: u0, x1: u1, z0: line - T / 2, z1: line + T / 2, y0: f * H, y1 }
         : { f, kind: 'wall', ext: !!out, out, capA, capB, horiz: false, x0: line - T / 2, x1: line + T / 2, z0: u0, z1: u1, y0: f * H, y1 }); };
     jamb(S, a0, false, true); jamb(a1, E, true, false);
     const l0 = Math.min(S, a0), l1 = Math.max(E, a1);
-    if (kind !== 'gap') boxes.push({ f, kind: 'lintel', out, x0: hz ? l0 : x0 - T / 2, x1: hz ? l1 : x0 + T / 2, z0: hz ? z0 - T / 2 : l0, z1: hz ? z0 + T / 2 : l1, y0: f * H + DOOR_H, y1: f * H + H });
+    if (kind !== 'gap') boxes.push({ f, kind: 'lintel', out, x0: hz ? l0 : x0 - T / 2, x1: hz ? l1 : x0 + T / 2, z0: hz ? z0 - T / 2 : l0, z1: hz ? z0 + T / 2 : l1, y0: f * H + DH, y1: f * H + H });
     if (kind === 'door' || kind === 'panel') {
       const d = kind === 'panel' ? T / 2 : 0.04;
-      addDoor({ f, x0, z0, x1, z1, horiz: hz, h: DOOR_H, hidden: tag === 'hidden', sealed: tag === 'sealed' || kind === 'panel', panel: kind === 'panel', extPanel: kind === 'panel' && tag === 'ext', cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, y: f * H, exterior: kind !== 'panel' && !!tag,
-        box: { kind: 'door', x0: hz ? x0 : x0 - d, x1: hz ? x1 : x0 + d, z0: hz ? z0 - d : z0, z1: hz ? z0 + d : z1, y0: f * H, y1: f * H + DOOR_H } });
+      addDoor({ f, x0, z0, x1, z1, horiz: hz, h: DH, roll, hidden: tag === 'hidden', sealed: tag === 'sealed' || kind === 'panel', panel: kind === 'panel', extPanel: kind === 'panel' && tag === 'ext', cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, y: f * H, exterior: kind !== 'panel' && !!tag,
+        box: { kind: 'door', x0: hz ? x0 : x0 - d, x1: hz ? x1 : x0 + d, z0: hz ? z0 - d : z0, z1: hz ? z0 + d : z1, y0: f * H, y1: f * H + DH } });
     }
   }
   const merge = (set, kind, th) => {
@@ -259,7 +261,8 @@ export function buildLevel(id = 'mansion') {
   // renderer draws it (gfx.js: base 0 for a door across x, -90 degrees across z, times its swing). Its box is the leaf's footprint,
   // 6 cm thick, as tall as the door. Panels, windows, lifts and double container doors keep none.
   for (const d of doors) {
-    if (d.panel || d.win || d.lift !== undefined || d.pad !== undefined) continue;
+    // (an open garage door is overhead: nothing in the way)
+    if (d.panel || d.win || d.lift !== undefined || d.pad !== undefined || d.roll) continue;
     const len = d.horiz ? d.x1 - d.x0 : d.z1 - d.z0, th = (d.horiz ? 0 : -Math.PI / 2) + (d.swing || 1) * 1.65, ex = d.x0 + len * Math.cos(th), ez = d.z0 - len * Math.sin(th);
     d.leafOpen = { x0: Math.min(d.x0, ex) - 0.03, x1: Math.max(d.x0, ex) + 0.03, z0: Math.min(d.z0, ez) - 0.03, z1: Math.max(d.z0, ez) + 0.03, y0: d.box.y0, y1: d.box.y0 + (d.h || DOOR_H), kind: 'door' };
   }

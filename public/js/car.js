@@ -31,7 +31,7 @@ export async function loadParkedCars(scene, list) {
   const byKind = new Map(); for (const c of list) { const k = kinds[c.kind] ? c.kind : 'sedan'; if (!byKind.has(k)) byKind.set(k, []); byKind.get(k).push(c); }
   for (const [k, cars] of byKind) for (const [geo, mt] of kinds[k]) {
     const im = new THREE.InstancedMesh(geo, mt, cars.length);
-    cars.forEach((c, i) => { m.compose(new THREE.Vector3(c.x, 0, c.z), qt.setFromAxisAngle(Y, c.turn), one); im.setMatrixAt(i, m); });
+    cars.forEach((c, i) => { m.compose(new THREE.Vector3(c.x, c.y || 0, c.z), qt.setFromAxisAngle(Y, c.turn), one); im.setMatrixAt(i, m); });
     im.castShadow = !mt.transparent; im.receiveShadow = true; group.add(im);
   }
   scene.add(group); return group;

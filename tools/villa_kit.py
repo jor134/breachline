@@ -6,7 +6,7 @@
 #      stays; the loose furniture, fittings, planting and rocks keep their real size and only move with the stretch. The house
 #      lies within about x 0..22.5, z 6..21; the street and garage at y -3.2 on the south (+z), the pool terrace on the north;
 #   2. drops the car (a real make), the trees and the bonsai (the game plants its own), the door leaves and the glass of the doors
-#      the squad uses (the game hangs its own doors; the living room's middle slider stands open), the kitchen's spice rack and
+#      the squad uses and the front door's leaf (the game hangs its own doors), the kitchen's spice rack and
 #      colander (tens of thousands of triangles for a few jars) and the garage door (left open: the street-level way in), and
 #      empties the model's basement under the house and terrace (the game builds its own rooms there), and opens the living floor's
 #      slab over the stair's lower flight;
@@ -32,12 +32,22 @@ def stretch(G, NR, real):
     return G, NR
 CS, BIG, TILE = float(os.environ.get('CS', 0.035)), float(os.environ.get('BIG', 4.0)), 20.0
 # what goes: the car, the model's trees (positions kept for the game's own), the door leaves, the jars, the garage door
-DROP = re.compile(r'^(Porsche|Oak\+Tree|DogwoodTree|Bonsai|Door)(\.\d+)?_|Faucet1(\.\d+)?_(Spice|SpicyRack|Salt|Oregano|Cayenne|BlackPepper|Sink3Colander|Sink3Gird|Cable)|^Plane(\.\d+)?_synthetic_wood|^Cube\.(018_Chrome|021_Glass|023_Glass|023_Chrome|024_Chrome|024_Glass|001_Glass|020_Glass)_')
+DROP = re.compile(r'^(Porsche|Oak\+Tree|DogwoodTree|Bonsai|Door)(\.\d+)?_|Faucet1(\.\d+)?_(Spice|SpicyRack|Salt|Oregano|Cayenne|BlackPepper|Sink3Colander|Sink3Gird|Cable)|^Plane(\.\d+)?_synthetic_wood|^Cube\.(018_Chrome|021_Glass|023_Glass|023_Chrome|024_Chrome|024_Glass|020_Glass|018_Wood049)_')
 TREES = re.compile(r'^(Oak\+Tree|DogwoodTree|Bonsai)')
-# the model's basement under the house and the terrace: emptied (the game's rooms); the stair down stays
-BASEDEL = (0.65, 17.55, -1.8, 15.0)
+# the model's basement under the house and the terrace: emptied (the game's rooms; the same footprint as BASE in
+# js/core/maps/villa.js, in the stretched frame, 10 cm in from its edges so the facades on them stay); the stair down stays.
+# Out of it, the garden and the ground stay (q226: a box round it all took the front garden's ground beside the garage).
+BASE = [(0.5, 24.5, -1.5, 16.5), (0.5, 17.5, 16.5, 19.5), (0.5, 9.0, 19.5, 21.42)]
+def inbase(c, e=0.1):
+    # (within e of the footprint's outer edge is out; not where two of its rectangles meet)
+    def isin(x, z): return np.any([(x > r[0]) & (x < r[1]) & (z > r[2]) & (z < r[3]) for r in BASE], axis=0)
+    x, z = c[:, 0] * K, c[:, 2] * K
+    return isin(x, z) & isin(x + e, z) & isin(x - e, z) & isin(x, z + e) & isin(x, z - e)
+# bigger than modelled: the dining set and the living room's sofa (q226: small beside a person), across and a little up
+SCALE = re.compile(r'^(DiningTable|Cylinder_Couch)')
+SCXZ, SCY = 1.25, 1.1
 # the living floor's slab over the stair's lower flight and half landing (the model closes it over them: 1.4 m of headroom)
-SLABCUT = (9.15, 11.05, 10.9, 13.3, -0.45, 0.05)
+SLABCUT = (9.15, 11.05, 10.84, 13.3, -0.45, 0.05)
 # and the garage's doorway (the model hangs plaster in it, behind its door)
 CUTS = [SLABCUT, (0.7, 5.66, 14.8, 15.3, -3.3, -0.3)]
 def incut(c): return np.any([(c[:, 0] > b[0]) & (c[:, 0] < b[1]) & (c[:, 2] > b[2]) & (c[:, 2] < b[3]) & (c[:, 1] > b[4]) & (c[:, 1] < b[5]) for b in CUTS], axis=0)
@@ -60,6 +70,7 @@ def loc(n):
     if 'matrix' in n: return np.array(n['matrix']).reshape(4, 4).T
     M = np.eye(4); M[:3, :3] = qm(n.get('rotation', [0, 0, 0, 1])) * np.array(n.get('scale', [1, 1, 1])); M[:3, 3] = n.get('translation', [0, 0, 0]); return M
 
+WFRAME = next(i for i, m in enumerate(j['materials']) if m.get('name') == 'WindowFrame')
 parts = {}; solids = []; floorsT = []; glassT = []; trees = []; waterT = []
 def walk(i, W):
     n = j['nodes'][i]; W = W @ loc(n); name = n.get('name', '')
@@ -68,19 +79,29 @@ def walk(i, W):
         Gs = [S * ((np.c_[acc(p['attributes']['POSITION']).astype(np.float64), np.ones(j['accessors'][p['attributes']['POSITION']]['count'])] @ W.T)[:, :3] + OFF) for p in prims]
         # a real-size piece moves by its middle (all its parts together)
         real = np.concatenate(Gs).mean(0) if REAL.match(name) and Gs else None
+        foot = np.concatenate(Gs)[:, 1].min() if Gs else 0.0
         for p, G in zip(prims, Gs):
             I = (acc(p['indices']).reshape(-1) if 'indices' in p else np.arange(len(G))).reshape(-1, 3).astype(np.int64)
             if np.linalg.det(W[:3, :3]) < 0: I = I[:, ::-1]
             if TREES.match(name): trees.append(stretch(G[I].reshape(-1, 3), None, None)[0]); continue
             if DROP.search(name): continue
             mi = p.get('material', 0); mname = j['materials'][mi].get('name', '')
+            # the stair's glass sides: solid, finished like the window frames (q226: a wall, not glazing, beside the stair)
+            if name.startswith('Stair') and mname in GLASSM: mi = WFRAME; mname = 'WindowFrame'
             # (the cuts are in the unstretched frame)
             if not name.startswith('Stair'):
-                c = G[I].mean(1); gone = (c[:, 0] > BASEDEL[0]) & (c[:, 0] < BASEDEL[1]) & (c[:, 2] > BASEDEL[2]) & (c[:, 2] < BASEDEL[3]) & (c[:, 1] < -0.3)
+                # in the basement: a face whose middle is under the living floor, or one that hangs below it without reaching
+                # 30 cm over it (the slivers of the model's own basement walls that crossed the game's hall)
+                T0 = G[I]; c = T0.mean(1); low = (c[:, 1] < -0.3) | ((T0[:, :, 1].min(1) < -0.5) & (T0[:, :, 1].max(1) < 0.3))
+                gone = inbase(c) & low
                 gone |= incut(c); I = I[~gone]
             if not len(I): continue
             NR = acc(p['attributes']['NORMAL']).astype(np.float64) @ np.linalg.inv(W[:3, :3]).T if 'NORMAL' in p['attributes'] else np.zeros((len(G), 3)); NR /= np.maximum(np.linalg.norm(NR, axis=1, keepdims=True), 1e-12)
             G, NR = stretch(G, NR, real)
+            if real is not None and SCALE.match(name):
+                mid = real.copy(); mid[[0, 2]] *= K; sc = np.array([SCXZ, SCY, SCXZ])
+                G = G - [mid[0], foot, mid[2]]; G = G * sc + [mid[0], foot, mid[2]]
+                NR = NR / sc; NR /= np.maximum(np.linalg.norm(NR, axis=1, keepdims=True), 1e-12)
             UV = acc(p['attributes']['TEXCOORD_0']).astype(np.float64) if 'TEXCOORD_0' in p['attributes'] else np.zeros((len(G), 2))
             parts.setdefault(mi, []).append((G, UV, I, NR, name))
             T = G[I]
@@ -102,7 +123,8 @@ for key, lst in parts.items():
         used, I = np.unique(I.reshape(-1), return_inverse=True); I = I.reshape(-1, 3); G, UV, NR = G[used], UV[used], NR[used]
         G, UV, I, NR = weld(G, UV, I, NR); n = len(I); ext = (G.max(0) - G.min(0)).max()
         cs = CS * (2.0 if FOLIAGE.match(name) else 1.0)
-        if n > 200 and (ext < BIG or FOLIAGE.match(name) or name.startswith('rock')):
+        # (not the planting: its leaves are cut out of their texture, and moving their corners showed the texture's blue ground)
+        if n > 200 and not FOLIAGE.match(name) and (ext < BIG or name.startswith('rock')):
             ck = np.c_[np.floor(G / cs), np.floor(UV * 6)].astype(np.int64); _, first, inv = np.unique(ck, axis=0, return_index=True, return_inverse=True)
             I2 = inv.reshape(-1)[I]; ok = (I2[:, 0] != I2[:, 1]) & (I2[:, 1] != I2[:, 2]) & (I2[:, 0] != I2[:, 2]); I2 = I2[ok]
             cnt = np.bincount(inv.reshape(-1))[:, None]
@@ -157,6 +179,23 @@ for c, h in zip(cid, fh):
     lst = HFf.setdefault(int(c), [])
     if not lst or all(abs(h - q) > 0.25 for q in lst):
         if len(lst) < 8: lst.append(float(h))
+# a 5 cm row with no floor between two that join (a stair's nosing, a joint in a floor): filled, so the steps join up (q226:
+# the stairs' flights fell apart at such rows, and a riser's row became a wall halfway up)
+add = []
+for c, fls in HFf.items():
+    k, i = divmod(c, FNX)
+    for dk, di in ((2, 0), (0, 2)):
+        o = HFf.get((k + dk) * FNX + i + di)
+        if not o: continue
+        mid = (k + dk // 2) * FNX + i + di // 2; m = HFf.get(mid, [])
+        for h in fls:
+            for q in o:
+                t = max(h, q)
+                if abs(h - q) <= 0.35 and not any(abs(t - x) <= 0.2 for x in m): add.append((mid, t))
+for mid, t in add:
+    lst = HFf.setdefault(mid, [])
+    if all(abs(t - x) > 0.2 for x in lst) and len(lst) < 8: lst.append(t)
+print(len(add), 'floor gaps filled')
 # the pool is no floor (a fence round it); the game's basement: its floor (-3.2) under the house and the terrace
 # (the same footprint as BASE in js/core/maps/villa.js; not under the stair's lower flight and landing, which are their own floor)
 BASE = [(0.5, 24.5, -1.5, 16.5), (0.5, 17.5, 16.5, 19.5), (0.5, 9.0, 19.5, 21.42)]
@@ -295,26 +334,40 @@ def put(arr, target=None):
     views.append(v); out.extend(arr.tobytes()); return len(views) - 1
 def add_acc(arr, ct, typ, target=34962):
     a = {'bufferView': put(arr, target), 'componentType': ct, 'count': len(arr), 'type': typ}; accs.append(a); return len(accs) - 1
-def add_img(ii, ntri):
+LEAFM = re.compile(r'^(trop_leav|ferns|PDM_)')
+def leafcut(im):
+    # the planting's leaves are photographs on a plain ground (black, blue, white, pink) with no alpha in the model: the leaf is
+    # kept (green, or the red-brown of its veins and stem), the ground cut away, small gaps in the leaf closed
+    from PIL import ImageFilter
+    a = np.asarray(im.convert('RGB')).astype(int); r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    m = ((g > b + 6) & (g >= r * 0.8) & (g > 30)) | ((r > g) & (r > b + 45) & (g > 40))
+    M = Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))
+    out = im.convert('RGBA'); out.putalpha(M); return out
+def add_img(ii, ntri, leaf=False):
     if ii in imgmap: return imgmap[ii]
     bv = j['bufferViews'][j['images'][ii]['bufferView']]; o = bv.get('byteOffset', 0); im = Image.open(io.BytesIO(B[o:o + bv['byteLength']]))
+    if leaf: im = leafcut(im)
     alpha = im.mode in ('RGBA', 'LA', 'P') and np.array(im.convert('RGBA'))[:, :, 3].min() < 250
     lim = 512 if ntri > 2000 else 256 if ntri > 300 else 128; w, h = im.size; k = min(1.0, lim / max(w, h)); im = im.resize((max(8, int(w * k)), max(8, int(h * k))), Image.LANCZOS)
     buf = io.BytesIO()
-    if alpha: im.convert('RGBA').quantize(256, method=Image.FASTOCTREE).save(buf, 'PNG', optimize=True); mime = 'image/png'
+    if alpha:
+        # the cut-away texels take the leaves' own colour (they showed as the texture's blue ground along every edge)
+        a = np.array(im.convert('RGBA')); cut = a[:, :, 3] < 128
+        if (~cut).any(): a[cut, :3] = a[~cut, :3].mean(0).astype(np.uint8)
+        Image.fromarray(a, 'RGBA').quantize(256, method=Image.FASTOCTREE).save(buf, 'PNG', optimize=True); mime = 'image/png'
     else: im.convert('RGB').save(buf, 'JPEG', quality=82); mime = 'image/jpeg'
     imgs.append({'bufferView': put(np.frombuffer(buf.getvalue(), np.uint8)), 'mimeType': mime}); texs.append({'source': len(imgs) - 1, 'sampler': 0})
     imgmap[ii] = (len(texs) - 1, alpha); return imgmap[ii]
-TWO = re.compile(r'^(GG05|ferns|trop_leav|Glass|Glassend|Water|Plane|PDM|LC_)')
 for key, (G, UV, I, NR) in sorted(merged.items()):
     if not len(I): continue
     m = j['materials'][key]; nm = m.get('name', 'm'); pb = m.get('pbrMetallicRoughness', {}); col = list(pb.get('baseColorFactor', [1, 1, 1, 1]))
-    o = {'name': nm, 'doubleSided': bool(TWO.match(nm)), 'pbrMetallicRoughness': {'baseColorFactor': col, 'metallicFactor': 0.0, 'roughnessFactor': 0.75}}
+    # every face from both sides: much of the model is wound inside out (the kitchen island's top, the dining chairs, the sofa)
+    o = {'name': nm, 'doubleSided': True, 'pbrMetallicRoughness': {'baseColorFactor': col, 'metallicFactor': 0.0, 'roughnessFactor': 0.75}}
     if nm in GLASSM: o['pbrMetallicRoughness']['baseColorFactor'] = [0.62, 0.72, 0.74, 0.28]; o['alphaMode'] = 'BLEND'; o['pbrMetallicRoughness']['roughnessFactor'] = 0.1; o['extras'] = {'kind': 'glass'}
     elif nm == 'Water': o['pbrMetallicRoughness']['baseColorFactor'] = [0.45, 0.75, 0.85, 0.75]; o['alphaMode'] = 'BLEND'; o['pbrMetallicRoughness']['roughnessFactor'] = 0.05; o['extras'] = {'kind': 'water'}
     elif nm in ('Chrome', 'Gold', 'Sink3Metal', 'Sink3OutMetal', 'Sink2Metal', 'Faucet2Brass', 'BlackMettal'): o['pbrMetallicRoughness']['metallicFactor'] = 0.6; o['pbrMetallicRoughness']['roughnessFactor'] = 0.3
     if 'baseColorTexture' in pb and nm not in GLASSM:
-        t, alpha = add_img(j['textures'][pb['baseColorTexture']['index']]['source'], len(I)); o['pbrMetallicRoughness']['baseColorTexture'] = {'index': t}
+        t, alpha = add_img(j['textures'][pb['baseColorTexture']['index']]['source'], len(I), bool(LEAFM.match(nm))); o['pbrMetallicRoughness']['baseColorTexture'] = {'index': t}
         if alpha and nm != 'Water': o['alphaMode'] = 'MASK'; o['alphaCutoff'] = 0.5; o['doubleSided'] = True
     if m.get('alphaMode') == 'BLEND' and nm not in GLASSM and nm != 'Water' and nm != 'Carpet_Plush_Charcoal': o['alphaMode'] = 'BLEND'
     if m.get('emissiveFactor'): o['emissiveFactor'] = m['emissiveFactor']
