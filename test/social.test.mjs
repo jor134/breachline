@@ -6,6 +6,9 @@ globalThis.WebSocketPair = class { constructor() { const a = new Sock(), b = new
 const RealResponse = globalThis.Response;
 globalThis.Response = class { constructor(body, init = {}) { this.body = body; Object.assign(this, init); this.status = init.status || 200; } async json() { return JSON.parse(this.body); } };
 const { default: worker, Room, Social } = await import('../src/worker.js');
+// (the rooms and game pages answer Quest headsets only, src/gate.js: these requests come from one unless they say otherwise)
+const { STORE } = await import('../public/js/store/config.js'); STORE.freeUntil = '';   // (no free weekend in the tests)
+const _wf = worker.fetch.bind(worker); worker.fetch = (req, env, ...r) => { if (req && req.headers && !req.headers.has('User-Agent')) req.headers.set('User-Agent', 'Mozilla/5.0 (X11; Linux x86_64; Quest 3) OculusBrowser/40.0'); return _wf(req, env, ...r); };
 const db = new DatabaseSync(':memory:');
 const sql = { exec: (q, ...a) => { const st = db.prepare(q); return /^\s*SELECT/i.test(q) ? st.all(...a) : (st.run(...a), []); } };
 const soc = new Social({ storage: { sql } });
@@ -176,5 +179,22 @@ plain.ws.close(); tst.ws.close(); await sleep(80);
   assert.equal(mine.plats.dev, undefined, 'developer headsets are not counted');
   assert.ok(mine.plats.steam >= 1 && mine.plats.quest >= 2);
   assert.ok((await soc.fetch(new Request('https://social/internal/seen', { method: 'POST', body: JSON.stringify({ acct: 'not-an-account', full: true }) }))).status === 400);
+}
+// the mission chain on the account (q232): a B or better in a room goes on every SWAT player's account (not a terrorist's, not on a
+// C, not twice), and /api/me hands it back
+{
+  const P = await post('/api/me', { token: 'purchase-token-prog-00201' }), Q = await post('/api/me', { token: 'purchase-token-prog-00202' }), Z = await post('/api/me', { token: 'purchase-token-prog-00203' });
+  assert.deepEqual(P.prog, [], 'nothing yet');
+  const p1 = await join('/ws/PRGS22?name=PIKE-1&t=' + P.ticket), q1 = await join('/ws/PRGS22?name=QUAIL-2&t=' + Q.ticket), z1 = await join('/ws/PRGS22?name=ZULU-3&t=' + Z.ticket); await sleep(60);
+  const rm = rooms.get('PRGS22'), sim = rm.host.sim; sim.players.get(z1.id).team = 'tango';
+  sim.report = { result: 'MISSION COMPLETE', grade: 'C', total: 72, map: 'mansion', time: 300 }; await sleep(200);
+  assert.deepEqual((await post('/api/me', { token: 'purchase-token-prog-00201' })).prog, [], 'a C opens nothing');
+  sim.report = { result: 'MISSION COMPLETE', grade: 'B', total: 84, map: 'mansion', time: 310 }; await sleep(200);
+  assert.deepEqual((await post('/api/me', { token: 'purchase-token-prog-00201' })).prog, ['mansion']);
+  assert.deepEqual((await post('/api/me', { token: 'purchase-token-prog-00202' })).prog, ['mansion'], 'the whole squad');
+  assert.deepEqual((await post('/api/me', { token: 'purchase-token-prog-00203' })).prog, [], 'not the terrorist');
+  sim.report = { result: 'MISSION COMPLETE', grade: 'A', total: 95, map: 'villa', time: 320 }; await sleep(200);
+  assert.deepEqual((await post('/api/me', { token: 'purchase-token-prog-00201' })).prog, ['mansion'], 'test maps are not in the chain');
+  for (const c of [p1, q1, z1]) c.ws.close(); await sleep(50);
 }
 console.log('social tests passed'); process.exit(0);

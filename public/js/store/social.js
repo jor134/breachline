@@ -10,10 +10,10 @@ export function makeSocial(unlock) {
     // that started on the demo keeps its id after buying, so its friends stay
     await unlock.ready;
     // Steam: unlock.js already traded the launcher's code for the ticket and pass
-    const sm = unlock.steamMe; if (sm) { So.pass = sm.pass || ''; So.full = !!sm.full; So.check = sm.check || ''; So.ticket = sm.ticket; So.acct = sm.acct || ''; So.err = ''; return true; }
+    const sm = unlock.steamMe; if (sm) { if (Array.isArray(sm.prog)) unlock.setProg(sm.prog); So.pass = sm.pass || ''; So.full = !!sm.full; So.check = sm.check || ''; So.ticket = sm.ticket; So.acct = sm.acct || ''; So.err = ''; return true; }
     const token = get('ych_devid') || unlock.token || devId();
     if (!token) { So.err = unlock.full() ? 'No purchase found on this account' : 'Friends come with the full game'; return false; }
-    try { const r = await fetch('api/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, uid: unlock.uid, dev: unlock.devTok, plat: unlock.store ? 'quest' : 'web', owned: !!unlock.owned }) }), j = await r.json(); if (!j.ticket) { So.err = j.error || 'Friends are not available'; return false; } So.pass = j.pass || ''; So.full = !!j.full; So.check = j.check || ''; So.ticket = j.ticket; So.acct = j.acct || ''; So.err = ''; return true; }
+    try { const r = await fetch('api/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, uid: unlock.uid, dev: unlock.devTok, plat: unlock.store ? 'quest' : 'web', owned: !!unlock.owned }) }), j = await r.json(); if (!j.ticket) { So.err = j.error || 'Friends are not available'; return false; } So.pass = j.pass || ''; So.full = !!j.full; So.check = j.check || ''; So.ticket = j.ticket; So.acct = j.acct || ''; So.err = ''; if (Array.isArray(j.prog)) unlock.setProg(j.prog); return true; }
     catch (e) { So.err = 'Offline'; return false; }
   };
   So.ready = So.signIn();

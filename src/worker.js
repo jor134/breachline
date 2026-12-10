@@ -19,9 +19,10 @@ const social = env => env.SOCIAL && env.SOCIAL.get(env.SOCIAL.idFromName('social
 const SOCIAL_API = ['hello', 'accept', 'decline', 'remove', 'block', 'join', 'match', 'qp', 'forget', 'rooms', 'rjoin'];
 
 // play stats: tell the friends server a signed-in player opened the game today (never holds up sign-in if it fails)
+// (answers with the missions the account has cleared for the chain, q232)
 async function seen(env, acct, full, plat, chk, claim) {
-  if (!social(env)) return;
-  try { await social(env).fetch(new Request('https://social/internal/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ acct, full, plat, chk, claim }) })); } catch (e) { }
+  if (!social(env)) return [];
+  try { const j = await social(env).fetch(new Request('https://social/internal/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ acct, full, plat, chk, claim }) })).then(r => r.json()); return Array.isArray(j.prog) ? j.prog : []; } catch (e) { return []; }
 }
 export default {
   async fetch(req, env) {
@@ -94,8 +95,8 @@ export default {
       if (b0.steam) {
         const sc = await readSteamCode(env, b0.steam), st = sc && await ticketFor(env, sc.acct);
         if (!st) return json({ error: 'Steam sign-in expired: restart the game from Steam' }, 403);
-        await seen(env, st.acct, sc.full, 'steam', sc.full ? 'yes' : 'no', sc.full);
-        return json({ ticket: st.ticket, acct: st.acct.slice(0, 6), full: sc.full, check: 'steam', pass: sc.full ? await makePass(env, st.acct) : '' });
+        const prog = await seen(env, st.acct, sc.full, 'steam', sc.full ? 'yes' : 'no', sc.full);
+        return json({ ticket: st.ticket, acct: st.acct.slice(0, 6), full: sc.full, check: 'steam', pass: sc.full ? await makePass(env, st.acct) : '', prog });
       }
       const b = b0, t = await makeTicket(env, b.token);
       if (!t) return json({ error: 'Friends are switched off' }, 503);
@@ -105,8 +106,8 @@ export default {
       // lists the purchase is believed rather than locking a buyer out of online missions (q211; the check logs as 'headset')
       const unsure = owns !== 'yes' && owns !== 'no' && owns !== 'dev', trustHeadset = unsure && b.plat === 'quest' && !!b.owned && typeof b.token === 'string' && b.token.length > 8;
       const full = owns === 'yes' || owns === 'dev' || trustHeadset || freeNow();
-      await seen(env, t.acct, full, owns === 'dev' ? 'dev' : b.plat === 'quest' ? 'quest' : 'web', trustHeadset ? 'headset (' + owns + ')' : owns, !!b.owned);   // owns: what Meta's check said; b.owned: what the headset's own store says
-      return json({ ticket: t.ticket, acct: t.acct.slice(0, 6), full, check: owns, pass: full ? await makePass(env, t.acct) : '' });
+      const prog = await seen(env, t.acct, full, owns === 'dev' ? 'dev' : b.plat === 'quest' ? 'quest' : 'web', trustHeadset ? 'headset (' + owns + ')' : owns, !!b.owned);   // owns: what Meta's check said; b.owned: what the headset's own store says
+      return json({ ticket: t.ticket, acct: t.acct.slice(0, 6), full, check: owns, pass: full ? await makePass(env, t.acct) : '', prog });
     }
     // quest-store: test mode. /api/tester takes the TEST_CODE (Worker secret; 20 tries a day per address) and returns a tester token.
     if (url.pathname === '/api/tester' && req.method === 'POST') {
@@ -247,6 +248,14 @@ export class Room {
     const accts = [...this.host.sim.players.values()].filter(p => !p.bot).map(p => this.acct.get(p.id) || '');
     this.social('/internal/kh', { map: r.map, ms: r.ms, names: r.names, accts }).then(res => { if (res && res.ok) this.bcast({ t: 'kh', map: r.map, ms: r.ms, rank: res.rank, best: res.best, top: res.top }); });
   }
+  // the mission chain (q232): a mission cleared with a B or better (not PvP, not KILL HOUSE, one of the game's own released ones)
+  // goes on the account of every SWAT player in the room, once per report
+  progPost() {
+    const r = this.host.sim.report; if (!r || r.pvp || r.kh || r === this.progDone || !STORE.passGrades.includes(r.grade)) return; this.progDone = r;
+    const m = MAPS[r.map]; if (!m || m.test || !STORE.order.includes(r.map)) return;
+    const accts = [...this.host.sim.players.values()].filter(p => !p.bot && p.team !== 'tango').map(p => this.acct.get(p.id)).filter(Boolean);
+    if (accts.length) this.social('/internal/prog', { map: r.map, accts });
+  }
   // a message that names a published map loads it from the library first (once per room)
   async ensureMap(mid) {
     if (typeof mid !== 'string' || !/^(u_[a-z0-9]{6,24}|s_\d{8})$/.test(mid) || MAPS[mid] || !this.env || !this.env.LIBRARY) return;
@@ -349,7 +358,7 @@ export class Room {
     };
     server.addEventListener('message', onMsg);
     server.addEventListener('close', bye); server.addEventListener('error', bye);
-    if (!this.timer) { let last = Date.now(); this.timer = setInterval(() => { const now = Date.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; try { this.host.tick(dt); this.khPost(); } catch (e) { if (!this.tickErr || now - this.tickErr > 10000) { this.tickErr = now; console.error('room tick failed', e && e.stack || e); } } if (now - this.reportT > 5000) this.report(false); }, TICK * 1000); }   // a bad tick is logged, it does not stop the room
+    if (!this.timer) { let last = Date.now(); this.timer = setInterval(() => { const now = Date.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; try { this.host.tick(dt); this.khPost(); this.progPost(); } catch (e) { if (!this.tickErr || now - this.tickErr > 10000) { this.tickErr = now; console.error('room tick failed', e && e.stack || e); } } if (now - this.reportT > 5000) this.report(false); }, TICK * 1000); }   // a bad tick is logged, it does not stop the room
     return new Response(null, { status: 101, webSocket: client });
   }
 }

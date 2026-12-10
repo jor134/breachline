@@ -4,6 +4,9 @@ class Sock extends EventTarget { constructor() { super(); this.peer = null; this
 globalThis.WebSocketPair = class { constructor() { const a = new Sock(), b = new Sock(); a.peer = b; b.peer = a; this[0] = a; this[1] = b; } };
 globalThis.Response = class { constructor(body, init = {}) { this.body = body; Object.assign(this, init); this.status = init.status || 200; } };
 const { default: worker, Room } = await import('../src/worker.js');
+// (the rooms and game pages answer Quest headsets only, src/gate.js: these requests come from one unless they say otherwise)
+const { STORE } = await import('../public/js/store/config.js'); STORE.freeUntil = '';   // (no free weekend in the tests)
+const _wf = worker.fetch.bind(worker); worker.fetch = (rq, env, ...r) => { const h = rq && rq.headers; if (h && h.get && h.set && !h.get('User-Agent')) h.set('User-Agent', 'Mozilla/5.0 (X11; Linux x86_64; Quest 3) OculusBrowser/40.0'); return _wf(rq, env, ...r); };
 const rooms = new Map(), env = { ROOMS: { idFromName: n => n, get: id => rooms.get(id) || rooms.set(id, new Room()).get(id) } };
 const req = (path, ws = true) => new Request('https://x.dev' + path, { headers: ws ? { Upgrade: 'websocket' } : {} });
 const join = async (path) => { const r = await worker.fetch(req(path), env); assert.equal(r.status, 101); const msgs = []; r.webSocket.addEventListener('message', e => msgs.push(JSON.parse(e.data))); return { ws: r.webSocket, msgs }; };

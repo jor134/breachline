@@ -124,6 +124,8 @@ export class Social {
     // said this player owns it, so the stats show buyers Meta's check missed
     try { q.exec('ALTER TABLE pstat ADD COLUMN chk TEXT'); } catch (e) { }
     try { q.exec('ALTER TABLE pstat ADD COLUMN claim INTEGER'); } catch (e) { }
+    // the mission chain (q232): the missions each account has cleared with a B or better as SWAT, written by the room that saw it
+    q.exec('CREATE TABLE IF NOT EXISTS prog (acct TEXT, map TEXT, at INTEGER, PRIMARY KEY (acct, map))');
     q.exec('CREATE TABLE IF NOT EXISTS kh (map TEXT, who TEXT, names TEXT, n INTEGER, ms INTEGER, at INTEGER, PRIMARY KEY (map, who))');
   }
   all(q, ...a) { return [...this.sql.exec(q, ...a)]; }
@@ -186,7 +188,8 @@ export class Social {
         if (!o) this.sql.exec('INSERT INTO pstat (acct, first, full, bought, plat) VALUES (?, ?, ?, NULL, ?)', a, d, full, plat);
         else this.sql.exec('UPDATE pstat SET full = ?, bought = ?, plat = ? WHERE acct = ?', full || o.full, full && !o.full && o.bought == null ? d : o.bought, plat, a);
         this.sql.exec('UPDATE pstat SET chk = ?, claim = ? WHERE acct = ?', String(b.chk || '').slice(0, 60), b.claim ? 1 : (o && o.claim) || 0, a);
-        return json({ ok: true });
+        // (and the missions this account has opened the next one with)
+        return json({ ok: true, prog: this.all('SELECT map FROM prog WHERE acct = ?', a).map(r => r.map) });
       }
       // play stats for /stats.html (the Worker checks the creator code first). Your own developer headsets (plat 'dev') are left out
       if (p === '/internal/stats') {
@@ -222,6 +225,13 @@ export class Social {
         if (!old || ms < old.ms) this.sql.exec('INSERT OR REPLACE INTO kh (map, who, names, n, ms, at) VALUES (?, ?, ?, ?, ?, ?)', map, who, names.join(', '), names.length, ms, now);
         const rank = this.one('SELECT COUNT(*) AS n FROM kh WHERE map = ? AND ms < ?', map, ms).n + 1;
         return json({ ok: true, rank, best: !old || ms < old.ms, top: this.khTop(map) });
+      }
+      // a mission cleared with a B or better: every SWAT player's account in the room gets it (q232)
+      if (p === '/internal/prog') {
+        const map = String(b.map || ''), accts = [...new Set((b.accts || []).filter(a => /^[0-9a-f]{24}$/.test(a)))].slice(0, 8);
+        if (!/^[a-z0-9]{2,24}$/.test(map)) return json({ ok: false });
+        for (const a of accts) this.sql.exec('INSERT OR IGNORE INTO prog (acct, map, at) VALUES (?, ?, ?)', a, map, now);
+        return json({ ok: true, n: accts.length });
       }
       if (p === '/internal/khtop') return json({ top: this.khTop(String(b.map || url.searchParams.get('map') || '').slice(0, 24)) });
       if (p === '/internal/request') return json({ res: this.request(b.from, b.to) });

@@ -73,6 +73,8 @@ export function makeUnlock() {
   U.ownsMap = id => U.full() || STORE.demoMaps.includes(id);
   // the chain (STORE.order): the missions this headset has cleared with a B or better as SWAT, kept on the headset
   U.prog = new Set((() => { try { return JSON.parse(get('bl_prog') || '[]'); } catch (e) { return []; } })());
+  // the account's list from the server (q232: the room records it, so it is the one that counts when signed in); kept here too
+  U.setProg = list => { U.prog = new Set(list.filter(id => typeof id === 'string')); put('bl_prog', JSON.stringify([...U.prog])); };
   U.earn = id => { if (!STORE.order.includes(id) || U.prog.has(id)) return false; U.prog.add(id); put('bl_prog', JSON.stringify([...U.prog])); return true; };
   // the mission that must be cleared first ('' when none): the nearest released one before it in the order
   U.needs = id => { const o = STORE.order, i = o.indexOf(id); if (i <= 0 || U.dev) return '';
