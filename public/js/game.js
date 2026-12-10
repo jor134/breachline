@@ -151,7 +151,8 @@ function prewarm(gen) {
 const loading = { gen: 0, t0: 0, wait: null, sent: 0 };
 // holding: a mission has started but this map is not loaded here yet, or the room is waiting for someone else's; or the training
 // facility is still loading (q213: it stuttered badly until everything was in; at most 45 s, in case something never arrives)
-const holding = () => !!S.mode && !S.watch && (M.training ? loading.gen !== mapGen && performance.now() - loading.t0 < 45000
+// q224: the game's banner (the splash) stays at least 3 s the first time, even if the training room is ready sooner
+const holding = () => !!S.mode && !S.watch && (M.training ? (loading.gen !== mapGen && performance.now() - loading.t0 < 45000) || (!!loading.splash && performance.now() - loading.splash < 3000)
   : S.phase === 'active' && (!!loading.wait || loading.gen !== mapGen));
 // the screen itself: a dark sphere round your head with a line of text, drawn over everything (VR and flat alike)
 const loadScr = (() => {
@@ -159,12 +160,17 @@ const loadScr = (() => {
   const sph = new THREE.Mesh(new THREE.SphereGeometry(1.6, 24, 16), new THREE.MeshBasicMaterial({ color: 0x06090e, side: THREE.BackSide, ...top })); sph.renderOrder = 1e6; g.add(sph);
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256; const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
   const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshBasicMaterial({ map: tx, ...top })); pl.position.z = -1.3; pl.renderOrder = 1e6 + 1; g.add(pl);
+  // the splash (q224): the game's banner above the line of text while the training room loads (img/splash.jpg, the store's hero art)
+  const bt = new THREE.TextureLoader().load('img/splash.jpg'); bt.colorSpace = THREE.SRGBColorSpace;
+  const ban = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.45), new THREE.MeshBasicMaterial({ map: bt, ...top, opacity: 0 })); ban.position.set(0, 0.2, -1.3); ban.renderOrder = 1e6 + 1; g.add(ban);
   g.visible = false; camera.add(g); let last = '';
-  return { set(on, a = '', b = '') { g.visible = on; if (!on) return; const k = a + '|' + b; if (k === last) return; last = k; const c = cv.getContext('2d');
+  return { banner(on, dt) { const m = ban.material; m.opacity = on ? Math.min(1, m.opacity + dt * 1.5) : 0; ban.visible = on; pl.position.y = on ? -0.2 : 0; pl.scale.setScalar(on ? 0.75 : 1); },
+    set(on, a = '', b = '') { g.visible = on; if (!on) return; const k = a + '|' + b; if (k === last) return; last = k; const c = cv.getContext('2d');
     c.clearRect(0, 0, 1024, 256); c.textAlign = 'center'; c.fillStyle = '#e8eef5'; c.font = 'bold 72px sans-serif'; c.fillText(a, 512, 105); c.fillStyle = '#9fb3c8'; c.font = '44px sans-serif'; c.fillText(b, 512, 190); tx.needsUpdate = true; } };
 })();
-function loadScreen() {
-  const on = holding(); if (!on) return loadScr.set(false);
+function loadScreen(dt = 0.016) {
+  if (S.mode && M.training && !loading.splash) loading.splash = performance.now();
+  const on = holding(); if (!on) return loadScr.set(false); loadScr.banner(!!M.training, dt);
   const w = loading.wait, mine = loading.gen === mapGen, dots = '.'.repeat(1 + Math.floor(performance.now() / 500) % 3);
   loadScr.set(true, 'LOADING ' + (M.name || '').toUpperCase(), !mine ? 'Loading the map' + dots : w ? 'Waiting for the squad  ' + w[0] + ' / ' + w[1] + dots : 'Starting' + dots);
 }
@@ -1999,7 +2005,7 @@ function frame(t) {
   for (const h of hands) h.pose = handPose(h, hands[1 - h.i]);
   if (S.watch) { for (const g of Object.values(guns)) g.mesh.visible = false; }
   myBody.g.visible = S.mode === 'vr' && !S.watch; if (S.mode === 'vr' && !S.watch) myBody.update(head.pos, S.bodyYaw, [handOnGun(hands[0]), handOnGun(hands[1])], S.feetY, head.quat, { down: !!S.me.down, stride: 0.5, nvg: S.nvg });   // your own legs step, smaller
-  loadScreen();
+  loadScreen(dt);
   if (S.mode === 'vr' && S.watch) watchHands(); else if (S.mode === 'vr' && !holding()) { handVR(hands[0], hands[1], dt); handVR(hands[1], hands[0], dt); }
   else if (S.mode === 'desktop' && !S.watch && !holding()) { const h = hands[1], G = gunIn(h); if (G && !S.reloading) fire(h, G, hands[0]); mouseLPrev = mouseL; }
   if (S.deskPick) { const P = S.deskPick, d = level.doors[P.id]; if (S.doorOpen[P.id] && (P.lock || P.trap) || !(P.lock ? !S.doorLocked[P.id] : P.trap ? !S.doorTrap[P.id] : P.disarm ? S.doorTrap[P.id] : S.doorLocked[P.id]) || Math.hypot(d.cx - head.pos.x, d.cz - head.pos.z) > 2.2) S.deskPick = null; else if ((P.t += dt) >= 4) { net.send({ t: P.lock ? 'lockdoor' : P.trap ? 'trapdoor' : P.disarm ? 'disarm' : P.snip ? 'snip' : 'pick', d: P.id }); S.deskPick = null; } else if (Math.floor(P.t * 3) !== Math.floor((P.t - dt) * 3)) sfx.click(); }
@@ -2133,7 +2139,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q223';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q224';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

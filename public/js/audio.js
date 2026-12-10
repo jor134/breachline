@@ -24,9 +24,12 @@ export function initAudio() {
 // The track has its own ending, so it simply repeats from the top. setMusic(true) fades it in.
 const MUSIC = { url: 'sfx/music_menu.blx', gain: 0.28 };   // .blx: obfuscated mp3 (tools/obf_audio.py), like the bought voice packs
 let musicBuf = null, musicLoading = false, musicSrc = null, musicGain = null, musicWant = false;
+// the theme is fetched as soon as the page loads (q224), so it is ready to play with the splash banner instead of arriving partway
+// through the training room's loading
+const musicBytes = fetch(MUSIC.url).then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error('music ' + r.status))).catch(e => { console.warn('music not fetched', e); return null; });
 export function setMusic(on) {
   musicWant = !!on; if (!ctx) return;
-  if (on && !musicBuf) { if (!musicLoading) { musicLoading = true; fetch(MUSIC.url).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(unpackBlx(b))).then(buf => { musicBuf = buf; if (musicWant) setMusic(true); }).catch(e => console.warn('music not loaded', e)); } return; }
+  if (on && !musicBuf) { if (!musicLoading) { musicLoading = true; musicBytes.then(b => b || fetch(MUSIC.url).then(r => r.arrayBuffer())).then(b => ctx.decodeAudioData(unpackBlx(b.slice(0)))).then(buf => { musicBuf = buf; if (musicWant) setMusic(true); }).catch(e => console.warn('music not loaded', e)); } return; }
   if (on && !musicSrc) { musicGain = ctx.createGain(); musicGain.gain.value = 0; musicGain.connect(ctx.destination); musicSrc = ctx.createBufferSource(); musicSrc.buffer = musicBuf; musicSrc.loop = true; musicSrc.connect(musicGain); musicSrc.start(0); musicGain.gain.setTargetAtTime(MUSIC.gain, ctx.currentTime, 0.8); }
   else if (!on && musicSrc) { const s = musicSrc, g = musicGain; musicSrc = musicGain = null; g.gain.setTargetAtTime(0, ctx.currentTime, 0.4); setTimeout(() => { try { s.stop(); } catch (e) { } g.disconnect(); }, 2500); }
 }
