@@ -29,6 +29,7 @@ const H = 1 / 60, ITER = 6;
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _qs = new THREE.Quaternion(), _qh = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _qn = new THREE.Quaternion();
 const _qu = new THREE.Quaternion(), _qf = new THREE.Quaternion(), _qt = new THREE.Quaternion(), _qk = new THREE.Quaternion();
+const _e = new THREE.Vector3(), _f = new THREE.Vector3(), _g = new THREE.Vector3(), _h = new THREE.Vector3(), _fr = new THREE.Vector3(), _fc = new THREE.Vector3();
 const L = Array.from({ length: N }, () => new THREE.Vector3());
 
 // the model's bone for each point
@@ -117,6 +118,11 @@ export class Rag {
       const u = Math.max(0, Math.min(1, ((P[bo] - P[ao]) * sx + (P[bo + 1] - P[ao + 1]) * sy + (P[bo + 2] - P[ao + 2]) * sz) / s2));
       const ox = P[bo] - (P[ao] + sx * u), oy = P[bo + 1] - (P[ao + 1] + sy * u), oz = P[bo + 2] - (P[ao + 2] + sz * u), dd = ox * F.x + oy * F.y + oz * F.z;
       const bad = knee ? (dd < 0 ? dd : 0) : (dd > 0.03 ? dd - 0.03 : 0); if (bad) { P[bo] -= F.x * bad; P[bo + 1] -= F.y * bad; P[bo + 2] -= F.z * bad; }
+      if (!knee) continue;
+      // q233: a knee only folds forward, not in toward the other leg or out: the sideways part of its bend is held to half the forward part
+      const s = Math.sqrt(s2), lx = (sy * F.z - sz * F.y) / s, ly = (sz * F.x - sx * F.z) / s, lz = (sx * F.y - sy * F.x) / s;
+      const fw = Math.max(0, dd - bad), lat = ox * lx + oy * ly + oz * lz, cap = 0.015 + 0.5 * fw;
+      if (Math.abs(lat) > cap) { const e = lat - Math.sign(lat) * cap; P[bo] -= lx * e; P[bo + 1] -= ly * e; P[bo + 2] -= lz * e; }
     }
   }
   collide() {
@@ -158,12 +164,18 @@ export class Rag {
     _c.addVectors(L[UPL], L[UPR]).multiplyScalar(0.5).sub(L[HIPS]); _d.subVectors(L[UPL], L[UPR]); align2(_a, _b, _c, _d, _qc);
     put(r.hips, _qh); r.spine.forEach((s, k) => put(s, _qs.copy(_qh).slerp(_qc, (k + 1) / r.spine.length)));
     swing(_qc, _a.subVectors(R[b[HEAD]], R[b[CHEST]]), _b.subVectors(L[HEAD], L[CHEST]), _qn); if (r.neck >= 0 && r.neck !== b[CHEST]) put(r.neck, _qn); if (b[HEAD] !== r.neck) put(b[HEAD], _qn);
+    // q233: which way the body faces, at rest and now; an upper arm or thigh turns about its own length so its elbow or knee hinge
+    // bends the way the points do (a plain swing left the hinge facing the rest way, so a bend off it showed as a limb folding sideways)
+    _fr.crossVectors(_e.subVectors(R[b[THL]], R[b[THR]]), _f.subVectors(R[b[CHEST]], R[b[HIPS]])).normalize().multiplyScalar(this.fs);
+    _fc.crossVectors(_e.subVectors(L[THL], L[THR]), _f.subVectors(L[CHEST], L[HIPS])).normalize().multiplyScalar(this.fs);
+    const bend = (a, m, c, sg, out) => { _g.subVectors(L[c], L[a]); const s2 = _g.lengthSq() || 1e-6; _h.subVectors(L[m], L[a]); const u = Math.max(0, Math.min(1, _h.dot(_g) / s2));
+      return out.copy(_h).addScaledVector(_g, -u).addScaledVector(_fc, 0.03 * sg); };
     for (const [U, F2, HD] of [[UPL, FOREL, HANDL], [UPR, FORER, HANDR]]) {
-      swing(_qc, _a.subVectors(R[b[F2]], R[b[U]]), _b.subVectors(L[F2], L[U]), _qu); put(b[U], _qu);
+      align2(_a.subVectors(R[b[F2]], R[b[U]]), _e.copy(_fr).negate(), _b.subVectors(L[F2], L[U]), bend(U, F2, HD, -1, _f), _qu); put(b[U], _qu);
       swing(_qu, _a.subVectors(R[b[HD]], R[b[F2]]), _b.subVectors(L[HD], L[F2]), _qf); put(b[F2], _qf); put(b[HD], _qf); sk.str[b[F2]] = sk.str[b[HD]] = 1;
     }
     for (const [T2, S2, FT] of [[THL, SHL, FTL], [THR, SHR, FTR]]) {
-      swing(_qh, _a.subVectors(R[b[S2]], R[b[T2]]), _b.subVectors(L[S2], L[T2]), _qt); put(b[T2], _qt);
+      align2(_a.subVectors(R[b[S2]], R[b[T2]]), _e.copy(_fr), _b.subVectors(L[S2], L[T2]), bend(T2, S2, FT, 1, _f), _qt); put(b[T2], _qt);
       swing(_qt, _a.subVectors(R[b[FT]], R[b[S2]]), _b.subVectors(L[FT], L[S2]), _qk); put(b[S2], _qk); put(b[FT], _qk);
     }
     _v.subVectors(L[HIPS], R[b[HIPS]]); if (w >= 0.999) sk.hipsOff.copy(_v); else sk.hipsOff.lerp(_v, w);
