@@ -65,7 +65,9 @@ export function makeUnlock() {
     L.push('At launch: ' + (U.err || 'no error') + '; owned ' + (U.owned ? 'yes' : 'no') + '; creator unlock ' + (U.dev ? 'yes' : 'no'));
     return L;
   };
-  U.full = () => !U.gate || U.owned || U.dev;
+  // (and while the free weekend runs: STORE.freeUntil)
+  U.free = () => !!STORE.freeUntil && Date.now() < Date.parse(STORE.freeUntil);
+  U.full = () => !U.gate || U.owned || U.dev || U.free();
   U.mapOk = id => U.full() || STORE.demoMaps.includes(id);
   // Meta's purchase dialog. Resolves true once the add-on is owned.
   U.buy = async () => {

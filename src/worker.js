@@ -8,6 +8,8 @@ import { cleanCallsign } from '../public/js/store/callsigns.js';
 import { gated, entry, devRoute } from './gate.js';
 import { Social, makeTicket, readTicket, ROOM_RE, makeTesterToken, readTesterToken, testerWhy, socialSecret, sameCode, makePass, readPass, makeDevToken, readDevToken, metaOwns, steamAcct, makeSteamCode, readSteamCode, ticketFor, steamCheck, steamOwns } from './social.js';
 import { STORE } from '../public/js/store/config.js';
+// the free-to-try window (STORE.freeUntil): everyone plays the full game until then
+const freeNow = () => !!STORE.freeUntil && Date.now() < Date.parse(STORE.freeUntil);
 export { Social };
 
 const ASSET_LINKS = [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: 'com.jordanbreccia.youcanthide', sha256_cert_fingerprints: ['5D:F8:23:37:37:DC:A0:A5:13:6E:92:74:2C:AE:D3:BE:C3:79:6A:E2:24:18:6F:93:25:4B:6B:5E:84:11:69:0C'] } }];
@@ -41,7 +43,8 @@ export default {
       // the full-game pass (signed by /api/me after Meta confirmed the purchase) must belong to this account. Without META_APP_SECRET
       // the rooms do not check (gate=0): the headset's own word goes, as before
       const pass = await readPass(env, url.searchParams.get('fp')); for (const k of ['fp', 'full', 'gate']) url.searchParams.delete(k);
-      if (acct && pass === acct) url.searchParams.set('full', '1'); url.searchParams.set('gate', env.META_APP_SECRET ? '1' : '0');
+      // (everyone has the full game while STORE.freeUntil has not passed)
+      if ((acct && pass === acct) || freeNow()) url.searchParams.set('full', '1'); url.searchParams.set('gate', env.META_APP_SECRET ? '1' : '0');
       const tester = await readTesterToken(env, url.searchParams.get('tt')); url.searchParams.delete('tt'); url.searchParams.delete('tester'); if (tester) url.searchParams.set('tester', '1');   // test mode (src/social.js)
       return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(new Request(url.toString(), req));
     }
@@ -101,7 +104,7 @@ export default {
       // Meta's answer decides; when Meta could not be asked (no user id from the headset, Meta down), a Quest app whose own store
       // lists the purchase is believed rather than locking a buyer out of online missions (q211; the check logs as 'headset')
       const unsure = owns !== 'yes' && owns !== 'no' && owns !== 'dev', trustHeadset = unsure && b.plat === 'quest' && !!b.owned && typeof b.token === 'string' && b.token.length > 8;
-      const full = owns === 'yes' || owns === 'dev' || trustHeadset;
+      const full = owns === 'yes' || owns === 'dev' || trustHeadset || freeNow();
       await seen(env, t.acct, full, owns === 'dev' ? 'dev' : b.plat === 'quest' ? 'quest' : 'web', trustHeadset ? 'headset (' + owns + ')' : owns, !!b.owned);   // owns: what Meta's check said; b.owned: what the headset's own store says
       return json({ ticket: t.ticket, acct: t.acct.slice(0, 6), full, check: owns, pass: full ? await makePass(env, t.acct) : '' });
     }

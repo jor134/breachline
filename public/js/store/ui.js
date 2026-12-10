@@ -86,7 +86,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
   }
 
   // which edition this headset is running, on the start menu, so a developer unlock is never mistaken for the demo
-  U.edition = () => unlock.dev ? 'FULL GAME (developer unlock)' : unlock.owned ? 'FULL GAME' : unlock.gate ? 'DEMO' : 'FULL GAME';
+  U.edition = () => unlock.dev ? 'FULL GAME (developer unlock)' : unlock.owned ? 'FULL GAME' : unlock.free && unlock.free() ? 'FULL GAME (free until Fri 1 PM EST)' : unlock.gate ? 'DEMO' : 'FULL GAME';
   // ---- the in-VR start menu (store build): callsign, voice, solo / online / tutorial ----
   // (2 Dec) no start board: the game goes straight into a room of your own (friends only) in the training facility, and plays
   // offline only when there is no connection. U.home: back to that room's menu.
