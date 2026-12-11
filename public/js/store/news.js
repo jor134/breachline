@@ -14,7 +14,7 @@ const mapsOut = T(RELEASE_AT.stadium || '2026-12-13T00:00:00-05:00');
 const freeEnds = T('2026-12-11T13:00:00-05:00');
 export const NEWS = [
   { to: freeEnds, head: 'FREE TO TRY UNTIL FRIDAY', text: 'Every mission is unlocked for everyone until Friday, December 11 at 1 PM EST. Grab your squad and try them all.' },
-  { to: mapsOut, head: 'NEW MISSIONS 13 DEC', text: 'Three missions join the full game: the stadium, the winery and the bank.', imgs: ['stadium', 'winery', 'bank'] },
+  { to: mapsOut, head: 'NEW MISSIONS COMING SOON', text: 'Three missions are coming to the full game soon: the stadium, the winery and the bank.', imgs: ['stadium', 'winery', 'bank'] },
   { from: mapsOut, to: T('2027-01-31T00:00:00-05:00'), head: 'OUT NOW: THREE NEW MISSIONS', text: 'The stadium, the winery and the bank are in the full game.', imgs: ['stadium', 'winery', 'bank'] },
   { head: 'JOIN US ON DISCORD', text: 'Get help, report bugs, suggest features and find a squad.', btn: ['JOIN THE DISCORD', 'link:discord'] },
   { to: T('2027-03-31T00:00:00-04:00'), head: 'PLEASE LEAVE A REVIEW', text: "Even if you're only playing the demo, a review on the Meta store helps more than you'd think. We're a small team with big ambitions, and every review gets read." , btn: ['REVIEW ON THE META STORE', 'link:store'] },
