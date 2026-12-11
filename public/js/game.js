@@ -960,7 +960,7 @@ class Panel {
 }
 const panel = new Panel();
 const storeUI = makeStoreUI({ panel, S, voice, net, sfx, status, notify: t => hint(head.pos.x + head.fwd.x * 1.2, head.pos.y - 0.1, head.pos.z + head.fwd.z * 1.2, t), back: Object.assign(() => toggleMenu(true), { lobby: () => showLobbyPanel(), settings: () => showSettings() }), placeBoard: () => { const P = M.lobby; panel.place(P.x, P.y, P.z, P.tx, P.tz, BOARD_K); },
-  play: (solo, name, room, tut) => { nameIn.value = name; roomIn.value = room; if (tut) TUT = true; initAudio(); return connect(solo); } });
+  play: (solo, name, room, tut) => { nameIn.value = name; roomIn.value = room; if (tut) TUT = true; initAudio(); if (connecting && S.room !== room) leaveRoom(); return connect(solo); } });
 const coach = new Panel(); coach.mesh.scale.setScalar(0.7); coach.mesh.visible = false;   // the tutorial's own panel (VR)
 const tut = window.__tut = createTutorial({ THREE, scene, S, M: () => M, head, coach, sfx,
   hits: () => trainLine().hits, mag: k => guns[k].st.mag, yaw: () => S.mode === 'vr' ? head.yaw : S.yaw, holding: k => hands.some(h => h.item === k), botsUp: () => botsUp(),
@@ -1107,6 +1107,14 @@ function frontOfHead(d) { const f = v1.copy(head.fwd).setY(0).normalize(); panel
 // quest-store: MAIN MENU inside VR goes back to the start menu (SOLO / ONLINE / TUTORIAL) without leaving VR. It used to end the
 // VR session and reload the page, which drops you out of the headset view. The room is left, the world goes back to the
 // training facility, the microphone is kept (asking for it again would take the headset out of VR).
+// q238: out of the room this headset is in, so it can go to another (a friend's, a room from OPEN ROOMS, a code): every headset
+// has its own room from the moment it enters VR, and connect() kept that connection, so a join changed nothing. The microphone stays.
+function leaveRoom() {
+  try { voice.stop(true); } catch (e) { }
+  net.leave(); connecting = null; S.net = 'offline'; S.watch = false; voice.listenOnly = false; S.phase = 'lobby'; S.rope = null; S.fly = null; S.tmenu = false; S.me.down = false; S.me.hp = 100;
+  for (const o of S.officers.values()) scene.remove(o.g); S.officers.clear();
+  applyInit({ map: 'training', npcs: [], bombs: [], ph: 'lobby' });
+}
 function backToStart() {
   sfx.click(); try { voice.stop(true); } catch (e) { } try { tut.stop(); } catch (e) { } TUT = false;
   net.leave(); connecting = null; S.net = 'offline'; S.watch = false; S.bstep = 'menu'; S.bpage = 0; voice.listenOnly = false; S.phase = 'lobby'; S.rope = null; S.fly = null; S.tmenu = false; S.me.down = false; S.me.hp = 100;
@@ -2151,7 +2159,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q237';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q238';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
