@@ -287,7 +287,9 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     });
   }
   // presence: every 20 s, and when a menu that shows friends opens
-  const hello = () => social.hello(call, U.room()).catch(() => { });
+  // q236: a room joined before the sign-in finished got no account: it is sent once per connection when there is one
+  const tellRoom = () => { if (S.net === 'online' && social.ticket && net.ws && U.tkWs !== net.ws) { U.tkWs = net.ws; net.send({ t: 'ticket', tk: social.ticket, fp: social.pass || '' }); } };
+  const hello = () => { tellRoom(); return social.hello(call, U.room()).catch(() => { }); };
   social.onChange = more => { if (more) notify('FRIEND REQUEST: MENU > FRIENDS & PLAYERS'); if (['online', 'friends', 'friend1', 'start'].includes(S.panel)) U.redraw(); else if (U.inMenu && S.menu) redrawPlayers(); };
   social.ready.then(hello); setInterval(hello, 20000);
   // a purchase the game closed during, found at this launch (unlock.js)

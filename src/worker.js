@@ -339,6 +339,10 @@ export class Room {
         this.social('/internal/request', { from: a, to: b }).then(r => { try { server.send(JSON.stringify({ t: 'friendres', p: m.p, res: r && r.res || 'error' })); } catch {} if (r && (r.res === 'sent' || r.res === 'friend')) { try { this.socks.get(m.p)?.send(JSON.stringify({ t: 'friendreq', p: id, res: r.res })); } catch {} } this.refresh(); }); return; }
       if (m && m.t === 'block') { const a = this.acct.get(id), b = this.acct.get(m.p); if (a && b) this.social('/internal/block', { from: a, to: b }).then(() => this.refresh()); return; }
       if (m && m.t === 'rels') { this.refresh(); return; }
+      // q236: the sign-in finished after the headset joined (its room connects on entering VR, the sign-in waits on Meta's store
+      // checks): the ticket comes now, so the room knows the account (friends see the room, JOIN finds them) and any pass
+      if (m && m.t === 'ticket') { if (this.env && !this.acct.has(id)) readTicket(this.env, m.tk).then(async a => { if (!a || this.acct.has(id) || !this.socks.has(id)) return; this.acct.set(id, a);
+        if (m.fp && await readPass(this.env, m.fp) === a) this.full.add(id); this.refresh(); }); return; }
       if (m && m.t === 'pass') { const a = this.acct.get(id); if (this.env) readPass(this.env, m.fp).then(p => { if (a && p === a) this.full.add(id); }); return; }   // bought while in the room
       // test mode reached the headset after it joined (its check was still out when the socket opened, or the code was typed in the room)
       if (m && m.t === 'tester') { if (this.env) readTesterToken(this.env, m.tt).then(ok => { if (!ok) return; this.testers.add(id); this.full.add(id); try { server.send(JSON.stringify({ t: 'testerok' })); } catch {} }); return; }

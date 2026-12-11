@@ -44,6 +44,13 @@ const rx = await join('/ws/WRNG23?name=ECHO-12&t=' + C.ticket); await sleep(80);
 assert.ok(ha.friends[0].online && !ha.friends[0].canJoin && !ha.friends[0].inRoom, "the room has players, but not Bob: no JOIN");
 assert.equal((await post('/api/social/join', { id: ha.friends[0].id }, A.ticket)).error, 'Your friend is not in a room right now.'); rx.ws.close(); await sleep(50);
 await post('/api/social/hello', { call: 'HAWK-11', room: 'MEET22' }, B.ticket);
+// q236: Bob's headset joined a room before its sign-in finished (no account in the room): not offered, until the ticket follows
+{ const late = await join('/ws/LATE23?name=HAWK-11'); await post('/api/social/hello', { call: 'HAWK-11', room: 'LATE23' }, B.ticket);
+  ha = await post('/api/social/hello', { call: 'VIPER-27', room: 'MEET22' }, A.ticket); assert.ok(!ha.friends[0].canJoin, 'no account in the room yet');
+  late.ws.send(JSON.stringify({ t: 'ticket', tk: B.ticket })); await sleep(120);
+  ha = await post('/api/social/hello', { call: 'VIPER-27', room: 'MEET22' }, A.ticket); assert.ok(ha.friends[0].canJoin, 'the late ticket puts Bob in his room');
+  assert.equal((await post('/api/social/join', { id: ha.friends[0].id }, A.ticket)).room, 'LATE23'); late.ws.close(); await sleep(50);
+  await post('/api/social/hello', { call: 'HAWK-11', room: 'MEET22' }, B.ticket); }
 // remove and block
 await post('/api/social/remove', { id: ha.friends[0].id }, A.ticket); assert.equal((await post('/api/social/hello', { call: 'VIPER-27' }, A.ticket)).friends.length, 0);
 ra.ws.send(JSON.stringify({ t: 'block', p: rb.id })); await sleep(120); assert.equal(ra.last('rel').m[rb.id], 'blocked');
