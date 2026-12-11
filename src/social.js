@@ -154,6 +154,9 @@ export class Social {
   block(a, b) { if (!a || !b || a === b) return; this.unfriend(a, b); this.sql.exec('INSERT OR IGNORE INTO block (a, b) VALUES (?, ?)', a, b); }
   khTop(map) { return this.all('SELECT names, n, ms FROM kh WHERE map = ? ORDER BY ms LIMIT 10', map).map(r => ({ names: r.names, n: r.n, ms: r.ms })); }
   roomOf(code) { const r = this.one('SELECT * FROM room WHERE code = ? AND at > ?', code, Date.now() - ROOM_FRESH); return r || null; }
+  // q236: the room a friend is really in: the one their headset names, only while that room reports them as one of its players
+  // (a headset that dropped out of a room, or was turned away, kept naming it, and a join landed in a room without them)
+  friendRoom(id, room) { const r = room ? this.roomOf(room) : null; if (!r) return null; try { return JSON.parse(r.accts || '[]').includes(id) ? r : null; } catch (e) { return null; } }
 
   async fetch(req) {
     const url = new URL(req.url), p = url.pathname, now = Date.now();
@@ -243,7 +246,7 @@ export class Social {
         const room = ROOM_RE.test(b.room || '') ? b.room : '';
         this.sql.exec('INSERT OR REPLACE INTO acct (id, call, seen, room) VALUES (?, ?, ?, ?)', me, cleanCallsign(b.call), now, room);
         const friends = this.all('SELECT f.b AS id, a.call, a.seen, a.room FROM friend f LEFT JOIN acct a ON a.id = f.b WHERE f.a = ? ORDER BY a.seen DESC', me).map(f => {
-          const online = !!f.seen && now - f.seen < ONLINE, r = online && f.room ? this.roomOf(f.room) : null;
+          const online = !!f.seen && now - f.seen < ONLINE, r = online ? this.friendRoom(f.id, f.room) : null;
           return { id: f.id, call: f.call || 'OFFICER', online, inRoom: !!r, canJoin: !!r && r.n < 8 };
         });
         const requests = this.all('SELECT r.src AS id, a.call FROM req r LEFT JOIN acct a ON a.id = r.src WHERE r.dst = ? AND NOT EXISTS (SELECT 1 FROM block k WHERE k.a = ? AND k.b = r.src) ORDER BY r.at DESC LIMIT 20', me, me).map(r => ({ id: r.id, call: r.call || 'OFFICER' }));
@@ -261,7 +264,7 @@ export class Social {
       }
       if (p === '/join') {   // a friend's room code, only for a friend
         if (!other || !this.isFriend(me, other) || this.blocked(me, other)) return json({ error: 'Not your friend' }, 403);
-        const f = this.one('SELECT seen, room FROM acct WHERE id = ?', other), r = f && now - f.seen < ONLINE && f.room ? this.roomOf(f.room) : null;
+        const f = this.one('SELECT seen, room FROM acct WHERE id = ?', other), r = f && now - f.seen < ONLINE ? this.friendRoom(other, f.room) : null;
         if (!r) return json({ error: 'Your friend is not in a room right now.' }, 404);
         if (r.n >= 8 && !b.watch) return json({ error: "Your friend's room is full." }, 409);   // watch: spectating does not take a place
         return json({ room: r.code });

@@ -38,6 +38,12 @@ await sleep(10); let ha = await post('/api/social/hello', { call: 'VIPER-27', ro
 assert.equal(ha.friends.length, 1); assert.equal(ha.friends[0].call, 'HAWK-11'); assert.ok(ha.friends[0].online && ha.friends[0].canJoin);
 assert.equal((await post('/api/social/join', { id: ha.friends[0].id }, A.ticket)).room, 'MEET22');
 assert.equal((await post('/api/social/join', { id: ha.friends[0].id }, C.ticket)).error, 'Not your friend', 'only friends get the code');
+// q236: a room Bob's headset names but Bob is not in (he dropped out of it; Alice is still there) is not offered or joined
+await post('/api/social/hello', { call: 'HAWK-11', room: 'WRNG23' }, B.ticket); ha = await post('/api/social/hello', { call: 'VIPER-27', room: 'MEET22' }, A.ticket);
+const rx = await join('/ws/WRNG23?name=ECHO-12&t=' + C.ticket); await sleep(80); ha = await post('/api/social/hello', { call: 'VIPER-27', room: 'MEET22' }, A.ticket);
+assert.ok(ha.friends[0].online && !ha.friends[0].canJoin && !ha.friends[0].inRoom, "the room has players, but not Bob: no JOIN");
+assert.equal((await post('/api/social/join', { id: ha.friends[0].id }, A.ticket)).error, 'Your friend is not in a room right now.'); rx.ws.close(); await sleep(50);
+await post('/api/social/hello', { call: 'HAWK-11', room: 'MEET22' }, B.ticket);
 // remove and block
 await post('/api/social/remove', { id: ha.friends[0].id }, A.ticket); assert.equal((await post('/api/social/hello', { call: 'VIPER-27' }, A.ticket)).friends.length, 0);
 ra.ws.send(JSON.stringify({ t: 'block', p: rb.id })); await sleep(120); assert.equal(ra.last('rel').m[rb.id], 'blocked');

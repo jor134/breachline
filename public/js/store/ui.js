@@ -399,7 +399,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     else if (what === 'facc' || what === 'fdec' || what === 'frem' || what === 'fblk') { const e = U.fsel; if (!e) return showFriends(), true;
       U.fmsg = '...'; showFriend1(); social.api({ facc: 'accept', fdec: 'decline', frem: 'remove', fblk: 'block' }[what], { id: e.id }).then(j => hello().then(() => { U.fmsg = j.error || { facc: 'You and ' + e.call + ' are now friends.', fdec: 'Request declined.', frem: e.call + ' removed.', fblk: e.call + ' blocked.' }[what]; if (what === 'facc' && !j.error) { U.fsel = { ...e, kind: 'friend' }; showFriend1(); } else showFriends(); })); }
     else if (what === 'fwatch') { const e = U.fsel; if (!e) return showFriends(), true; U.fmsg = 'Joining as a spectator...'; showFriend1(); social.api('join', { id: e.id, watch: true }).then(j => { if (j.room) { U.fmsg = ''; U.code = j.room; go(false, false, true); } else { U.fmsg = j.error || 'Could not spectate.'; showFriend1(); } }); }
-    else if (what === 'fjoin') { const e = U.fsel; if (!e) return showFriends(), true; U.fmsg = 'Joining...'; showFriend1(); social.api('join', { id: e.id }).then(j => { if (j.room) { U.fmsg = ''; U.code = j.room; go(false, false); } else { U.fmsg = j.error || 'Could not join.'; showFriend1(); } }); }
+    else if (what === 'fjoin') { const e = U.fsel; if (!e) return showFriends(), true; U.fmsg = 'Joining...'; showFriend1(); social.api('join', { id: e.id }).then(j => { if (j.room && j.room === S.room && S.net === 'online') { U.fmsg = 'You are already in ' + e.call + "'s room."; showFriend1(); } else if (j.room) { U.fmsg = ''; U.code = j.room; go(false, false); } else { U.fmsg = j.error || 'Could not join.'; showFriend1(); } }); }
     else if (what === 'buy') { unlock.buy().then(ok => { if (ok) { U.bought = true; sendPass(); showBuy(U.buyWhy, U.buyFrom); } }).catch(e => { U.buyErr = String(e && e.message || e); showBuy(U.buyWhy, U.buyFrom); }); }
     else if (what === 'restore') {
       if (Date.now() - (U.rsArm || 0) < 4000) { U.rsArm = 0; const r = unlock.restore(); U.rsNo = r === 'meta-no'; if (r === true) { U.bought = true; sendPass(); } showBuy(U.buyWhy, U.buyFrom); }
@@ -458,7 +458,8 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     return false;
   };
   U.started = () => S.net === 'online' || S.net === 'solo' || S.net === 'lost';
-  U.room = () => S.net === 'online' || S.net === 'lost' ? S.room : '';
+  // (q236: only a room this headset is connected to; one it was dropped from or turned away from is not named to friends)
+  U.room = () => S.net === 'online' ? S.room : '';
   U.left = () => { U.brJoin = ''; S.mode = null; U.watchCode = ''; U.specs = []; U.mmJoin = 0; U.mmCode = ''; U.qpJoin = 0; U.qpCode = ''; U.qpOpen = false; U.sentOpen = false; U.rel = {}; U.mmIds = []; U.auto.clear(); };
   // extra WebSocket query for a room: my ticket (account), a QUICK MATCH join (1; 2 when rejoining after a drop), and whether a
   // room I made is open to strangers
