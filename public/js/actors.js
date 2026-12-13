@@ -13,6 +13,12 @@ if (CHARS_ON && typeof fetch === 'function') loadMocap();
 import { SOFT } from './gfx.js';
 let blobGeo = null; const makeBlob = r => { if (!blobGeo) { blobGeo = new THREE.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2); } const m = new THREE.Mesh(blobGeo, SOFT.blob); m.scale.set(r * 2, 1, r * 2); m.renderOrder = 3; return m; };   // soft round shadow on the floor
 import { WIRE_HEX } from './shared.js';
+import { ObfLoader } from './store/obf.js';
+// q246: the bombs are "Bomb" by heedongq (CC BY 4.0), the same model as Nineties Action Hero's, at 0.8 of its 55 cm there; the
+// wires to cut, the cut-order tag and the status light are the game's, on top of it. Until it has loaded a bomb is a plain box.
+const BOMB_K = 0.8, BOMB_TOP = 0.176 * BOMB_K, BOMB_FRONT = 0.122 * BOMB_K;
+let bombModel = null; const bombWait = [];
+if (typeof window !== 'undefined') new ObfLoader().load('models/props/bomb.glb', gl => { bombModel = gl.scene; bombModel.scale.setScalar(BOMB_K); bombModel.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); for (const b of bombWait.splice(0)) b.useModel(); }, undefined, () => { });
 // Ground height under a point, for feet on stairs and slopes; the game sets it when a level loads (null: flat at the body's height).
 export const GROUND = { y: null };
 
@@ -867,21 +873,28 @@ export class Officer {   // another player
 export class Bomb {
   constructor(x, y, z, wires, order, yaw = 0) {
     const g = this.g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw;   // wires face the open side
-    g.add(merge([[BOX(0.34, 0.1, 0.22), 0x2b2b2b, 0, 0.05, 0], [BOX(0.3, 0.02, 0.02), 0x8a1c1c, 0, 0.11, 0.1], [BOX(0.3, 0.02, 0.02), 0x8a1c1c, 0, 0.11, 0]], 'plastic'));
-    this.wires = wires.map((c, i) => { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.1, 6), sheen({ color: WIRE_HEX[c] }, 'plastic')); w.rotation.x = HP; w.position.set(-0.105 + i * 0.07, 0.125, 0.05); g.add(w); return w; });
+    this.box = merge([[BOX(0.34, 0.1, 0.22), 0x2b2b2b, 0, 0.05, 0], [BOX(0.3, 0.02, 0.02), 0x8a1c1c, 0, 0.11, 0.1], [BOX(0.3, 0.02, 0.02), 0x8a1c1c, 0, 0.11, 0]], 'plastic'); g.add(this.box);
+    // each wire: over the top of the timer box and down its front (a group: hidden whole once cut)
+    const T = BOMB_TOP, F = BOMB_FRONT, n = wires.length;
+    this.wires = wires.map((c, i) => { const w = new THREE.Group(), m = sheen({ color: WIRE_HEX[c] }, 'plastic'), x = (i - (n - 1) / 2) * 0.06;
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.014, F - 0.02), m); top.position.set(0, 0, -(F - 0.02) / 2 + 0.008); w.add(top);
+      const down = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.06, 0.014), m); down.position.set(0, -0.03, 0.008); w.add(down);
+      w.position.set(x, T + 0.007, F + 0.002); g.add(w); return w; });
     const c = document.createElement('canvas'); c.width = 256; c.height = 96; const k = c.getContext('2d'); k.fillStyle = '#111'; k.fillRect(0, 0, 256, 96); k.fillStyle = '#fff'; k.font = 'bold 30px sans-serif'; k.fillText('CUT', 10, 58);
     order.forEach((wi, n) => { k.fillStyle = '#' + WIRE_HEX[wires[wi]].toString(16).padStart(6, '0'); k.fillRect(90 + n * 80, 20, 60, 56); k.fillStyle = '#000'; k.fillText(String(n + 1), 110 + n * 80, 60); });
-    const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.075), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) })); lab.rotation.x = -HP; lab.position.set(0, 0.102, -0.06); g.add(lab);
-    this.led = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff0000 })); this.led.position.set(0.145, 0.115, -0.06); g.add(this.led);
+    const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.075), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) })); lab.rotation.x = -HP; lab.position.set(0, T + 0.004, -0.045); g.add(lab);
+    this.led = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff0000 })); this.led.position.set(0.13, T + 0.008, 0.02); g.add(this.led);
+    if (bombModel) this.useModel(); else bombWait.push(this);
     this.defused = false;
   }
+  useModel() { if (!this.box) return; this.g.remove(this.box); this.box = null; this.g.add(bombModel.clone()); }
   wirePos(i, out) { return this.wires[i].getWorldPosition(out); }
   set(cutMask, defused) { this.wires.forEach((w, i) => { w.visible = cutMask[i] !== '1'; }); this.defused = !!defused; this.led.material.color.set(defused ? 0x00ff40 : 0xff0000); }
   // a timed bomb's own clock (the bank vault's): s = seconds left, -2 = not started yet, -1 = not a timed bomb
   timer(s) {
     if (s === -1 || s === undefined) return; this.left = s;
     if (!this.clock) { const c = document.createElement('canvas'); c.width = 128; c.height = 48; this.clockC = c; const t = new THREE.CanvasTexture(c);
-      this.clock = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.052), new THREE.MeshBasicMaterial({ map: t })); this.clock.rotation.x = -HP; this.clock.position.set(-0.09, 0.102, -0.07); this.g.add(this.clock); this.shown = null; }
+      this.clock = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.052), new THREE.MeshBasicMaterial({ map: t })); this.clock.rotation.x = -HP; this.clock.position.set(-0.09, BOMB_TOP + 0.007, -0.05); this.g.add(this.clock); this.shown = null; }
     const txt = this.defused ? 'SAFE' : s < 0 ? '--:--' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); if (txt === this.shown) return; this.shown = txt;
     const k = this.clockC.getContext('2d'); k.fillStyle = '#100'; k.fillRect(0, 0, 128, 48); k.fillStyle = this.defused ? '#3f6' : '#ff2a2a'; k.font = 'bold 36px monospace'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillText(txt, 64, 26); this.clock.material.map.needsUpdate = true;
   }

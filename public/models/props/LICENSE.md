@@ -9,3 +9,5 @@
 Changes: turned to point down the hand's -z, scaled to real size, the grip at the origin, the shield simplified to about 4,900 triangles, textures re-encoded (tools/handheld_glb.py).
 
 - `laptop.blx`: the laptop from "Night Club" by MBRODERI2 (https://sketchfab.com/3d-models/night-club-51698a2a7171450ea40438a5dbc105f5), CC BY 4.0, the same club furniture kit as models/club, taken out on its own (tools/glb_pick.py) and shipped obfuscated (tools/obf_glb.py).
+
+- `bomb.blx`: "Bomb" by heedongq (https://sketchfab.com/heedongq), from https://sketchfab.com/3d-models/bomb-de254bd2521c49db9d4710829cf42868. CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). The same file as Nineties Action Hero's (its tools/bomb_import.py: transforms applied, scaled, texture shrunk with its emissive added), shown at 0.8 of that size; the wires to cut, the cut-order tag and the status light are the game's own. Shipped obfuscated (tools/obf_glb.py).

@@ -547,6 +547,21 @@ await t('bot orders: open and pick a door, cut its wire, defuse a bomb, detain a
   const c = s.npcs.find(n => n.kind === 'c' && n.y === 0); s.order(1, { k: 'detain', n: c.id }); run(s, 120, () => c.st === 'u'); assert.equal(c.st, 'u', 'hostage detained');
   me.down = true; me.hp = 0; run(s, 60, () => !me.down); assert.ok(!me.down, 'a bot revived the downed officer unasked');
 });
+await t('q246 AI roles: the Medic revives at once to full health, others slowly; the Breacher smashes a locked door and a wall panel', async () => {
+  const s = new Sim('mansion'); s.addPlayer(1, 'A'); s.setRole(1, 'assault'); s.start(7, false, 'clear', 'mansion'); for (const n of s.npcs) if (n.kind === 's') { n.st = 'u'; n.armed = false; }
+  const me = s.players.get(1), [sx, sz] = s.M.spawn[0]; s.pose(1, { h: [sx, 1.65, sz, 0, 0, 0, 1] }); run(s, 0.5);
+  assert.deepEqual(s.bots().map(p => p.role).slice(0, 2), ['medic', 'breacher']);
+  const med = s.bots().find(p => p.role === 'medic'), br = s.bots().find(p => p.role === 'breacher');
+  me.down = true; me.hp = 0; run(s, 60, () => !me.down); assert.ok(!me.down && me.hp === 100, 'the Medic: full health (' + me.hp + ')');
+  med.down = true; me.down = true; me.hp = 0; run(s, 60, () => !me.down); assert.ok(!me.down && me.hp === 40, 'another officer: 40 (' + me.hp + ')'); med.down = false; med.hp = 100;
+  const di = s.level.doors.findIndex((d, i) => !d.exterior && !d.panel && d.y === 0 && !s.doorOpen[i] && d.lift === undefined); s.doorLocked[di] = true; s.doorTrap[di] = 0;
+  s.order(1, { k: 'breach', d: di }); assert.equal(br.bot.task && br.bot.task.k, 'door', 'the Breacher takes the breach');
+  let ev = run(s, 60, () => s.doorOpen[di]); assert.equal(s.doorOpen[di], 2, 'off its hinges'); assert.ok(ev.some(e => e.e === 'smash' && e.p === br.id), 'smashed by him');
+  const pd = s.level.doors.findIndex(q => q.panel && !q.solid && !q.extPanel && q.y === 0);
+  br.down = true; s.order(1, { k: 'breach', d: pd }); assert.ok(!s.bots().some(p => p.bot.task && p.bot.task.d === pd), 'no Breacher standing: nobody takes a wall');
+  br.down = false; br.hp = 100; s.order(1, { k: 'breach', d: pd }); assert.equal(br.bot.task && br.bot.task.d, pd);
+  ev = run(s, 90, () => s.doorOpen[pd]); assert.ok(s.doorOpen[pd], 'wall panel smashed'); assert.ok(ev.some(e => e.e === 'smash' && e.d === pd));
+});
 await t('bots fight back: a suspect who opens fire gets shot, an unaware one is challenged first', async () => {
   const s = new Sim('mansion'); s.addPlayer(1, 'A'); s.start(8, false, 'clear', 'mansion');
   const [sx, sz] = s.M.spawn[0]; s.pose(1, { h: [sx, 1.65, sz, 0, 0, 0, 1] }); for (const n of s.npcs) if (n.kind === 's') { n.st = 'u'; n.armed = false; }

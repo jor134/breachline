@@ -628,7 +628,7 @@ function closeWheel(h) { const k = wheelPick(h); wheel.open = false; wheel.mesh.
 // FOLLOW ME and HOLD. VR: hold Y/B (a tap still shouts). Desktop: hold G, move the mouse toward an order, let go. Phone: SQUAD.
 const ORD = { follow: 'FOLLOW ME', hold: 'HOLD', move: 'MOVE THERE', open: 'OPEN', pick: 'PICK LOCK', kick: 'KICK', breach: 'BREACH & CLEAR', unwire: 'CUT WIRE', defuse: 'DEFUSE', detain: 'DETAIN', revive: 'REVIVE' };
 const BOT_ST = ['FOLLOW', 'HOLD', 'MOVING', 'DOOR', 'BOMB', 'DETAIN', 'REVIVE', 'FIGHT'];
-const BSAY = { reload: ['RELOADING', 'Reloading!'], follow: ['ON YOU', 'Moving with you'], hold: ['HOLDING', 'Holding here'], onit: ['COPY', 'Copy'], contact: ['CONTACT!', 'Contact!'], up: ["YOU'RE GOOD", 'Get up, you are good'], cuffed: ['RESTRAINED', 'Restrained'], bomb: ['ON THE BOMB', 'Working the bomb'], defused: ['BOMB SAFE', 'Bomb is safe'], wire: ['WIRE ON THE DOOR', 'Tripwire, cutting it'], nowire: ['NO WIRE', 'Door is clean'], locked: ['LOCKED', 'It is locked'], flash: ['FLASHBANG OUT', 'Flashbang out'], smoke: ['SMOKE OUT', 'Smoke out, I have you'], clear: ['CLEAR', 'Room clear'], leave: ['HANDING OVER', ''] };
+const BSAY = { reload: ['RELOADING', 'Reloading!'], follow: ['ON YOU', 'Moving with you'], hold: ['HOLDING', 'Holding here'], onit: ['COPY', 'Copy'], contact: ['CONTACT!', 'Contact!'], up: ["YOU'RE GOOD", 'Get up, you are good'], cuffed: ['RESTRAINED', 'Restrained'], bomb: ['ON THE BOMB', 'Working the bomb'], defused: ['BOMB SAFE', 'Bomb is safe'], wire: ['WIRE ON THE DOOR', 'Tripwire, cutting it'], nowire: ['NO WIRE', 'Door is clean'], locked: ['LOCKED', 'It is locked'], flash: ['FLASHBANG OUT', 'Flashbang out'], smoke: ['SMOKE OUT', 'Smoke out, I have you'], clear: ['CLEAR', 'Room clear'], breach: ['BREACHING', 'Breaching'], leave: ['HANDING OVER', ''] };
 const botsUp = () => S.phase === 'active' && !M.training && S.me.team !== 'tango' && [...S.officers.values()].some(o => o.bot && !o.down);
 const orderMark = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.03, 6, 28), new THREE.MeshBasicMaterial({ color: 0x40ff80, depthTest: false, fog: false, transparent: true })); orderMark.renderOrder = 996; orderMark.visible = false; scene.add(orderMark);
 // while Y/B is held: a green laser from the hand and a ring on whatever it points at, with its name; let go to lock it and open the wheel
@@ -654,7 +654,10 @@ function orderTarget(o, d) {   // o, d: THREE.Vector3 ray
     if (rayStatic(level, S.doorOpen, o.x, o.y, o.z, v.x, v.y, v.z, dist) < dist - 0.6) return;   // only what you can see: not a door behind a wall
     bs = sc; best = Object.assign(T, { x, y, z }); };
   S.bombs.forEach((b, i) => { if (!b.defused) consider({ kind: 'bomb', b: i, name: 'BOMB' }, b.g.position.x, b.g.position.y, b.g.position.z, 0.18, 20); });
-  level.doors.forEach((D, i) => { if (!D.hidden && !D.panel && Math.abs(D.y - (head.pos.y - 1.6)) < 2) consider({ kind: 'door', d: i, name: 'DOOR' }, D.cx, D.y + 1.1, D.cz, 0.26, 18); });
+  // (q246: a marked wall panel too, while the squad has an AI Breacher on his feet: only he can take it down)
+  const aiBr = [...S.officers.values()].some(o => o.bot && !o.down && o.role === 'breacher');
+  level.doors.forEach((D, i) => { if (D.hidden || Math.abs(D.y - (head.pos.y - 1.6)) >= 2) return;
+    if (!D.panel) consider({ kind: 'door', d: i, name: 'DOOR' }, D.cx, D.y + 1.1, D.cz, 0.26, 18); else if (aiBr && !S.doorOpen[i]) consider({ kind: 'panel', d: i, name: 'WALL PANEL' }, D.cx, D.y + 1.1, D.cz, 0.26, 18); });
   for (const [id, a] of S.actors) { const st = a.st; if (a.kind === 'c' ? (st === 'u' || st === 'd' || st === 'x') : !(st === 's' || st === 'k' || st === 'i')) continue; const p = a.g.position; consider({ kind: 'npc', n: id, name: a.kind === 'c' ? 'HOSTAGE' : 'SUSPECT' }, p.x, p.y + (st === 'i' ? 0.3 : 1.0), p.z, 0.16, 20); }
   for (const [id, of] of S.officers) if (of.down && of.team !== 'tango') { const p = of.head.position; consider({ kind: 'down', p: id, name: of.name }, p.x, p.y, p.z, 0.2, 20); }
   if (best) return best;
@@ -662,7 +665,7 @@ function orderTarget(o, d) {   // o, d: THREE.Vector3 ray
   return { kind: 'none', name: '' };
 }
 function orderList(T) {
-  const k = T.kind === 'door' ? (S.doorOpen[T.d] ? ['breach'] : [...(S.doorTrap[T.d] ? ['unwire'] : []), 'open', ...(S.doorLocked[T.d] ? ['pick'] : []), 'kick', 'breach']) : T.kind === 'bomb' ? ['defuse'] : T.kind === 'npc' ? ['detain'] : T.kind === 'down' ? ['revive'] : T.kind === 'spot' ? ['move'] : [];
+  const k = T.kind === 'door' ? (S.doorOpen[T.d] ? ['breach'] : [...(S.doorTrap[T.d] ? ['unwire'] : []), 'open', ...(S.doorLocked[T.d] ? ['pick'] : []), 'kick', 'breach']) : T.kind === 'panel' ? ['breach'] : T.kind === 'bomb' ? ['defuse'] : T.kind === 'npc' ? ['detain'] : T.kind === 'down' ? ['revive'] : T.kind === 'spot' ? ['move'] : [];
   const all = ['follow', 'hold', ...k], n = all.length; return all.map((key, i) => [key, ORD[key], -90 + i * 360 / n]);
 }
 function openOrders(h) { const o = h ? h.pos.clone() : head.pos.clone(), d = h ? new THREE.Vector3(0, 0, -1).applyQuaternion(h.quat) : head.fwd.clone(); const T = orderTarget(o, d); wheel.target = T; markOrder(T); return T; }
@@ -2180,7 +2183,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q245';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q246';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

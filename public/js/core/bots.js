@@ -24,7 +24,8 @@ export const BotMixin = {
     const humans = [...this.players.values()], swat = humans.filter(p => p.team !== 'tango').length, n = Math.max(0, Math.min(3, 4 - swat));
     const used = new Set(humans.map(p => p.slot));
     // the AI officers take the roles the humans left, in this order
-    const free = ['tech', 'medic', 'breacher', 'assault'].filter(r => !humans.some(q => q.team !== 'tango' && q.role === r));
+    // (q246: the Medic and the Breacher first: they are the two roles an AI officer does something with)
+    const free = ['medic', 'breacher', 'tech', 'assault'].filter(r => !humans.some(q => q.team !== 'tango' && q.role === r));
     for (let i = 0; i < n; i++) {
       let slot = 0; while (used.has(slot)) slot++; used.add(slot);
       const [x, z] = this.M.spawn[(swat + i) % this.M.spawn.length], id = 900 + i;   // the start spots after the human SWAT players'
@@ -55,7 +56,10 @@ export const BotMixin = {
     else if (k === 'revive') { const q = this.players.get(m.p); if (!q || !q.down || q.team === 'tango' || this.noRevive()) return; task = { k: 'revive', p: q.id }; at = [q.hx, q.hz]; }
     if (!task) return;
     // the nearest bot that is not already busy takes it; if all are busy, the nearest one drops what it is doing
-    const free = bots.filter(p => !p.bot.task || p.bot.task.k === 'move'), pool = free.length ? free : bots;
+    // q246: a revive goes to the AI Medic and a breach to the AI Breacher, if there is one standing (a wall panel only to him)
+    const want = k === 'revive' ? 'medic' : k === 'breach' ? 'breacher' : null, pro = want && bots.find(p => p.role === want);
+    if (k === 'breach' && this.level.doors[m.d].panel && !pro) return;
+    const free = bots.filter(p => !p.bot.task || p.bot.task.k === 'move'), pool = pro ? [pro] : free.length ? free : bots;
     const p = pool.sort((a, c) => Math.hypot(a.bot.x - at[0], a.bot.z - at[1]) - Math.hypot(c.bot.x - at[0], c.bot.z - at[1]))[0];
     const b = p.bot; b.task = Object.assign(task, { ph: 'go', t: 0 }); b.path = null; b.lead = id; if (k === 'move') { b.base = 'hold'; } this.bsay(p, 'onit');
     this.ev({ e: 'border', p: p.id, k });
@@ -86,7 +90,9 @@ export const BotMixin = {
     // 3. the current task, or follow / hold
     if (b.task && b.task.auto && !auto) { b.task = null; b.path = null; }   // a human took charge: drop the task it gave itself
     if (!b.task && auto && k === 0) { b.task = this.botPlan(p); if (b.task) b.task.auto = true; }
-    if (!b.task && !auto && b.base === 'follow' && !this.noRevive()) { const q = humans.find(h => h.down && Math.hypot(h.hx - b.x, h.hz - b.z) < 25); if (q && !bots.some(o => o.bot.task && o.bot.task.k === 'revive' && o.bot.task.p === q.id)) b.task = { k: 'revive', p: q.id, ph: 'go', t: 0 }; }   // an officer down: go and get him up
+    // (q246: while the squad's AI Medic is free to go, he is the one who goes)
+    const medic = bots.find(o => o.role === 'medic' && !o.down && o.bot.base === 'follow' && (!o.bot.task || o.bot.task.k === 'revive'));
+    if (!b.task && !auto && b.base === 'follow' && !this.noRevive() && (!medic || medic === p)) { const q = humans.find(h => h.down && Math.hypot(h.hx - b.x, h.hz - b.z) < 25); if (q && !bots.some(o => o.bot.task && o.bot.task.k === 'revive' && o.bot.task.p === q.id)) b.task = { k: 'revive', p: q.id, ph: 'go', t: 0 }; }   // an officer down: go and get him up
     if (b.task) { if (this.botTask(p, b.task, dt)) { b.task = null; b.path = null; if (b.base === 'hold') b.hold = [b.x, b.z, b.y, b.yaw]; } return; }
     if (b.base === 'hold' && b.hold) { if (Math.hypot(b.hold[0] - b.x, b.hold[1] - b.z) > 0.6) this.botGo(p, b.hold[0], b.hold[1], b.hold[2], dt, 2.4); else { b.path = null; b.spd = 0; this.botLook(p, dt); } return; }
     // follow: a human leader, or in auto mode the first bot
@@ -151,7 +157,7 @@ export const BotMixin = {
       if (!T.smoked && !q.bot && p.sm > 0) { const dx = q.hx - b.x, dz = q.hz - b.z, d = Math.hypot(dx, dz);
         if (d < 9 && d > 2 && Math.abs(q.y - p.y) < 1.5 && !this.smokes.some(s => Math.hypot(s.x - q.hx, s.z - q.hz) < 3.5 && s.t < 14)) { T.smoked = true; const f = 0.8;   // (flight time: it comes down at his feet)
           this.throw(p.id, { k: 'smoke', o: [b.x, p.y + 1.3, b.z], v: [dx / f, (q.y - p.y - 1.2 + 4.9 * f * f) / f, dz / f] }); this.bsay(p, 'smoke'); } }
-      const r = this.botApproach(p, T, q.hx, q.hz, q.y, 1.2, dt, 3.2, -1, true); if (r === 'fail') return true; if (r === 'going') return false; b.crouch = true; b.workT = this.t; this.botFace(p, q.hx, q.hz, dt); if ((T.w = (T.w || 0) + dt) > 3) { this.revive(p.id, q.id); this.bsay(p, 'up'); return true; } return false; }
+      const r = this.botApproach(p, T, q.hx, q.hz, q.y, 1.2, dt, 3.2, -1, true); if (r === 'fail') return true; if (r === 'going') return false; b.crouch = true; b.workT = this.t; this.botFace(p, q.hx, q.hz, dt); if (p.role === 'medic' || (T.w = (T.w || 0) + dt) > 3) { this.revive(p.id, q.id, p.role === 'medic' ? 100 : 40); this.bsay(p, 'up'); return true; } return false; }
     if (T.k === 'detain') {
       const n = this.npcs.find(q => q.id === T.n); if (!n || DONE[n.st] || n.st === 'x' || n.st === 'd') return true;
       if (n.kind === 's' && !CUFFABLE[n.st]) return (T.t += dt) > 10;   // not giving up yet: the fight logic handles him; give up the order after a while
@@ -188,6 +194,10 @@ export const BotMixin = {
     }
     if (T.ph === 'unwire') { b.crouch = true; b.workT = this.t; if ((T.t += dt) < 3) return false; this.disarm(p.id, T.d); b.crouch = false; if (T.how === 'unwire') return true; T.ph = 'entry'; T.t = 0; }
     if (T.ph === 'entry') {
+      // q246: the AI Breacher's sledgehammer: a breach takes the door (or a marked wall panel) off in one go
+      if (!this.doorOpen[T.d] && T.how === 'breach' && p.role === 'breacher' && D.pad === undefined && D.lift === undefined && (!D.sealed || D.panel)) {
+        b.workT = this.t; if ((T.t += dt) < 0.5) return false; this.smash(p.id, T.d); if (!this.doorOpen[T.d]) return true; this.bsay(p, 'breach'); T.ph = 'flash'; T.t = 0; return false; }
+      if (D.panel) return true;   // (only the Breacher gets through a wall)
       if (this.doorOpen[T.d]) { if (T.how !== 'breach') return true; T.ph = 'flash'; T.t = 0; }
       else if (this.doorLocked[T.d] && D.pad !== undefined) { b.crouch = true; b.workT = this.t; if ((T.t += dt) < 3) return false; this.snip(p.id, T.d); b.crouch = false; this.door(p.id, T.d); if (T.how !== 'breach') return true; T.ph = 'flash'; T.t = 0; }   // bolt cutters through a padlock
       else if (this.doorLocked[T.d] && (T.how === 'open')) { this.ev({ e: 'locked', d: T.d }); this.bsay(p, 'locked'); return true; }

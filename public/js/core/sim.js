@@ -301,7 +301,7 @@ export class Sim {
     if (q.bot) { const dx = q.bot.x - g[0], dz = q.bot.z - g[2], d = Math.hypot(dx, dz) || 1, k = Math.min(d, 0.6); q.bot.x = g[0] + dx / d * k; q.bot.z = g[2] + dz / d * k; }
     this.ev({ e: 'drag', p: q.id, by: id, g: g.map(r2) });
   }
-  revive(id, tid) { if (this.noRevive()) return; const p = this.players.get(id), q = this.players.get(tid); if (p && q && !p.down && q.down && p.team === q.team && this.near(p, q.hx, q.y, q.hz, 1.8)) { q.down = false; q.hp = 40; this.ev({ e: 'revive', p: tid }); } }
+  revive(id, tid, hp = 40) { if (this.noRevive()) return; const p = this.players.get(id), q = this.players.get(tid); if (p && q && !p.down && q.down && p.team === q.team && this.near(p, q.hx, q.y, q.hz, 1.8)) { q.down = false; q.hp = Math.min(100, Math.max(1, +hp || 40)); this.ev({ e: 'revive', p: tid }); } }
   door(id, did) {
     const p = this.players.get(id), d = this.level.doors[did]; if (!p || p.down || !d || !this.near(p, d.cx, d.y, d.cz, 2.2)) return;
     if (p.bot) { p.bot.reachT = this.t; p.bot.reachAt = [d.cx, d.y + 1.0, d.cz]; }   // the bot's hand goes to the lever (botPose)
