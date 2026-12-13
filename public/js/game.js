@@ -450,7 +450,8 @@ function ledgeGrab(h) {
 function ledgePull() { for (const h of hands) if (h.ledge && h.active) { if (!(h.in.grip > 0.5)) h.ledge = null; else if (h.pos.y < h.ledge.y - 0.2) climbTo(h.ledge.L); } }
 function placeAtSpawn() {
   if (ED.on) return;   // building in the map editor: the editor keeps you where you are
-  const sp = S.spawnAt, [x, z] = sp ? [sp[0], sp[2]] : M.spawn[S.me.slot % 4], fy = sp ? sp[1] : M.spawnY ?? (M.yAt ? M.yAt(0, x, z) : 0); S.feetY = fy; ropes.reset(); S.perch = null; rig.rotation.y = 0; S.yaw = 0; S.pitch = 0;   // terrorist players start inside
+  const sp = S.spawnAt, [x, z] = sp ? [sp[0], sp[2]] : M.spawn[S.me.slot % 4], fy = sp ? sp[1] : M.spawnY ?? (M.yAt ? M.yAt(0, x, z) : 0); S.feetY = fy; ropes.reset(); S.perch = null; rig.rotation.y = sp ? 0 : M.spawnYaw || 0; S.yaw = rig.rotation.y; S.pitch = 0;   // (spawnYaw: a map can face the squad where it is going, as the cruise ship's fly-in)
+    // terrorist players start inside
   if (S.mode === 'vr') { rig.position.y = fy; headWorld(); rig.position.x += x - head.pos.x; rig.position.z += z - head.pos.z; headWorld(); } else rig.position.set(x, fy, z);
 }
 
@@ -697,7 +698,7 @@ const TAC = { bg: '#030c06', grid: 'rgba(80,255,130,0.06)', dim: '#1f6a38', mid:
 // where each mission sits on the mission selector's maps: city, longitude, latitude, region
 const GEO = { mansion: ['LOS ANGELES', -118.2, 34.1, 'na'], terminal: ['ROTTERDAM', 4.5, 51.9, 'eu'], grandprix: ['SPA', 5.9, 50.5, 'eu'], airport: ['FRANKFURT', 8.7, 50.1, 'eu'],
   casino: ['MACAU', 113.5, 22.2, 'as'], stadium: ['LONDON', -0.1, 51.5, 'eu'], club: ['BERLIN', 13.4, 52.5, 'eu'], winery: ['MENDOZA', -68.8, -32.9, 'sa'], bank: ['NEW YORK', -74.0, 40.7, 'na'],
-  villa: ['SANTA BARBARA', -119.7, 34.4, 'na'], cruise: ['CARIBBEAN SEA', -75.0, 16.0, 'na'] };
+  villa: ['SANTA BARBARA', -119.7, 34.4, 'na'], cruise: ['SOUTH ATLANTIC', -52.0, -36.0, 'sa'] };
 // the world map shows regions; picking one zooms in to its missions. Region: name, west, east, top, bottom (degrees), where its
 // label sits on the world map. Keep the bounds in step with tools/region_maps.py, which draws img/worldmap.png and img/map-<id>.png
 const REGIONS = { na: ['NORTH AMERICA', -128, -62, 50.5, 25.5, 60, 300], sa: ['SOUTH AMERICA', -90, -30, -16.7, -39.3, 60, 420],
@@ -2183,7 +2184,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q247';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q248';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

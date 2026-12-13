@@ -7,9 +7,10 @@ import { sheen, tex, grid, envMap, pbrMats } from '../mats.js';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { ObfLoader } from '../store/obf.js';
 import { setRotor } from '../audio.js';
+import casinoGfx from './casino-gfx.js';   // (q248: the casino map's slot machines, with their spinning reels, and its tables)
 import { H, HELI, ROPES, FLY, YE, Y6, Y7, YP, SEA, BLOCK, inHeli } from '../core/maps/cruise.js';
 
-let heli = null, glows = [], seaM = null;
+let heli = null, glows = [], seaM = null, MATSREF = null;
 // lamps: [x, y, z, intensity, range] — the theatre, the atrium, the casino, the engine room, the upper deck, the pool deck's well
 const LAMPS = [[11, Y6 + 5.5, 0, 14, 18], [40, Y6 + 3.0, 0, 10, 16], [74, Y6 + 3.0, 0, 9, 14], [58, Y6 + 3.0, 0, 6, 10], [24, YE + 3.0, -10, 7, 12], [36, YE + 3.0, -12, 5, 8],
   [40, Y7 + 3.0, 10, 7, 12], [40, Y7 + 3.0, -10, 7, 12], [74, Y7 + 3.0, -5, 7, 12], [57, Y7 + 3.0, 0, 5, 10], [43, YP + 6, 0, 10, 30]];
@@ -120,9 +121,10 @@ export default {
   inner: w => w.f === 5 ? 'engW' : 'cabinW',
   innerAt: (f, x, z) => f === 5 ? 'engW' : x < 22 && f >= 6 ? 'theatreW' : x >= 68 && f === 6 ? 'casinoW' : 'cabinW',
   door: d => d.exterior ? 'steelT' : 'doorW',
-  furn,
+  furn: { ...furn, slot: casinoGfx.furn.slot, bj: casinoGfx.furn.bj, poker: casinoGfx.furn.poker, roulette: casinoGfx.furn.roulette },
   mats(M) {
-    if (M.velvet) return;
+    casinoGfx.mats(M); for (const k of ['slotscreen', 'slotgold', 'slotbtn']) if (M[k] && !glows.includes(M[k])) glows.push(M[k]);
+    if (M.tseatsMade) return; M.tseatsMade = true;
     const S = (t, gl) => sheen({ map: t }, gl);
     Object.assign(M, {
       carpetR: S(carpetTex('#5a0f1c', 'rgba(220,170,80,0.35)', 'rgba(20,0,5,0.35)'), 'cloth'), carpetB: S(carpetTex('#1c2b4f', 'rgba(200,180,120,0.3)', 'rgba(0,0,20,0.35)'), 'cloth'),
@@ -138,13 +140,13 @@ export default {
     });
     const glow = (k, c) => { M[k] = new THREE.MeshBasicMaterial({ color: c }); M[k].userData.c = c; glows.push(M[k]); };
     glow('glowW', 0xfff1d8); M.slotS = new THREE.MeshBasicMaterial({ map: slotTex() }); M.slotS.userData.c = 0xffffff; glows.push(M.slotS);
-    seaM = M.sea;
+    seaM = M.sea; MATSREF = M;
   },
   look(night, nvg) {
     for (const m of glows) m.color.set(nvg ? (night ? 0x0c3a12 : 0x9cff9c) : night ? 0x0d0c0a : m.userData.c);
   },
   scenery({ b, root, MATS, level }) {
-    glows = glows.filter(m => m === MATS.glowW || m === MATS.slotS); seed = 11;
+    glows = [MATS.glowW, MATS.slotS, MATS.slotscreen, MATS.slotgold, MATS.slotbtn].filter(Boolean); MATSREF = MATS; seed = 11;
     const B = (m, x0, x1, y0, y1, z0, z1, f = 'xXyYzZ', s = 0.5) => b(m).box(x0, x1, y0, y1, z0, z1, f, s);
     // the sea, out to the horizon
     b('sea').quad([-900, SEA, 900], [900, SEA, 900], [900, SEA, -900], [-900, SEA, -900], [0, 1, 0], 0.01);
@@ -159,14 +161,15 @@ export default {
     plane(root, 'CASINO', 2.4, 0.42, 67.88, Y6 + 2.7, 0, -Math.PI / 2, { bg: '#241634', fg: '#ffcf6a' });
     plane(root, 'THE GALLEON BAR', 3.0, 0.4, 54.12, Y6 + 2.75, 0, Math.PI / 2, { bg: null, fg: '#e8c27a', pw: 1024, ph: 96 });
     plane(root, "DAVY'S GRILL", 2.6, 0.4, 67.88, Y7 + 2.7, -1, -Math.PI / 2, { bg: '#1c2b4f', fg: '#e8d7a8' });
-    plane(root, 'ENGINE ROOM ▼', 1.6, 0.3, 22.52, Y6 + 2.2, -11.5, -Math.PI / 2, { bg: '#7a1d1d' });
-    plane(root, 'POOL DECK ▲', 1.6, 0.3, 22.52, Y7 + 2.2, -11.5, -Math.PI / 2, { bg: '#0b4a50' });
-    plane(root, 'POOL DECK ▲', 1.6, 0.3, 64.32, Y6 + 2.2, 12.5, -Math.PI / 2, { bg: '#0b4a50' });
+    plane(root, 'ENGINE ROOM ▼', 1.6, 0.3, 22.52, Y6 + 2.2, -10, -Math.PI / 2, { bg: '#7a1d1d' });
+    plane(root, 'POOL DECK ▲', 1.6, 0.3, 22.52, Y7 + 2.2, -10, -Math.PI / 2, { bg: '#0b4a50' });
+    plane(root, 'POOL DECK ▲', 1.6, 0.3, 64.32, Y6 + 2.2, 8.5, -Math.PI / 2, { bg: '#0b4a50' });
     plane(root, 'CREW ONLY', 1.2, 0.26, 14.12, YE + 2.2, -9, Math.PI / 2, { bg: '#7a1d1d' });
     // the helicopter
     heli = buildHeli(MATS); root.add(heli.g);
   },
   tick(dt, { S, head, officers }) {
+    { const m = MATSREF && MATSREF.slotscreen; if (m && m.uniforms) m.uniforms.time.value = performance.now() / 1000; }
     if (heli) { const h = heli; h.rotor.rotation.y += dt * 7; h.tail.rotation[h.tailAx || 'z'] += dt * 30; h.beacon.visible = (performance.now() % 1200) < 150;
       let aboard = head.pos.y > HELI.y + 0.6 && inHeli(head.pos.x, head.pos.z); if (!aboard) for (const o of officers.values()) { const p = o.head.position; if (p.y > HELI.y + 0.4 && inHeli(p.x, p.z)) { aboard = true; break; } }
       if (S.fly) { const o = FLY.at(S.fly.t), u = Math.min(1, S.fly.t / FLY.T); h.idle = 0; h.gone = 0; h.g.visible = true; h.g.position.set(h.home.x + o[0], h.home.y + o[1], h.home.z + o[2]);

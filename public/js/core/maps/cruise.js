@@ -19,8 +19,9 @@ export const BLOCK = { x0: 0, x1: 80, z0: -15.5, z1: 15.5 };            // the p
 export const ENGINE = { x0: 14, x1: 40, z0: -15.5, z1: -4 };            // the engine room and its control room (footprint)
 export const POOL = { x0: -2, x1: 86, z0: -17.8, z1: 17.8 };            // the pool deck you can walk
 export const WELL = { x0: 23, x1: 63, z0: -11, z1: 11 };                // open to the sky (the sun deck round it, 2.5 m overhead)
-export const SA = { x0: 22.6, x1: 24.2, z0: -14.5, z1: -8.5, b: FE, n: 3 };
-export const SB = { x0: 64.4, x1: 66.0, z0: 9.5, z1: 15.5, b: F6, n: 2 };
+// (q248: each with at least 2 m clear past both ends on every floor: a landing to step off onto, at the top and at the foot)
+export const SA = { x0: 22.6, x1: 24.2, z0: -13, z1: -7, b: FE, n: 3 };
+export const SB = { x0: 64.4, x1: 66.0, z0: 5.5, z1: 11.5, b: F6, n: 2 };
 export const STAIRS = [SA, SB];
 export const ATRIUM = { x0: 30, x1: 50, z0: -6, z1: 6 };                // the atrium's well through the upper deck
 export const THEATRE = { x0: 0, x1: 22, z0: -15.5, z1: 15.5 };          // double height: no upper deck over it
@@ -46,7 +47,7 @@ export const ROOMS = [
   [F7, 'Theatre', 0, -15.5, 22, 15.5, 'void'], [F7, 'Upper foyer', 22, -15.5, 28, 15.5, 'marble'], [F7, 'Atrium gallery', 28, -15.5, 52, 15.5, 'carpetB'],
   [F7, 'Wine bar', 52, -15.5, 62, 15.5, 'oak'], [F7, 'Aft foyer', 62, -15.5, 68, 15.5, 'marble'], [F7, 'Restaurant', 68, -15.5, 80, 8, 'carpetB'], [F7, 'Galley', 68, 8, 80, 15.5, 'tileK'],
   // the two stair houses on the pool deck
-  [FP, 'Stair house', 21.8, -17, 25, -8, 'tileK'], [FP, 'Stair house', 64, 7, 67.2, 16, 'tileK'],
+  [FP, 'Stair house', 21.8, -15.4, 25, -6.6, 'tileK'], [FP, 'Stair house', 64, 3.2, 67.2, 11.8, 'tileK'],
 ];
 // [floor, x0, z0, x1, z1, kind, 'ext' | 'hidden']
 export const OPENINGS = [
@@ -59,7 +60,7 @@ export const OPENINGS = [
   [F6, 54, -13, 54, -11.8, 'door'], [F6, 54, 11.8, 54, 13, 'door'],                             // the shops' back doors into the bar
   [F7, 28, -14, 28, 14, 'gap'], [F7, 52, -14, 52, 14, 'gap'], [F7, 62, -5, 62, 5, 'gap'],       // upper foyer, gallery, wine bar, aft foyer
   [F7, 68, -4, 68, 2, 'gap'], [F7, 72, 8, 73.2, 8, 'door'], [F7, 68, 11, 68, 12.2, 'door'],     // restaurant entrance; galley doors
-  [FP, 25, -16.6, 25, -15.4, 'door', 'ext'], [FP, 64.6, 7, 65.8, 7, 'door', 'ext'],            // the stair houses' doors onto the deck
+  [FP, 25, -14.9, 25, -13.7, 'door', 'ext'], [FP, 64.6, 3.2, 65.8, 3.2, 'door', 'ext'],        // the stair houses' doors onto the deck
 ];
 // (no windows: the public decks' outer walls stand inside the cabins' balconies)
 export const GLASS = [];
@@ -84,10 +85,11 @@ for (const x0 of [26, 35, 44]) for (const s of [1, -1]) {
 // the bar: the long bar, stools, tables
 F.push([F6, 55, -3, 56, 3, 1.1, 'counter', '+x'], [F6, 54.3, -3, 54.8, 3, 2.0, 'shelf', '+x']);
 for (const [x, z] of [[58, -10], [58, 10], [60, -6], [60, 7]]) F.push([F6, x - 0.6, z - 0.6, x + 0.6, z + 0.6, 0.76, 'table']);
-// the casino: banks of slot machines, card tables, the cage
-for (const z of [-13.5, -8.5, 8.5, 13.5]) F.push([F6, 70, z - 0.45, 78, z + 0.45, 1.6, 'slots', z < 0 ? '+z' : '-z']);
-for (const [x, z] of [[72, -2.5], [76, -2.5], [72, 2.5], [76, 2.5]]) F.push([F6, x - 1.1, z - 0.7, x + 1.1, z + 0.7, 0.8, 'gtable']);
-F.push([F6, 79.2, -4, 79.9, 4, 1.2, 'counter', '-x']);
+// the casino: the casino map's slot machines (reels that spin) along both walls and in two banks back to back, its card and roulette
+// tables in the middle (pieces drawn by casino-gfx.js)
+const slotRow = (x0, x1, z, face) => { for (let x = x0; x + 1.0 <= x1 + 0.01; x += 1.05) F.push([F6, x, z, x + 1.0, z + 0.75, 1.95, 'slot', face]); };
+slotRow(69, 79.5, -15.4, '+z'); slotRow(69, 79.5, 14.65, '-z'); slotRow(69.5, 79.5, -10.25, '-z'); slotRow(69.5, 79.5, -9.5, '+z'); slotRow(69.5, 79.5, 8.75, '-z'); slotRow(69.5, 79.5, 9.5, '+z');
+F.push([F6, 69.6, -4.6, 72.8, -2.8, 0.78, 'bj', '+z'], [F6, 74.6, -4.7, 78.2, -2.8, 0.78, 'poker', '+z'], [F6, 69.6, 2.0, 73.0, 4.6, 0.8, 'roulette', '-z'], [F6, 75.0, 2.8, 78.2, 4.6, 0.78, 'bj', '-z']);
 // upper deck: the gallery's benches and art, the wine bar, the restaurant's tables, the galley's counters
 F.push([F7, 32, 9, 35, 9.8, 0.45, 'sofa', '-z'], [F7, 45, -9.8, 48, -9, 0.45, 'sofa', '+z'], [F7, 29, 14.6, 51, 15.2, 1.6, 'artwall', '-z'], [F7, 29, -15.2, 51, -14.6, 1.6, 'artwall', '+z']);
 F.push([F7, 53, -6, 54, 6, 1.1, 'counter', '+x'], [F7, 52.3, -6, 52.8, 6, 2.0, 'shelf', '+x']);
@@ -102,7 +104,7 @@ export const SUSPECT_SPOTS = [
   // upper deck
   [F7, 29.5, 12], [F7, 51, -12], [F7, 40, 9], [F7, 25, 2], [F7, 57, 1], [F7, 74.5, -10.3], [F7, 75, 9.8], [F7, 63, -2],
   // main deck
-  [F6, 35, 3.5], [F6, 46, -5], [F6, 30.5, 12.5], [F6, 49, -12.5], [F6, 58.5, 3], [F6, 72, 8], [F6, 76, -11], [F6, 14.2, -14.6], [F6, 18.2, 14.6],
+  [F6, 35, 3.5], [F6, 46, -5], [F6, 30.5, 12.5], [F6, 49, -12.5], [F6, 58.5, 3], [F6, 74, 6.8], [F6, 76, -12.6], [F6, 14.2, -14.6], [F6, 18.2, 14.6],
   [F6, 24.8, 6], [F6, 65, -6],
   // engine room
   [FE, 18, -9.5], [FE, 24.8, -6], [FE, 36.5, -9.5],
@@ -169,7 +171,7 @@ function solidFloor(x, y, z) {
   return false;
 }
 function floorAt(x, z, y) {
-  if (stairAt(x, z)) return 'metal'; if (y > YP - 1) return inBlock(x, z) && y < YP + 0.5 && (inR({ x0: 21.8, x1: 25, z0: -17, z1: -8 }, x, z) || inR({ x0: 64, x1: 67.2, z0: 7, z1: 16 }, x, z)) ? 'metal' : 'wood';
+  if (stairAt(x, z)) return 'metal'; if (y > YP - 1) return inBlock(x, z) && y < YP + 0.5 && (inR({ x0: 21.8, x1: 25, z0: -15.4, z1: -6.6 }, x, z) || inR({ x0: 64, x1: 67.2, z0: 3.2, z1: 11.8 }, x, z)) ? 'metal' : 'wood';
   const f = Math.round(y / H); for (const r of ROOMS) if (r[0] === f && x >= r[2] && x <= r[4] && z >= r[3] && z <= r[5]) return r[6] === 'oak' ? 'wood' : /carpet/.test(r[6]) ? 'carpet' : r[6] === 'steelfloor' ? 'metal' : 'concrete';
   return 'concrete';
 }
@@ -202,7 +204,7 @@ const yAt = f => f * H;
 const sunDeck = (x, z) => inR(POOL, x, z) && !inWell(x, z);
 export default {
   id: 'cruise', name: 'CRUISE SHIP', op: 'Operation DEAD CALM', test: true, H, DOOR_H, YARD, layers: 5, layerFloor: [FE, F6, F7, FP, FH], maxDrop: 1.2, tods: ['night', 'dusk'],
-  spawn: SPAWN, spawnY: HELI.y, fly: FLY, exit: EXIT, breaker: BREAKER, cars: [], parked: [], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
+  spawn: SPAWN, spawnY: HELI.y, spawnYaw: Math.PI / 2, fly: FLY, exit: EXIT, breaker: BREAKER, cars: [], parked: [], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvts: HVTS, veg: null, counts: { s: 18, c: 8, b: 3 }, time: 1200, patrolMax: 16,
   stairs: STAIRS.map(st => ({ x0: st.x0, z0: st.z0, x1: st.x1, z1: st.z1, yb: st.b * H, n: st.n })), holes: [[F7, [ATRIUM.x0, ATRIUM.z0, ATRIUM.x1, ATRIUM.z1]]],
   foot: BLOCK, bombMust: BOMB_MUST, civMust: CIV_MUST, ropes: ROPES, yAt,

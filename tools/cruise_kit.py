@@ -21,7 +21,37 @@ SEA = 1.0                           # game y: hull under it (below the sea) is l
 LIVERY = [0.035, 0.29, 0.31]          # deep teal, for the navy (linear)
 H = 3.5; FE, FP = 5, 8
 BLOCK_CUT = (-0.5, 80.5, FE * H - 0.45, FP * H - 0.06, -16.4, 16.4)    # game box: the playable block's inside
-DECK_CUT = [(21.8, 25.0, -17.0, -8.0), (64.0, 67.2, 7.0, 16.0)]         # game x0, x1, z0, z1: the stair houses on the pool deck
+DECK_CUT = [(21.8, 25.0, -15.4, -6.6), (64.0, 67.2, 3.2, 11.8)]         # game x0, x1, z0, z1: the stair houses on the pool deck
+# q248: what is cut out is clipped exactly (a face crossing a cut's edge is split along it): cutting whole faces by their middles left
+# big faces poking into the rooms (through the ceilings) and holes in the deck round the stair houses
+CUTS = [BLOCK_CUT] + [(a, b, FP * H - 0.35, FP * H + 3.6, c, e) for a, b, c, e in DECK_CUT]
+def clip(poly, ax, v, keep_hi):
+    out = []; n = len(poly)
+    for k in range(n):
+        a, b = poly[k], poly[(k + 1) % n]; ia, ib = (a[ax] >= v) == keep_hi, (b[ax] >= v) == keep_hi
+        if ia: out.append(a)
+        if ia != ib: t = (v - a[ax]) / (b[ax] - a[ax]); out.append(a + (b - a) * t)
+    return out
+def outside(tri, box):   # the parts of a triangle outside a box, as triangles: the box's outside is six convex pieces
+    x0, x1, y0, y1, z0, z1 = box; res = []
+    for planes in ([(0, x0, False)], [(0, x1, True)], [(0, x0, True), (0, x1, False), (1, y0, False)], [(0, x0, True), (0, x1, False), (1, y1, True)],
+                   [(0, x0, True), (0, x1, False), (1, y0, True), (1, y1, False), (2, z0, False)], [(0, x0, True), (0, x1, False), (1, y0, True), (1, y1, False), (2, z1, True)]):
+        poly = list(tri)
+        for ax, v, hi in planes:
+            poly = clip(poly, ax, v, hi)
+            if len(poly) < 3: break
+        if len(poly) >= 3: res += [np.array([poly[0], poly[k], poly[k + 1]]) for k in range(1, len(poly) - 1)]
+    return res
+def cut_tris(T):   # T: (n, 3, 3) -> the same with every CUTS box taken out
+    for bx in CUTS:
+        lo, hi = T.min(1), T.max(1); x0, x1, y0, y1, z0, z1 = bx
+        hit = (hi[:, 0] > x0) & (lo[:, 0] < x1) & (hi[:, 1] > y0) & (lo[:, 1] < y1) & (hi[:, 2] > z0) & (lo[:, 2] < z1)
+        if not hit.any(): continue
+        inside = (lo[:, 0] >= x0) & (hi[:, 0] <= x1) & (lo[:, 1] >= y0) & (hi[:, 1] <= y1) & (lo[:, 2] >= z0) & (hi[:, 2] <= z1)
+        part = [t for i in np.nonzero(hit & ~inside)[0] for t in outside(T[i], bx)]
+        part = [t for t in part if np.linalg.norm(np.cross(t[1] - t[0], t[2] - t[0])) > 1e-6]
+        T = np.concatenate([T[~hit]] + ([np.array(part)] if part else []))
+    return T
 FUNNEL = (72.0, 112.0, 36.0, 57.0, -12.0, 12.0)                          # game box: the funnel (its X and white stripes painted over)
 d = open(SRC, 'rb').read(); L = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + L]); B = d[20 + L + 8:]
 CT = {5126: np.float32, 5125: np.uint32, 5123: np.uint16, 5121: np.uint8}; NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
@@ -37,6 +67,9 @@ def loc(n):
 groups = {}   # (r, g, b, a) -> [P list, I list]
 def add(col, P, I):
     if not len(I): return
+    T = cut_tris(P[I]);
+    if not len(T): return
+    P = T.reshape(-1, 3); I = np.arange(len(P)).reshape(-1, 3)
     g = groups.setdefault(col, [[], [], 0]); g[0].append(P); g[1].append(I + g[2]); g[2] += len(P)
 def colour(m):
     f = m.get('pbrMetallicRoughness', {}).get('baseColorFactor', [1, 1, 1, 1]); return tuple(round(v, 3) for v in f)
@@ -54,9 +87,7 @@ def walk(i, W):
             if np.linalg.det(W[:3, :3]) < 0: I = I[:, ::-1]
             C = P[I].mean(1); col = colour(j['materials'][p.get('material', 0)])
             if P[:, 2].max() < -15: cut += len(I); continue     # (a stray piece far off the ship's side)
-            x0, x1, y0, y1, z0, z1 = BLOCK_CUT
-            drop = (C[:, 0] > x0) & (C[:, 0] < x1) & (C[:, 1] > y0) & (C[:, 1] < y1) & (C[:, 2] > z0) & (C[:, 2] < z1)
-            for a, b, c, e in DECK_CUT: drop |= (C[:, 0] > a) & (C[:, 0] < b) & (C[:, 2] > c) & (C[:, 2] < e) & (np.abs(C[:, 1] - FP * H) < 0.2)
+            drop = np.zeros(len(I), bool)
             # the stern's "Celebrity X Cruises": navy letters on the white hull under the navy band, the aft 40 m
             letters = (col == NAVY) & (C[:, 0] > 140) & (C[:, 1] > 1.0) & (C[:, 1] < 6.2)
             drop |= P[I][:, :, 1].max(1) < SEA
