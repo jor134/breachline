@@ -91,7 +91,7 @@ if (!/OculusBrowser|Quest|Pacific/.test(navigator.userAgent) && typeof XRRenderS
 const VRT = { t0: performance.now(), frames: 0, first: false, beat: 0 }; const vrlog = (...a) => console.info('[BL vr]', '+' + Math.round(performance.now() - VRT.t0) + 'ms', ...a);
 // the feedback keyboard (q218): focus on the trigger's release, read the text back when the keyboard closes
 renderer.xr.addEventListener('sessionstart', () => { { const ses = renderer.xr.getSession();
-    ses.addEventListener('select', () => { if (FBK.want && FBK.el) { FBK.want = false; try { FBK.el.focus(); } catch (e) { } } });
+    ses.addEventListener('select', () => { if (FBK.want && FBK.el) { FBK.want = false; try { FBK.el.focus(); } catch (e) { } } if (LNK.url) linkNow(); });
     ses.addEventListener('visibilitychange', e => { if (e.session.visibilityState === 'visible' && FBK.el && S.fb) { FBK.want = false; S.fb.text = FBK.el.value.slice(0, 500); if (S.fb.status.startsWith('Type on')) S.fb.status = ''; FBK.el.blur(); if (S.panel === 'fb') showFeedback(); } }); } VRT.frames = 0; VRT.first = false; VRT.beat = performance.now(); const s = renderer.xr.getSession(); vrlog('session started: blend', s.environmentBlendMode, 'rates', s.supportedFrameRates ? [...s.supportedFrameRates].join(',') : '-', 'layer', s.renderState.baseLayer ? s.renderState.baseLayer.framebufferWidth + 'x' + s.renderState.baseLayer.framebufferHeight : 'none');
   s.addEventListener('visibilitychange', () => vrlog('visibility', s.visibilityState)); s.addEventListener('end', () => vrlog('session ended after', VRT.frames, 'frames'));
   s.addEventListener('inputsourceschange', e => vrlog('controllers', [...s.inputSources].map(i => i.handedness + ':' + (i.profiles || []).join('/') + (i.hand ? ':hand' : '')).join(' '))); });
@@ -1064,8 +1064,17 @@ function showEndPanel() {
 // A news button's page (q221, store/news.js LINKS), e.g. the Discord invite. Opened in its own window while the trigger's press
 // still counts as the player's action, and VR is left running (q222): the Quest shows the window beside the game, as Kerbside's
 // old stream-window button did. Ending the session here closed the store app. If the browser blocks it, the address is shown.
+// q241: in the headset the window opens on the trigger's release (the session's 'select' event), which the browser counts as the
+// player's action; the press itself is read in the frame loop, which only counted while an earlier action was still fresh, so the
+// first press after coming back from another window was refused ("open it on your phone") and the second worked.
+const LNK = { url: '', t: 0 };
 function openLink(id) {
-  const url = LINKS[id]; if (!url) return; sfx.click(); let w = null;
+  const url = LINKS[id]; if (!url) return; sfx.click();
+  if (renderer.xr.isPresenting) { LNK.url = url; LNK.t = performance.now(); return; }
+  LNK.url = url; linkNow();
+}
+function linkNow() {
+  const url = LNK.url; LNK.url = ''; if (!url || performance.now() - LNK.t > 3000 && renderer.xr.isPresenting) return; let w = null;
   try { w = window.open(url, '_blank'); if (w) w.opener = null; } catch (e) { }
   const say = t => hint(head.pos.x + head.fwd.x * 1.2, head.pos.y - 0.1, head.pos.z + head.fwd.z * 1.2, t);
   say(w ? 'Opening in its own window: the game keeps running' : 'Open ' + url.replace(/^https?:\/\//, '') + ' on your phone');
@@ -2171,7 +2180,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q240';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q241';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
