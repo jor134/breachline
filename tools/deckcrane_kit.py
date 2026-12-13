@@ -3,7 +3,7 @@
 # Only the crane is taken: one of the model's two (identical) gantries, its trolley and hook. Its textures are worn paint,
 # so each part gets its texture's average colour instead (no textures to download).
 #   1. turns it so its span runs across the ship (game z) and its length along it (game x), feet at y 0, centred;
-#   2. scales it by S, so its legs stand on the outer edge of the ship's side walkways and leave a passage inside them;
+#   2. scales it by S (its own size: the two ships are as wide), its legs on the outer edge of the side walkways;
 #   3. clusters points on a CELL grid (as tools/rtg_kit.py) and merges by colour; writes assets-src/deckcrane.glb.
 #   python3 -I tools/deckcrane_kit.py ship_37_with_crane.glb assets-src/deckcrane.glb
 #   python3 tools/obf_glb.py assets-src/deckcrane.glb public/models/terminal/deckcrane.blx
@@ -11,8 +11,8 @@ import sys, json, struct, io
 import numpy as np
 from PIL import Image
 SRC, DST = sys.argv[1:3]
-S = 0.6             # game metres per model metre
-CELL = 0.04         # m: the clustering grid (in game metres)
+S = 1.0             # game metres per model metre (q245: its own size, now the ship is)
+CELL = 0.05         # m: the clustering grid (in game metres)
 PARTS = ['acmat_4.009', 'acmat_10.009', 'acmat_2.009', 'acmat_3.009', 'acmat_7.009', 'acmat_8.009', 'acmat_9.009', 'acmat_5.009']
 FOOT, MID = 18.4, 10.0   # model: the deck the feet stand on (y), and the first crane's middle along the ship (z after the turn below)
 d = open(SRC, 'rb').read(); L = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + L]); B = d[20 + L + 8:]

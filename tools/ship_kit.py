@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# The terminal's container ship (q243) from "Container Ship" by RM02 (CC BY 4.0, Sketchfab).
-#   1. bakes the node transforms and places it on the quay side: 1.25x, bow to +x, stern at x 1, its side on the quay at z -2;
+# The terminal's container ship (q243, 2.5x since q245) from "Container Ship" by RM02 (CC BY 4.0, Sketchfab).
+#   1. bakes the node transforms and places it on the quay side: 2.5x, bow to +x, its side on the quay at z -2;
 #   2. the hull scales evenly with its deck (the hatch tops) at DECK; the side walkways are lifted flush with the hatches so the
 #      deck is one floor, and the lashing bridges across the bays are cut out (the game puts its own containers there);
-#   3. the deckhouse is stretched in height floor by floor so its three storeys and the bridge are the game's 2.6 m floors
+#   3. the deckhouse is stretched in height floor by floor so its three storeys and the bridge are the game's 3.2 m floors
 #      (DECK, DECK + H, DECK + 2H, roof DECK + 3H), and the bridge storey's walls are cut out (the game draws the bridge with glass);
 #   4. the model's deck containers are dropped; the hull's painted line name is painted out;
 #   5. simplified (tools/qem.c, keep + seams locked), written to assets-src/ship.glb; tools/obf_glb.py packs it.
@@ -16,12 +16,13 @@ import numpy as np
 from PIL import Image
 SRC, DST = sys.argv[1:3]
 QEM = os.environ.get('QEM', '/tmp/qem')
-S, OX, OZ = 1.25, 41.6, -10.04          # game x = OX + S x, z = OZ + S z (model units)
-H = 2.6; DECK = 2 * H
+S, OX, OZ = 2.5, 36.0, -18.08           # game x = OX + S x, z = OZ + S z (model units); q245: 2.5x (was 1.25x, half size)
+H = 3.2; DECK = 2 * H
 HATCH = 7.45                             # model: the hatch tops (the deck)
 BY = ([HATCH, 9.6, 11.25, 12.8], [DECK, DECK + H, DECK + 2 * H, DECK + 3 * H])   # deckhouse storeys: model y -> game y
 LASH = [-28.2, -23.2, -18.2, -13.1, -8.1, -3.1, 1.95, 9.5, 14.5, 19.5, 24.6, 29.6, 34.6, 39.6, 44.6]   # model x of the lashing bridges (and the low walls fore and aft of the deckhouse)
-BRIDGE_CUT = (48.45, 53.7, DECK + 2 * H + 0.05, DECK + 3 * H - 0.05, -14.55, -5.55)          # game box: the bridge storey's walls
+BRIDGE_CUT = (OX + S * 5.48, OX + S * 9.68, DECK + 2 * H + 0.05, DECK + 3 * H - 0.05, OZ - S * 3.61, OZ + S * 3.59)          # game box: the bridge storey's walls
+DH2, DH3, DH4 = (43.0, 58.8, -29.4, -6.75), (48.2, 58.8, -29.4, -6.75), (49.95, 59.8, -26.63, -9.53)   # game: the rooms (terminal.js DH)
 KEEP = 1.0                               # share of the triangles kept (edge collapse tore the hatch covers; left whole, ~100k)
 d = open(SRC, 'rb').read(); L = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + L]); B = d[20 + L + 8:]
 CT = {5126: np.float32, 5125: np.uint32, 5123: np.uint16, 5121: np.uint8}; NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
@@ -71,6 +72,11 @@ for mi, parts in got.items():
         y, k = ymap(P[:, 1], bridge)
         G = np.c_[OX + S * P[:, 0], y, OZ + S * P[:, 2]]
         N = np.c_[N[:, 0] / S, N[:, 1] / k, N[:, 2] / S]; N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
+        # q245: the deckhouse's insides go (its floors, ceilings and inner walls): the game builds the rooms there, and the model's
+        # floors lying on the game's floors fought them (red patches, the stair hole). Roofs outside, over the open decks, stay.
+        C = G[I].mean(1); inn = lambda R: (C[:, 0] > R[0]) & (C[:, 0] < R[1]) & (C[:, 2] > R[2]) & (C[:, 2] < R[3])
+        top = np.where(inn(DH4), DECK + 2 * H + 0.1, np.where(inn(DH3), DECK + 2 * H - 0.05, DECK + H - 0.05))
+        I = I[~(inn(DH2) & (C[:, 1] > DECK - 0.1) & (C[:, 1] < top))]
         if bridge:
             C = G[I].mean(1); x0, x1, y0, y1, z0, z1 = BRIDGE_CUT
             I = I[~((C[:, 0] > x0) & (C[:, 0] < x1) & (C[:, 1] > y0) & (C[:, 1] < y1) & (C[:, 2] > z0) & (C[:, 2] < z1))]

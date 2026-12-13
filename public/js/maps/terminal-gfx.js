@@ -4,7 +4,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid } from '../mats.js';
 import { ObfLoader } from '../store/obf.js';
 import { TRUCK, makeTruck, truckAt } from '../truck.js';
-import { STACKS, PADS, CL, CH, CW, HULL, GANGWAYS, DECK_CRANES, DC_Z, H as MH, STS, RTG, TRUCKS, FLOODS, OPS, EXIT } from '../core/maps/terminal.js';
+import { STACKS, PADS, CL, CH, CW, HULL, GANGWAYS, DECK_CRANES, DC_Z, H as MH, LAND, RTG, TRUCKS, FLOODS, OPS, EXIT } from '../core/maps/terminal.js';
 
 // Container skins: one photo atlas (models/props/containers.jpg, built by tools/container_tex.py), eight colours in rows of 256 px.
 // Each row: long side (u 0..0.625), door end (0.625..0.75), roof (0.75..1). All containers share one material, so one draw call.
@@ -52,13 +52,12 @@ export default {
   env: {
     sky: [[0, '#151d33'], [0.25, '#2c3656'], [0.42, '#6f5a6e'], [0.48, '#d98a52'], [0.505, '#f2b26a'], [0.53, '#3d3533'], [1, '#1d1b1a']], skyR: 440, moon: [120, 110, 150],
     fog: [0x4a4250], fogD: [0.0042, 0.009], sunAt: [55, 25], sunFrom: [-55, 26, -95], shadow: 78, sunCol: 0xffb27a, sunK: 1.15, hillColor: 0x221d26,
-    hemiSky: 0xb4b2cc, hemiGround: 0x6e6052, lamps: [[8, 2.3, 67, 8, 12], [49, 2 * 2.6 + 2.3, -10, 7, 12], [50, 3 * 2.6 + 2.3, -10, 6, 10], [51, 4 * 2.6 + 2.3, -10, 6, 10], [43, 18, 42, 34, 60]],
+    hemiSky: 0xb4b2cc, hemiGround: 0x6e6052, lamps: [[8, 2.7, 67, 8, 12], [47, 2 * 3.2 + 2.7, -18, 9, 14], [54, 3 * 3.2 + 2.7, -18, 8, 12], [55, 4 * 3.2 + 2.7, -18, 8, 12], [43, 18, 42, 34, 60]],
   },
   noshade: { stripe: 1, skyl: 1, fence: 1, red: 1, grime: 1 }, noCast: ['grime', 'asphalt', 'concrete', 'gravel', 'ocean', 'stripe', 'deck'],
   tread: 'steel',
   outer: w => w.f >= 2 ? 'shipwhite' : 'cladding',
-  // q243: the model has the deckhouse's outside walls below the bridge (the game's stand just inside them, for collision only)
-  skipWall: w => w.out && (w.f === 2 || w.f === 3),
+  // (q245: the game's own walls are drawn on every storey, just inside the model's: the model's upper storey is open in places)
   door: d => d.f >= 2 ? 'steel' : 'door',
   contDoor: d => 'cd' + colourOf(STACKS.indexOf(PADS[d.pad].s), 0),
   mats(M) {
@@ -97,21 +96,21 @@ export default {
     const flat = (m, x0, x1, z0, z1, y, s = 0.25) => b(m).quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], s);
     const DECK = 2 * H;
     // ---- land, quay wall, water ----
-    flat('asphalt', YARD.x0, YARD.x1, 0, 76, 0, 0.18); flat('concrete', -90, 210, 76, 96, 0, 0.25); flat('gravel', -90, YARD.x0, 0, 76, 0, 0.2); flat('gravel', YARD.x1, 210, 0, 76, 0, 0.2); flat('gravel', -90, 210, 96, 220, 0, 0.1);
-    flat('concrete', YARD.x0, YARD.x1, 0, 1.6, 0.006, 0.5);
+    flat('asphalt', LAND.x0, LAND.x1, 0, 76, 0, 0.18); flat('concrete', -90, 210, 76, 96, 0, 0.25); flat('gravel', -90, LAND.x0, 0, 76, 0, 0.2); flat('gravel', LAND.x1, 210, 0, 76, 0, 0.2); flat('gravel', -90, 210, 96, 220, 0, 0.1);
+    flat('concrete', LAND.x0, LAND.x1, 0, 1.6, 0.006, 0.5);
     box('concrete', -90, 210, -5, 0, -0.35, 0, 'zY', 0.5);
     b('ocean').quad([-600, -2.5, -0.35], [800, -2.5, -0.35], [800, -2.5, -700], [-600, -2.5, -700], [0, 1, 0], 0.03);
     // painted lanes, crane rails, the quay safety rail
-    for (const z of [3.6, 27.4]) { box('steel', YARD.x0, YARD.x1, 0, 0.05, z - 0.08, z + 0.08, 'Yzz'); }
-    for (const z of [7, 13.5, 20, 31, 50.8, 61, 74]) for (let x = YARD.x0 + 1; x < YARD.x1 - 2; x += 6) flat('stripe', x, x + 3, z - 0.07, z + 0.07, 0.012);
+    for (const z of [3.6, 27.4]) { box('steel', LAND.x0, LAND.x1, 0, 0.05, z - 0.08, z + 0.08, 'Yzz'); }
+    for (const z of [7, 13.5, 20, 31, 50.8, 61, 74]) for (let x = LAND.x0 + 1; x < LAND.x1 - 2; x += 6) flat('stripe', x, x + 3, z - 0.07, z + 0.07, 0.012);
     for (const x of [43.3, 85.3]) for (let z = 30; z < 74; z += 6) flat('white', x - 0.07, x + 0.07, z, z + 3, 0.012);
-    for (let x = YARD.x0; x < YARD.x1; x += 2.5) box('stripe', x, x + 0.06, 0, 1.05, 0.1, 0.16);
-    box('stripe', YARD.x0, YARD.x1, 0.98, 1.05, 0.08, 0.18); box('stripe', YARD.x0, YARD.x1, 0.5, 0.55, 0.1, 0.16);
-    for (let x = 0; x < YARD.x1; x += 9) box('fascia', x, x + 0.5, 0, 0.5, 0.35, 0.85);   // bollards
+    for (let x = LAND.x0; x < LAND.x1; x += 2.5) box('stripe', x, x + 0.06, 0, 1.05, 0.1, 0.16);
+    box('stripe', LAND.x0, LAND.x1, 0.98, 1.05, 0.08, 0.18); box('stripe', LAND.x0, LAND.x1, 0.5, 0.55, 0.1, 0.16);
+    for (let x = 0; x < LAND.x1; x += 9) box('fascia', x, x + 0.5, 0, 0.5, 0.35, 0.85);   // bollards
     // oil and dirt on the yard: soft patches, turned at random, kept off the quay edge
     let gs = 11; const gr = () => { gs = (gs * 16807) % 2147483647; return gs / 2147483647; };
     for (let i = 0; i < 46; i++) {
-      const cx = YARD.x0 + 3 + gr() * (YARD.x1 - YARD.x0 - 6), cz = 3 + gr() * 70, a = gr() * Math.PI, w = 2.5 + gr() * 3.5, d = w * 0.5, ca = Math.cos(a), sa = Math.sin(a);
+      const cx = LAND.x0 + 3 + gr() * (LAND.x1 - LAND.x0 - 6), cz = 3 + gr() * 70, a = gr() * Math.PI, w = 2.5 + gr() * 3.5, d = w * 0.5, ca = Math.cos(a), sa = Math.sin(a);
       const P = (u, v) => [cx + ca * u - sa * v, 0.02, cz + sa * u + ca * v];
       b('grime').quad(P(-w, -d), P(w, -d), P(w, d), P(-w, d), [0, 1, 0], 1, [[0, 0], [1, 0], [1, 1], [0, 1]]);
     }
@@ -151,38 +150,7 @@ export default {
       box('gang', g.b, g.c, DECK - 0.2, DECK, hz1, zb, ALL, 0.5); box('gang', g.c, g.c + 0.06, DECK - 0.2, DECK + 1.1, hz1, zb + 0.06, ALL, 0.5); box('gang', g.b - 0.06, g.b, DECK - 0.2, DECK + 1.1, hz1, za, ALL, 0.5);
       for (const xx of [g.a + 5, g.a + 10.5, g.b - 0.4]) { const y = (xx - g.a) * k; box('steel', xx, xx + 0.25, 0, y - 0.2, 1.6, 1.9); }
     }
-    // ---- ship-to-shore cranes: portal legs, boom over the ship, A-frame, trolley and spreader ----
-    const cables = [];
-    for (const c of STS) {
-      const m = 'craneR', w = 'craneW';
-      for (const lx of [c - 8, c + 8]) { for (const z of [3, 26.8]) { box(m, lx - 0.6, lx + 0.6, 0, 44, z, z + 1.2, 'xXzZ', 0.5); box('fascia', lx - 0.9, lx + 0.9, 0, 1.2, z - 0.4, z + 1.6, 'xXzZY'); } box(w, lx - 0.4, lx + 0.4, 28, 29, 4.2, 26.8, ALL); }
-      for (const z of [3, 26.8]) { box(m, c - 8.6, c + 8.6, 13, 14.6, z, z + 1.2, ALL, 0.5); box(w, c - 8.6, c + 8.6, 42, 44, z, z + 1.2, ALL, 0.5); }
-      for (const sx of [-3.6, 3.6]) box(w, c + sx - 0.6, c + sx + 0.6, 44, 46.4, -46, 36, ALL, 0.5);
-      for (let z = -44; z < 34; z += 6) box(w, c - 3.6, c + 3.6, 44.2, 44.6, z, z + 0.4);
-      box('craneW', c - 4.5, c + 4.5, 46.4, 50.5, 28, 35, ALL, 0.5); box('dark', c - 4.52, c + 4.52, 48, 49.4, 28.4, 34.6, 'xX');
-      for (const sx of [-6, 6]) for (const z of [8, 22]) cables.push([c + sx, 44, z, c + sx * 0.2, 62, 15]);
-      box(m, c - 1.4, c + 1.4, 60, 63, 13.6, 16.4, ALL, 0.5);
-      for (const sx of [-1, 1]) { cables.push([c + sx, 62, 15, c + sx * 3.6, 46, -44]); cables.push([c + sx, 62, 15, c + sx * 3.6, 46, 34]); }
-      const tz = -14 + (c % 7); box('craneW', c - 3, c + 3, 46.4, 48.4, tz - 2, tz + 2, ALL, 0.5); box('dark', c - 1.2, c + 1.2, 42.8, 44, tz - 1.4, tz + 1.4, 'xXzZy');
-      const sy = 22.5;   // (above the ship's deck gantries) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) cables.push([c + sx, 44, tz + sz, c + sx * 1.1, sy + 0.5, tz + sz * 0.9]);
-      box('rtgY', c - 6.1, c + 6.1, sy, sy + 0.5, tz - 1.2, tz + 1.2, ALL, 0.5);
-      box('glow', c - 0.15, c + 0.15, 63, 63.3, 14.85, 15.15); for (const z of [-46, 36]) box('glow', c - 0.15, c + 0.15, 46.4, 46.7, z, z + 0.3);
-    }
-    // ---- rubber-tyred gantries over the yard blocks: the model (load()) ----
-    // ---- trucks: the tractor and chassis are the downloaded model (load()); each carries a 40 ft container on its deck ----
-    for (const t of TRUCKS) { const [ax] = truckAt(tspot(t), 0.05, 0), [bx] = truckAt(tspot(t), 0.05 + CL, 0), x0 = Math.min(ax, bx);
-      cbox(t.c * 3 % NCONT, x0, x0 + CL, TRUCK.deck, TRUCK.deck + CH - 0.05, t.z + (2.5 - CW) / 2, t.z + 2.5 - (2.5 - CW) / 2, 'xXzZY'); }
-    // ---- floodlight masts: head of lamps, and a pool of light on the ground under each ----
-    const UVQ = [[0, 0], [1, 0], [1, 1], [0, 1]];
-    for (const [fx, fz] of FLOODS) {
-      box('steel', fx - 0.35, fx + 0.35, 0, 24, fz - 0.35, fz + 0.35, 'xXzZ', 0.5); box('fascia', fx - 1.6, fx + 1.6, 24, 25.4, fz - 0.6, fz + 0.6, ALL);
-      for (let i = 0; i < 4; i++) box('glow', fx - 1.4 + i * 0.75, fx - 0.85 + i * 0.75, 23.96, 24, fz - 0.45, fz + 0.45, 'y');
-      b('lightpool').quad([fx - 15, 0.03, fz - 15], [fx + 15, 0.03, fz - 15], [fx + 15, 0.03, fz + 15], [fx - 15, 0.03, fz + 15], [0, 1, 0], 1, UVQ);
-      box('red', fx - 0.12, fx + 0.12, 25.4, 25.7, fz - 0.12, fz + 0.12);
-    }
-    // ---- fence and gate ----
-    const fence = (x0, z0, x1, z1) => { const n = [z1 - z0 ? 1 : 0, 0, z1 - z0 ? 0 : 1]; b('fence').quad([x0, 0, z0], [x1, 0, z1], [x1, 2.6, z1], [x0, 2.6, z0], n, 0.5); const L = Math.hypot(x1 - x0, z1 - z0); for (let d = 0; d <= L; d += 3) { const px = x0 + (x1 - x0) * d / L, pz = z0 + (z1 - z0) * d / L; box('steel', px - 0.04, px + 0.04, 0, 2.8, pz - 0.04, pz + 0.04, 'xXzZY'); } };
-    fence(YARD.x0, 76.04, EXIT.x0, 76.04); fence(EXIT.x1, 76.04, YARD.x1, 76.04); fence(-5.56, 0.3, -5.56, 76); fence(115.56, 0.3, 115.56, 76);
+    const cables = [];   // (q245: the ship-to-shore cranes are gone: the ship has its own deck gantries)
     box('red', 48.1, 48.3, 1, 7.4, 76.2, 76.4); for (let y = 1.6; y < 7.4; y += 1.2) box('white', 48.08, 48.32, y, y + 0.6, 76.18, 76.42);
     // ---- operations building: roof, sign ----
     box('fascia', OPS.x0 - 0.4, OPS.x1 + 0.4, H, H + 0.35, OPS.z0 - 0.4, OPS.z1 + 0.4, ALL, 0.5); box('shipwhite', OPS.x0 - 0.4, OPS.x1 + 0.4, H + 0.35, H + 0.7, OPS.z0 - 0.4, OPS.z0 - 0.3);

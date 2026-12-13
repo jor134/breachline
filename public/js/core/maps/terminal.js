@@ -1,32 +1,37 @@
-// Map: a container terminal at dusk. Container yard, ship-to-shore cranes along the quay, a moored container ship with a bridge tower.
+// Map: a container terminal at dusk. Container yard, yard gantries, a moored container ship with a deckhouse and deck gantries.
 // Everything solid is generated here from a few layout tables; core/level.js turns it into walls, collision, rays and navigation.
-// q243: storeys are 2.6 m (the ship model's deckhouse is fitted to them); the yard's operations building is a single storey of it
-export const H = 2.6, DOOR_H = 2.1;
-export const YARD = { x0: -6, z0: -30, x1: 116, z1: 84 };
+// q245: the ship is twice the size it was (it is ~230 m long, so it runs well past both ends of the yard); storeys are 3.2 m again.
+// YARD is the whole playable area (the ship's deck included); LAND is the fenced yard itself.
+export const H = 3.2, DOOR_H = 2.1;
+export const YARD = { x0: -50, z0: -38, x1: 162, z1: 84 };
+export const LAND = { x0: -6, x1: 116 };
 const DECK = 2 * H;                         // ship's main deck height
 export const CL = 12.2, CL20 = 6.06, CW = 2.44, CH = 2.6;   // container length (40 ft and 20 ft), width, height
 
 let seed = 7; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
-// ---- the ship (q243): "Container Ship" by RM02 (tools/ship_kit.py places it; keep these in step): hull, bulwark, gangways, deckhouse ----
-// The model is 1.25x, its stern at x 1 and bow to +x, its side on the quay at z -2. Its deck (the hatch tops) is DECK; the deckhouse
-// stands mid-ship, a storey of rooms over a narrower storey and the bridge on top, each storey stretched to H.
-export const HULL = { x0: 1.0, x1: 102.4, z0: -18.08, z1: -2.0 };   // the walkable deck; the raised bow beyond x1 is walled off
-// the deckhouse, by floor (2 the main deck, 3, 4 the bridge), set 15 cm inside the model's walls
-export const DH = { 2: { x0: 45.15, x1: 52.95, z0: -15.65, z1: -4.45 }, 3: { x0: 47.75, x1: 52.95, z0: -15.65, z1: -4.45 }, 4: { x0: 48.65, x1: 53.45, z0: -14.27, z1: -5.82 } };
-export const WINGS = [{ x0: 51.98, x1: 53.6, z0: -17.79, z1: -14.27 }, { x0: 51.98, x1: 53.6, z0: -5.82, z1: -2.29 }];   // the bridge wings, open decks at floor 4
+// ---- the ship: "Container Ship" by RM02 (tools/ship_kit.py places it; keep these in step): hull, bulwark, gangways, deckhouse ----
+// The model is 2.5x (q245; 1.25x in q243 was half size), bow to +x, its side on the quay at z -2. Game x = SX + 2.5 * model x,
+// z = SZ + 2.5 * model z. Its deck (the hatch tops) is DECK; the deckhouse stands mid-ship: a storey of rooms, a narrower storey
+// over it and the bridge on top, each storey stretched to H.
+export const SX = 36, SZ = -18.08;
+export const HULL = { x0: -45.25, x1: 157.6, z0: -34.16, z1: -2.0 };   // the walkable deck; the raised forecastle beyond x1 is walled off
+// the deckhouse, by floor (2 the main deck, 3, 4 the bridge), set 20 cm inside the model's walls
+export const DH = { 2: { x0: 43.0, x1: 58.8, z0: -29.4, z1: -6.75 }, 3: { x0: 48.2, x1: 58.8, z0: -29.4, z1: -6.75 }, 4: { x0: 49.95, x1: 59.8, z0: -26.63, z1: -9.53 } };
+export const WINGS = [{ x0: 56.75, x1: 60.0, z0: -33.58, z1: -26.63 }, { x0: 56.75, x1: 60.0, z0: -9.53, z1: -2.58 }];   // the bridge wings, open decks at floor 4
 export const TOWER = DH[2];
-export const TSTAIR = { x0: 48.75, x1: 49.95, z0: -11.6, z1: -7.6 };   // one flight a storey, the same footprint all the way up; its top lands on the bridge
-// q244: two gantry cranes on the deck ("Ship 37 With Crane" by gogiart, tools/deckcrane_kit.py), each over a gap between deck stacks.
-// Their sills and legs stand on the outer edge of the side walkways (1.3 m left to walk past inside them); the beam is far overhead.
-export const DECK_CRANES = [30.0, 68.8], DC_Z = -10.04;
-export const GANGWAYS = [22, 62].map(a => ({ a, b: a + 16, c: a + 18.4 }));   // ramp a..b on the quay (z 1..2.5), landing b..c crossing to the deck
+export const TSTAIR = { x0: 50.3, x1: 51.8, z0: -20.6, z1: -15.6 };   // one flight a storey, the same footprint all the way up; its top lands on the bridge
+// the deck's 40 ft bays between the model's lashing bridges (x of each bay's aft end); one bay fore and one aft are left empty, each
+// under a deck gantry (q244: "Ship 37 With Crane" by gogiart, tools/deckcrane_kit.py, at its own size since q245)
+const BAYS_AFT = [-34.5, -22, -9.5, 3.25, 15.75, 28.25], BAYS_FORE = [59.75, 72.25, 84.75, 97.5, 110, 122.5, 135];
+export const DECK_CRANES = [-3.125, 103.75], DC_Z = SZ;
+export const GANGWAYS = [14, 76].map(a => ({ a, b: a + 16, c: a + 18.4 }));   // ramp a..b on the quay (z 1..2.5), landing b..c crossing to the deck
 const RAMP = { z0: 1, z1: 2.5 };
 
 // ---- stacks: [x0, z0, x1, z1, base y, tiers, pad index or -1] ----
 export const STACKS = [], PADS = [];
 // padlocked containers: [block, row, end] for yard blocks, or deck bays. Bombs and some hostages are put inside a few of these each mission.
-const PAD_AT = { A: [[1, 'w'], [4, 'e']], B: [[2, 'w'], [5, 'e']], C: [[3, 'e']], E: [[1, 'w']], S5: [[2, 'e']], S1: [[4, 'w']] };
+const PAD_AT = { A: [[1, 'w'], [4, 'e']], B: [[2, 'w'], [5, 'e']], C: [[3, 'e']], E: [[1, 'w']], S1: [[1, 'w']], S11: [[7, 'e']] };
 function block(id, x0, z0, cols, rows, base, maxT, len = CL) {
   for (let row = 0; row < rows; row++) for (let c = 0; c < cols; c++) {
     let t = 1 + Math.floor(r() * maxT); if (r() < 0.08) t = 0;
@@ -40,7 +45,8 @@ function block(id, x0, z0, cols, rows, base, maxT, len = CL) {
 }
 block('A', 4, 34, 3, 6, 0, 4); block('B', 46, 34, 3, 6, 0, 4); block('C', 88, 34, 2, 6, 0, 3);
 block('D', 4, 53, 2, 3, 0, 3); block('E', 46, 53, 3, 3, 0, 3); block('F', 88, 53, 2, 3, 0, 2);
-[3.2, 17.0, 30.8, 55.4, 70.0, 84.6].forEach((x, i) => block('S' + (i + 1), x, -16.14, 1, 5, DECK, 3));   // fore and aft of the deckhouse, side walkways clear
+// nine rows across the hatches, the side walkways clear (the first fore bay starts a little late: a passage past the deckhouse front)
+[...BAYS_AFT.filter((x, i) => i !== 2), ...BAYS_FORE.filter((x, i) => i !== 3)].forEach((x, i) => block('S' + (i + 1), i === 5 ? 60.15 : x + 0.15, SZ - 4.5 * CW, 1, 9, DECK, 3));
 // loose boxes on the apron for cover
 STACKS.push([2, 15, 2 + CL, 15 + CW, 0, 1, -1], [96, 15, 96 + CL, 15 + CW, 0, 2, -1], [74, 24, 74 + CL20, 24 + CW, 0, 1, -1], [60, 72, 60 + CL, 72 + CW, 0, 2, -1]);
 for (const p of PADS) { const [x0, z0, x1, z1, y] = p.s; p.door = p.dir < 0 ? x0 : x1; p.cz = (z0 + z1) / 2; p.y = y;
@@ -48,7 +54,6 @@ for (const p of PADS) { const [x0, z0, x1, z1, y] = p.s; p.door = p.dir < 0 ? x0
   p.hostage = [p.door - p.dir * 3.5, p.cz]; p.bomb = [(p.crate[0] + p.crate[2]) / 2, p.cz]; }
 
 // ---- cranes, trucks, floodlights ----
-export const STS = [20, 56, 90];            // ship-to-shore cranes along the quay (x of the centre); legs at x +-8, z 3..4.2 and 26.8..28
 export const RTG = [[14, 31.8, 49.8], [62, 31.8, 49.8]];   // rubber-tyred gantries straddling a yard block: x centre, leg rows in z (z..z + 1)
 export const TRUCKS = [[14, 8, 1], [50, 7.5, -1], [84, 8, 1], [34, 18, 1], [70, 17, -1], [50, 64, 1], [75, 69, -1], [96, 70, 1]].map(([x, z, d], i) => ({ x, z, d, load: true, c: i }));   // tractor + trailer, 16.5 x 2.5, along x; d = which way the cab faces
 export const FLOODS = [[2, 31], [100, 31], [43, 51], [2, 66], [70, 74.6], [110, 62], [30, 31]];
@@ -59,39 +64,41 @@ export const EXIT = { x0: 38, x1: 48, z0: 76.6, z1: 84 };
 
 export const ROOMS = [   // [floor, name, x0, z0, x1, z1, floor finish]
   [0, 'lobby', 4, 62, 12, 72, 'tile'], [0, 'control', 12, 62, 22, 67, 'carpet'], [0, 'electrical', 12, 67, 17, 72, 'tile'], [0, 'lockers', 17, 67, 22, 72, 'tile'],
-  [2, 'mess', 45.15, -15.65, 52.95, -12.8, 'tile'], [2, 'hall', 45.15, -12.8, 52.95, -6.2, 'tile'], [2, 'galley', 45.15, -6.2, 52.95, -4.45, 'tile'],
-  [3, 'hall', 47.75, -15.65, 50.85, -4.45, 'tile'], [3, 'cabin', 50.85, -15.65, 52.95, -11.6, 'carpet'], [3, 'office', 50.85, -11.6, 52.95, -8.2, 'carpet'], [3, 'cabin', 50.85, -8.2, 52.95, -4.45, 'carpet'],
-  [4, 'bridge', 48.65, -14.27, 53.45, -5.82, 'tile'],
+  [2, 'mess', 43.0, -29.4, 58.8, -22.2, 'tile'], [2, 'hall', 43.0, -22.2, 58.8, -14.4, 'tile'], [2, 'galley', 43.0, -14.4, 51.0, -6.75, 'tile'], [2, 'stores', 51.0, -14.4, 58.8, -6.75, 'tile'],
+  [3, 'hall', 48.2, -29.4, 53.0, -6.75, 'tile'], [3, 'cabin', 53.0, -29.4, 58.8, -23.7, 'carpet'], [3, 'cabin', 53.0, -23.7, 58.8, -18.0, 'carpet'], [3, 'office', 53.0, -18.0, 58.8, -12.4, 'carpet'], [3, 'cabin', 53.0, -12.4, 58.8, -6.75, 'carpet'],
+  [4, 'bridge', 49.95, -26.63, 59.8, -9.53, 'tile'],
 ];
 export const OPENINGS = [
   [0, 7, 72, 8, 72, 'door', 'ext'], [0, 7.5, 62, 8.5, 62, 'door', 'ext'], [0, 12, 64, 12, 65, 'door'], [0, 12, 69, 12, 70, 'door'], [0, 17, 70, 17, 71, 'door'],
-  [2, 45.15, -10, 45.15, -9, 'door', 'ext'], [2, 52.95, -14.6, 52.95, -13.6, 'door', 'ext'], [2, 47.5, -15.65, 48.5, -15.65, 'door', 'ext'], [2, 47.5, -4.45, 48.5, -4.45, 'door', 'ext'],
-  [2, 46, -12.8, 47, -12.8, 'door'], [2, 51, -6.2, 52, -6.2, 'door'],
-  [3, 50.85, -14.2, 50.85, -13.2, 'door'], [3, 50.85, -10.4, 50.85, -9.4, 'door'], [3, 50.85, -6.8, 50.85, -5.8, 'door'],
-  [4, 52.2, -14.27, 53.0, -14.27, 'door', 'ext'], [4, 52.2, -5.82, 53.0, -5.82, 'door', 'ext'],
+  [2, 43.0, -18.8, 43.0, -17.8, 'door', 'ext'], [2, 58.8, -18.8, 58.8, -17.8, 'door', 'ext'], [2, 47, -29.4, 48, -29.4, 'door', 'ext'], [2, 47, -6.75, 48, -6.75, 'door', 'ext'],
+  [2, 45, -22.2, 46, -22.2, 'door'], [2, 45, -14.4, 46, -14.4, 'door'], [2, 55, -14.4, 56, -14.4, 'door'],
+  [3, 53.0, -27, 53.0, -26, 'door'], [3, 53.0, -21.4, 53.0, -20.4, 'door'], [3, 53.0, -15.7, 53.0, -14.7, 'door'], [3, 53.0, -10.1, 53.0, -9.1, 'door'],
+  [4, 57.5, -26.63, 58.5, -26.63, 'door', 'ext'], [4, 57.5, -9.53, 58.5, -9.53, 'door', 'ext'],
 ];
 export const GLASS = [
   [0, 13, 62, 21, 62], [0, 4, 64, 4, 70],
-  [4, 53.45, -13.9, 53.45, -6.2], [4, 48.9, -14.27, 51.9, -14.27], [4, 48.9, -5.82, 51.9, -5.82],
+  [4, 59.8, -26.2, 59.8, -9.96], [4, 50.4, -26.63, 57.0, -26.63], [4, 50.4, -9.53, 57.0, -9.53],
 ];
 export const FURNITURE = [   // [floor, x0, z0, x1, z1, height, kind, face]
   [0, 13, 62.4, 21, 63.2, 0.76, 'counter', '+z'], [0, 13.2, 66.2, 15.6, 66.9, 1.9, 'shelf', '-z'], [0, 19.4, 65.6, 21.8, 66.8, 0.76, 'table'],
   [0, 4.2, 66.6, 5, 70.4, 0.45, 'sofa', '+x'], [0, 9.4, 70.8, 11.8, 71.8, 1.0, 'counter', '-z'],
   [0, 12.2, 71.2, 13.6, 71.8, 1.9, 'cabinet', '-z'], [0, 17.2, 67.2, 21.8, 67.7, 1.9, 'cabinet', '+z'], [0, 21.3, 68.2, 21.8, 71.8, 1.9, 'cabinet', '-x'], [0, 18.4, 69.2, 20.4, 69.8, 0.45, 'table'],
-  [2, 45.6, -15.2, 47.8, -14.2, 0.76, 'table'], [2, 49.6, -15.2, 52.2, -14.2, 0.76, 'table'], [2, 49.2, -5.05, 52.8, -4.55, 0.92, 'counter', '-z'],
-  [3, 51.0, -15.5, 52.85, -14.6, 0.55, 'bed', '-x'], [3, 51.0, -5.5, 52.85, -4.6, 0.55, 'bed', '-x'], [3, 51.2, -10.6, 52.6, -9.4, 0.76, 'table'],
-  [4, 52.8, -13.5, 53.3, -6.6, 1.05, 'console', '+x'], [4, 51.0, -10.4, 51.6, -9.6, 1.1, 'binnacle'], [4, 48.75, -14.1, 49.6, -13.0, 1.0, 'cabinet', '+x'],
+  [2, 44, -28.6, 47, -27.4, 0.76, 'table'], [2, 50, -28.6, 53, -27.4, 0.76, 'table'], [2, 44, -24.8, 47, -23.6, 0.76, 'table'], [2, 52.6, -24.8, 55.6, -23.6, 0.76, 'table'],
+  [2, 43.2, -13.6, 43.8, -8.0, 0.92, 'counter', '+x'], [2, 51.4, -7.5, 58.4, -7.0, 1.9, 'shelf', '-z'], [2, 58.1, -13.8, 58.6, -9.0, 1.9, 'shelf', '-x'],
+  [3, 56.8, -29.1, 58.7, -27.7, 0.55, 'bed', '-x'], [3, 56.8, -23.4, 58.7, -22.0, 0.55, 'bed', '-x'], [3, 56.8, -8.5, 58.7, -7.1, 0.55, 'bed', '-x'], [3, 55.2, -16.4, 57.4, -15.2, 0.76, 'table'],
+  [4, 59.2, -24.5, 59.7, -11.6, 1.05, 'console', '+x'], [4, 57.0, -18.5, 57.6, -17.7, 1.1, 'binnacle'], [4, 50.1, -26.4, 51.3, -25.0, 1.0, 'cabinet', '+x'],
 ];
 export const SUSPECT_SPOTS = [
   [0, 16, 12.8], [0, 52, 14], [0, 88, 13], [0, 32, 22.5], [0, 70, 22], [0, 102, 24], [0, 8, 26], [0, 44, 31], [0, 86, 31.5],
   [0, 43, 40], [0, 85, 42], [0, 43, 57], [0, 85, 58], [0, 1.5, 40], [0, 114, 45], [0, 30, 51], [0, 62, 51], [0, 100, 51],
   [0, 36, 64], [0, 60, 68.5], [0, 95, 64], [0, 26, 72],
   [0, 8, 66], [0, 17, 64.5], [0, 19.5, 70.6],
-  [2, 20, -2.9], [2, 60, -3], [2, 90, -3], [2, 24, -17.1], [2, 64, -17.1], [2, 99.5, -10], [2, 43.9, -10], [2, 54.3, -10], [2, 16.2, -10], [2, 68.8, -10],
-  [2, 49, -16.8], [2, 46.5, -9.5], [2, 51.5, -14], [3, 49.3, -14.5], [3, 52, -10], [3, 49.3, -5.5], [4, 50.5, -7],
+  [2, -40, -4.5], [2, 22, -4.5], [2, 75, -4.5], [2, 125, -4.5], [2, -20, -31.5], [2, 35, -31.5], [2, 90, -31.5], [2, 140, -31.5],
+  [2, -3, -18], [2, 104, -18], [2, -41, -18], [2, 152, -18], [2, 41.5, -18],
+  [2, 45, -26], [2, 46, -18], [2, 46, -10], [2, 55, -10], [3, 50, -27], [3, 55.9, -21], [3, 50, -9], [4, 53, -12],
 ];
-export const CIV_SPOTS = [[0, 9, 68.5], [0, 18, 64.6], [0, 20, 71], [2, 46.4, -5.4], [3, 52, -14.5], [3, 52, -5.4], [0, 70, 62], [2, 50, -14]];
-export const HVT = { at: [4, 50.9, -12.2], guards: [[4, 50.2, -13.3], [4, 51.2, -6.8]] };
+export const CIV_SPOTS = [[0, 9, 68.5], [0, 18, 64.6], [0, 20, 71], [2, 47, -9], [3, 56, -26.5], [3, 56, -9.6], [0, 70, 62], [2, 56, -26]];
+export const HVT = { at: [4, 55.5, -21], guards: [[4, 53, -24.5], [4, 56.5, -12]] };
 
 // ---- shape helpers ----
 const inR = (R, x, z) => x > R.x0 && x < R.x1 && z > R.z0 && z < R.z1;
@@ -183,29 +190,29 @@ function extra({ boxes, addDoor }) {
   const BW = DECK + 1.1, gaps = GANGWAYS.map(g => [g.b, g.c]);
   let x = HULL.x0; for (const [a, c] of gaps) { box('bulwark', x, a, DECK, BW, HULL.z1 - 0.3, HULL.z1); x = c; } box('bulwark', x, HULL.x1, DECK, BW, HULL.z1 - 0.3, HULL.z1);
   box('bulwark', HULL.x0, HULL.x1, DECK, BW, HULL.z0, HULL.z0 + 0.3); box('bulwark', HULL.x0, HULL.x0 + 0.3, DECK, BW, HULL.z0, HULL.z1);
-  box('bulwark', HULL.x1 - 0.3, HULL.x1 + 12, DECK, DECK + 1.8, HULL.z0, HULL.z1);   // the raised bow and its breakwater
-  for (const w of WINGS) { const out = w.z1 < -10 ? [w.z0, w.z0 + 0.1] : [w.z1 - 0.1, w.z1]; box('bulwark', w.x0, w.x1, DECK + 2 * H, DECK + 2 * H + 1.1, out[0], out[1]); box('bulwark', w.x1 - 0.1, w.x1, DECK + 2 * H, DECK + 2 * H + 1.1, w.z0, w.z1); box('bulwark', w.x0, w.x0 + 0.1, DECK + 2 * H, DECK + 2 * H + 1.1, w.z0, w.z1); } box('bulwark', HULL.x1 - 0.3, HULL.x1, DECK, BW, HULL.z0, HULL.z1);
+  // the deckhouse's covered side galleries: their outer walls (the model's) stand a little in from the ship's side
+  for (const z of [SZ - 15.28, SZ + 15.28]) box('bulwark', 42.8, 59.0, DECK, DECK + H, z - 0.08, z + 0.08);
+  box('bulwark', HULL.x1 - 0.3, HULL.x1 + 24, DECK, DECK + 4, HULL.z0, HULL.z1);   // the raised forecastle
+  for (const w of WINGS) { const out = w.z1 < SZ ? [w.z0, w.z0 + 0.1] : [w.z1 - 0.1, w.z1]; box('bulwark', w.x0, w.x1, DECK + 2 * H, DECK + 2 * H + 1.1, out[0], out[1]); box('bulwark', w.x1 - 0.1, w.x1, DECK + 2 * H, DECK + 2 * H + 1.1, w.z0, w.z1); box('bulwark', w.x0, w.x0 + 0.1, DECK + 2 * H, DECK + 2 * H + 1.1, w.z0, w.z1); } box('bulwark', HULL.x1 - 0.3, HULL.x1, DECK, BW, HULL.z0, HULL.z1);
   for (const g of GANGWAYS) {   // steel side panels the full height of the ramp; the landing is a plate bridging to the deck
     box('gang', g.a, g.b, 0, DECK + 1.1, RAMP.z0 - 0.06, RAMP.z0); box('gang', g.a, g.c, 0, DECK + 1.1, RAMP.z1, RAMP.z1 + 0.06);
     box('gang', g.c, g.c + 0.06, DECK - 0.2, DECK + 1.1, HULL.z1, RAMP.z1 + 0.06); box('gang', g.b - 0.06, g.b, DECK - 0.2, DECK + 1.1, HULL.z1, RAMP.z0);
     box('plat', g.b, g.c, DECK - 0.2, DECK, HULL.z1, RAMP.z1);
   }
-  let qx = YARD.x0; box('edge', qx, YARD.x1, 0, 1.05, 0, 0.25);   // quay safety rail
-  for (const c of STS) for (const lx of [c - 8, c + 8]) { box('crane', lx - 0.6, lx + 0.6, 0, 14, 3, 4.2); box('crane', lx - 0.6, lx + 0.6, 0, 14, 26.8, 28); }
-  for (const c of STS) for (const z of [3, 26.8]) box('crane', c - 8.6, c + 8.6, 13, 14.6, z, z + 1.2);
+  box('edge', LAND.x0, LAND.x1, 0, 1.05, 0, 0.25);   // quay safety rail
   // q242: the gantry model's (terminal-gfx.js): at each leg row its two wheel bogies and two legs, and the engine house on the
   // crossbeam between them (you can walk under the crossbeam, between the legs)
   for (const [cx, za, zb] of RTG) for (const z of [za + 0.5, zb + 0.5]) {
     for (const s of [-1, 1]) { box('crane', cx + s * 3.4 - (s < 0 ? 2.6 : 0), cx + s * 3.4 + (s > 0 ? 2.6 : 0), 0, 1.6, z - 0.6, z + 0.6); box('crane', cx + s * 4.6 - 0.9, cx + s * 4.6 + 0.9, 1.6, 22, z - 0.7, z + 0.7); }
     box('crane', cx - 3.8, cx + 3.8, 4, 8, z - 1.4, z + 1.4);
   }
-  for (const cx of DECK_CRANES) for (const s of [-1, 1]) {
-    const z0 = DC_Z + s * 7.44, z1 = DC_Z + s * 9.24, za = Math.min(z0, z1), zb = Math.max(z0, z1);
-    box('crane', cx - 5.4, cx - 1.5, DECK, DECK + 15.9, za, zb); box('crane', cx + 1.5, cx + 5.4, DECK, DECK + 15.9, za, zb); box('crane', cx - 1.5, cx + 1.5, DECK, DECK + 1.0, za, zb);
+  for (const cx of DECK_CRANES) for (const s of [-1, 1]) {   // each side: two legs on a sill along the walkway's outer edge
+    const z0 = DC_Z + s * 12.4, z1 = DC_Z + s * 15.4, za = Math.min(z0, z1), zb = Math.max(z0, z1);
+    box('crane', cx - 9, cx - 2.5, DECK, DECK + 26.5, za, zb); box('crane', cx + 2.5, cx + 9, DECK, DECK + 26.5, za, zb); box('crane', cx - 2.5, cx + 2.5, DECK, DECK + 1.6, za, zb);
   }
   for (const t of TRUCKS) box('truck', t.x, t.x + 16.5, 0, t.load ? 4.0 : 3.1, t.z, t.z + 2.5, { truck: t.c });
   for (const [fx, fz] of FLOODS) box('pole', fx - 0.35, fx + 0.35, 0, 24, fz - 0.35, fz + 0.35);
-  box('fence', YARD.x0, EXIT.x0, 0, 2.6, 76, 76.08); box('fence', EXIT.x1, YARD.x1, 0, 2.6, 76, 76.08);
+  box('fence', LAND.x0, EXIT.x0, 0, 2.6, 76, 76.08); box('fence', EXIT.x1, LAND.x1, 0, 2.6, 76, 76.08);
   box('fence', -5.6, -5.52, 0, 2.6, 0, 76); box('fence', 115.52, 115.6, 0, 2.6, 0, 76);
   box('furn', 37.4, 38, 0, 1.2, 75.6, 76.6, { sub: 'booth' }); box('furn', 48, 50.4, 0, 2.6, 74.2, 76, { sub: 'guard' });
 }

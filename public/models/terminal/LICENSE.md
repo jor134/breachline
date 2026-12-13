@@ -5,7 +5,7 @@
   clustering), turned and scaled to straddle the yard blocks (tools/rtg_kit.py). Packed (tools/obf_glb.py).
 - `ship.blx`: "Container Ship" by RM02, https://sketchfab.com/3d-models/container-ship-aaa41cca946b4a08bc08cf692b7757be,
   licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: its containers removed, the hull's lettering painted
-  out, scaled 1.25x, the deckhouse stretched to the game's storeys, the bridge's walls and windows and the lashing bridges cut away,
+  out, scaled 2.5x, the deckhouse stretched to the game's storeys, the bridge's walls and windows and the lashing bridges cut away,
   side passages opened (tools/ship_kit.py). Packed (tools/obf_glb.py).
 - `deckcrane.blx`: one of the gantry cranes from "Ship 37 With Crane" by gogiart,
   https://sketchfab.com/3d-models/ship-37-with-crane-2cac5ac1402f49698509edd31fd064aa, licensed CC BY 4.0
