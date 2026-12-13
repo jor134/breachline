@@ -680,10 +680,30 @@ await t('a bot coming to revive a downed player lobs a smoke onto him first, the
   assert.ok(!p.down, 'revived'); assert.ok(s.smokes.some(q => Math.hypot(q.x - p.hx, q.z - p.hz) < 3), 'smoke over him');
 });
 await t('suspects walk beats: most of them on every mission map, none toward where the squad starts; the HVT and his guards hold', async () => {
-  for (const id of ['mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank', 'villa']) { const s = new Sim(id); s.addPlayer(1, 'A'); s.start(3, false, 'clear', id);
+  for (const id of ['mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank', 'villa', 'cruise']) { const s = new Sim(id); s.addPlayer(1, 'A'); s.start(3, false, 'clear', id);
     const sus = s.npcs.filter(n => n.kind === 's'), beats = sus.filter(n => n.patrol); assert.ok(beats.length >= sus.length * 0.4, id + ': ' + beats.length + ' of ' + sus.length + ' walk a beat');
     assert.ok(!sus.some(n => (n.hvt || n.guard) && n.patrol), id + ': the HVT and guards hold');
     for (const n of beats) for (const [x, z] of n.patrol.slice(1)) for (const [sx, sz] of s.M.spawn) assert.ok(Math.hypot(x - sx, z - sz) >= Math.min(25, Math.hypot(n.post[0] - sx, n.post[1] - sz)) - 0.01, id + ': a beat toward the start'); }
+});
+await t('cruise: every spot reachable from the foot of the rope; the engine room only by its stair; nobody walks off the helicopter; bombs in the engine room', async () => {
+  const { buildLevel: BL, findPath: FP, circleHits: CH } = await import('../public/js/core/level.js'), C = await import('../public/js/core/maps/cruise.js');
+  const L = BL('cruise'), M = L.map, near = (p, x, z) => { const e = p && p[p.length - 1]; return !!p && Math.hypot(e[0] - x, e[1] - z) < 1.2; }, [rx, rz, ry] = C.ROPES[0].step;
+  const from = ([f, x, z]) => near(FP(L, rx, rz, ry, x, z, M.yAt(f), true), x, z);
+  for (const sp of [...M.spots.s, ...M.spots.c, ...M.civMust, ...M.hvts.map(h => h.at), ...M.hvts[0].guards]) { assert.ok(from(sp), 'reachable: ' + sp); assert.ok(!CH(L, null, sp[1], sp[2], 0.25, sp[0] * C.H), 'clear: ' + sp); }
+  for (const b of [...M.spots.b, M.bombMust]) { assert.equal(b[0], C.FE, 'a charge in the engine room'); assert.ok(from(b) || from([b[0], b[1], b[2] - 0.8]) || from([b[0], b[1], b[2] + 0.8]), 'charge reachable: ' + b); }
+  assert.ok(near(FP(L, rx, rz, ry, 26, -9, C.YP, true), 26, -9), 'back to the exit under the helicopter');
+  assert.ok(!FP(L, 28, -6.1, C.HELI.y, rx, rz, ry, true), 'no walking off the helicopter');
+  const s = new Sim('cruise'); s.addPlayer(1, 'A'); s.start(3, false, 'clear', 'cruise');
+  assert.ok(s.npcs.some(n => n.hvt && n.x < 6 && Math.abs(n.y - C.Y6) < 0.01), 'the captain on the stage'); assert.equal(s.bombs.length, 3); assert.ok(s.bombs.every(b => Math.abs(b.y - C.YE) < 1.2), 'charges in the engine room');
+  assert.ok(s.npcs.filter(n => n.kind === 'c' && n.x < 22 && Math.abs(n.y - C.Y6) < 0.01).length >= 4, 'most hostages in the theatre');
+});
+await t('cruise: bots fast-rope into the well and follow the squad down into the theatre', async () => {
+  const C = await import('../public/js/core/maps/cruise.js');
+  const s = new Sim('cruise'); s.addPlayer(1, 'A'); s.start(5, false, 'clear', 'cruise'); for (const n of s.npcs) if (n.kind === 's') { n.st = 'u'; n.armed = false; }
+  assert.ok(s.bots().every(b => b.bot.y > C.HELI.y - 1), 'bots start aboard');
+  s.phase = 'active'; s.pose(1, { h: [12, C.Y6 + 1.65, -14.6, 0, 0, 0, 1] }); s.players.get(1).y = C.Y6;
+  run(s, C.FLY.T); run(s, 200, () => s.bots().every(p => Math.abs(p.bot.y - C.Y6) < 0.3 && p.bot.x < 24));
+  for (const p of s.bots()) assert.ok(Math.abs(p.bot.y - C.Y6) < 0.3 && p.bot.x < 24, p.name + ' with the squad: ' + [p.bot.x, p.bot.y, p.bot.z].map(v => v.toFixed(1)));
 });
 await t('winery: every spot reachable from the van; up either open stair to the terrace and into both wings from it; the terrace party clear of the doors', async () => {
   const { buildLevel: BL, findPath: FP } = await import('../public/js/core/level.js'), W = await import('../public/js/core/maps/winery.js');

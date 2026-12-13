@@ -11,7 +11,8 @@ import club from './maps/club.js';
 import winery from './maps/winery.js';
 import bank from './maps/bank.js';
 import villa from './maps/villa.js';
-export const MAPS = { training, mansion, terminal, grandprix, airport, casino, stadium, club, winery, bank, villa };
+import cruise from './maps/cruise.js';
+export const MAPS = { training, mansion, terminal, grandprix, airport, casino, stadium, club, winery, bank, villa, cruise };
 // Scheduled releases: a test map becomes part of the full game by itself at this moment (quest-store, 4 Dec 2026: the Meta holiday
 // sale). Until then it is a test map; from then on everyone (clients and the server, which share this file) treats it as released,
 // with no push needed. `test` is read live each time, so a page or room that stayed open across the moment changes over too.

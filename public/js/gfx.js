@@ -14,8 +14,9 @@ import stadiumGfx from './maps/stadium-gfx.js';
 import clubGfx from './maps/club-gfx.js';
 import wineryGfx from './maps/winery-gfx.js';
 import villaGfx from './maps/villa-gfx.js';
+import cruiseGfx from './maps/cruise-gfx.js';
 import { customGfx } from './maps/custom-gfx.js';
-const MAPGFX = { mansion: mansionGfx, terminal: terminalGfx, training: trainingGfx, grandprix: grandprixGfx, airport: airportGfx, casino: casinoGfx, stadium: stadiumGfx, club: clubGfx, winery: wineryGfx, bank: bankGfx, villa: villaGfx };
+const MAPGFX = { mansion: mansionGfx, terminal: terminalGfx, training: trainingGfx, grandprix: grandprixGfx, airport: airportGfx, casino: casinoGfx, stadium: stadiumGfx, club: clubGfx, winery: wineryGfx, bank: bankGfx, villa: villaGfx, cruise: cruiseGfx };
 let MAPFURN = null;   // a map's own furniture pieces (gfx.furn): sub -> builder
 
 export const MATS = {}, SOFT = {};   // SOFT.blob: the round shadow drawn under people
