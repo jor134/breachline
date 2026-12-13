@@ -40,7 +40,7 @@ for (const p of PADS) { const [x0, z0, x1, z1, y] = p.s; p.door = p.dir < 0 ? x0
 
 // ---- cranes, trucks, floodlights ----
 export const STS = [20, 56, 90];            // ship-to-shore cranes along the quay (x of the centre); legs at x +-8, z 3..4.2 and 26.8..28
-export const RTG = [[14, 31.8, 49.8], [62, 31.8, 49.8]];   // rubber-tyred gantries straddling a yard block: x centre, leg rows in z
+export const RTG = [[14, 31.8, 49.8], [62, 31.8, 49.8]];   // rubber-tyred gantries straddling a yard block: x centre, leg rows in z (z..z + 1)
 export const TRUCKS = [[14, 8, 1], [50, 7.5, -1], [84, 8, 1], [34, 18, 1], [70, 17, -1], [50, 64, 1], [75, 69, -1], [96, 70, 1]].map(([x, z, d], i) => ({ x, z, d, load: true, c: i }));   // tractor + trailer, 16.5 x 2.5, along x; d = which way the cab faces
 export const FLOODS = [[2, 31], [100, 31], [43, 51], [2, 66], [70, 74.6], [110, 62], [30, 31]];
 export const OPS = { x0: 4, x1: 22, z0: 62, z1: 72 };
@@ -178,7 +178,12 @@ function extra({ boxes, addDoor }) {
   let qx = YARD.x0; box('edge', qx, YARD.x1, 0, 1.05, 0, 0.25);   // quay safety rail
   for (const c of STS) for (const lx of [c - 8, c + 8]) { box('crane', lx - 0.6, lx + 0.6, 0, 14, 3, 4.2); box('crane', lx - 0.6, lx + 0.6, 0, 14, 26.8, 28); }
   for (const c of STS) for (const z of [3, 26.8]) box('crane', c - 8.6, c + 8.6, 13, 14.6, z, z + 1.2);
-  for (const [cx, za, zb] of RTG) for (const lx of [cx - 4.5, cx + 4.5]) for (const z of [za, zb]) box('crane', lx - 0.5, lx + 0.5, 0, 16, z, z + 1);
+  // q242: the gantry model's (terminal-gfx.js): at each leg row its two wheel bogies and two legs, and the engine house on the
+  // crossbeam between them (you can walk under the crossbeam, between the legs)
+  for (const [cx, za, zb] of RTG) for (const z of [za + 0.5, zb + 0.5]) {
+    for (const s of [-1, 1]) { box('crane', cx + s * 3.4 - (s < 0 ? 2.6 : 0), cx + s * 3.4 + (s > 0 ? 2.6 : 0), 0, 1.6, z - 0.6, z + 0.6); box('crane', cx + s * 4.6 - 0.9, cx + s * 4.6 + 0.9, 1.6, 22, z - 0.7, z + 0.7); }
+    box('crane', cx - 3.8, cx + 3.8, 4, 8, z - 1.4, z + 1.4);
+  }
   for (const t of TRUCKS) box('truck', t.x, t.x + 16.5, 0, t.load ? 4.0 : 3.1, t.z, t.z + 2.5, { truck: t.c });
   for (const [fx, fz] of FLOODS) box('pole', fx - 0.35, fx + 0.35, 0, 24, fz - 0.35, fz + 0.35);
   box('fence', YARD.x0, EXIT.x0, 0, 2.6, 76, 76.08); box('fence', EXIT.x1, YARD.x1, 0, 2.6, 76, 76.08);

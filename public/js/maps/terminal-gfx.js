@@ -2,6 +2,7 @@
 // Everything is merged into one mesh per material by the shared Builder, so a yard of a few hundred containers is still a handful of draw calls.
 import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid } from '../mats.js';
+import { ObfLoader } from '../store/obf.js';
 import { TRUCK, makeTruck, truckAt } from '../truck.js';
 import { STACKS, PADS, CL, CH, CW, HULL, TOWER, GANGWAYS, STS, RTG, TRUCKS, FLOODS, OPS, EXIT } from '../core/maps/terminal.js';
 
@@ -18,7 +19,21 @@ const CABS = [0x2a4f8a, 0xb8bcc2, 0x8a1f1f, 0xe8e8e6, 0x1d1f24, 0x3f5e3a];
 export default {
   // the trucks' tractors and chassis (js/truck.js), once the model has loaded
   merge: true,   // its loaded models are all still: small pieces sharing a material merged (merge.js, game.js)
-  load() { return Promise.all(TRUCKS.map(t => makeTruck(tspot(t), CABS[t.c % CABS.length]))).then(ts => { const g = new THREE.Group(); for (const t of ts) g.add(t); return g; }); },
+  // q242: and the rubber-tyred gantries, "Gantry Crane" by alanUscanga (CC BY 4.0, tools/rtg_kit.py), one model in plain colours,
+  // its origin between its four feet and its span along z
+  load() {
+    const get = url => new Promise(res => new ObfLoader().load(url, g => res(g.scene), undefined, () => res(null)));
+    return Promise.all([Promise.all(TRUCKS.map(t => makeTruck(tspot(t), CABS[t.c % CABS.length]))), get('models/terminal/rtg.glb')]).then(([ts, rtg]) => {
+      const g = new THREE.Group(); for (const t of ts) g.add(t);
+      if (rtg) {
+        const mats = new Map();
+        rtg.traverse(o => { if (!o.isMesh) return; const k = o.material.color.getHexString(); if (!mats.has(k)) mats.set(k, sheen({ color: o.material.color.clone() }, 'paint'));
+          o.material = mats.get(k); o.castShadow = true; o.receiveShadow = true; });
+        for (const [cx, za, zb] of RTG) { const r = rtg.clone(); r.position.set(cx, 0, (za + zb) / 2 + 0.5); g.add(r); }
+      }
+      return g;
+    });
+  },
   env: {
     sky: [[0, '#151d33'], [0.25, '#2c3656'], [0.42, '#6f5a6e'], [0.48, '#d98a52'], [0.505, '#f2b26a'], [0.53, '#3d3533'], [1, '#1d1b1a']], skyR: 440, moon: [120, 110, 150],
     fog: [0x4a4250], fogD: [0.0042, 0.009], sunAt: [55, 25], sunFrom: [-55, 26, -95], shadow: 78, sunCol: 0xffb27a, sunK: 1.15, hillColor: 0x221d26,
@@ -148,12 +163,7 @@ export default {
       box('rtgY', c - 6.1, c + 6.1, sy, sy + 0.5, tz - 1.2, tz + 1.2, ALL, 0.5);
       box('glow', c - 0.15, c + 0.15, 63, 63.3, 14.85, 15.15); for (const z of [-46, 36]) box('glow', c - 0.15, c + 0.15, 46.4, 46.7, z, z + 0.3);
     }
-    // ---- rubber-tyred gantries over the yard blocks ----
-    for (const [cx, za, zb] of RTG) {
-      for (const lx of [cx - 4.5, cx + 4.5]) { for (const z of [za, zb]) { box('rtgY', lx - 0.5, lx + 0.5, 1.2, 16, z, z + 1, 'xXzZ', 0.5); box('tyre', lx - 0.7, lx + 0.7, 0, 1.2, z - 0.6, z + 1.6, 'xXzZY'); } box('rtgY', lx - 0.5, lx + 0.5, 16, 17.8, za, zb + 1, ALL, 0.5); }
-      for (const z of [za, zb]) box('rtgY', cx - 5, cx + 5, 16, 17.8, z, z + 1, ALL, 0.5);
-      box('cab', cx - 2, cx + 2, 17.8, 19.6, (za + zb) / 2 - 1.5, (za + zb) / 2 + 1.5, ALL, 0.5); box('dark', cx - 1, cx + 1, 15, 16, za + 2, za + 3.4, ALL);
-    }
+    // ---- rubber-tyred gantries over the yard blocks: the model (load()) ----
     // ---- trucks: the tractor and chassis are the downloaded model (load()); each carries a 40 ft container on its deck ----
     for (const t of TRUCKS) { const [ax] = truckAt(tspot(t), 0.05, 0), [bx] = truckAt(tspot(t), 0.05 + CL, 0), x0 = Math.min(ax, bx);
       cbox(t.c * 3 % NCONT, x0, x0 + CL, TRUCK.deck, TRUCK.deck + CH - 0.05, t.z + (2.5 - CW) / 2, t.z + 2.5 - (2.5 - CW) / 2, 'xXzZY'); }
