@@ -4,7 +4,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid } from '../mats.js';
 import { ObfLoader } from '../store/obf.js';
 import { TRUCK, makeTruck, truckAt } from '../truck.js';
-import { STACKS, PADS, CL, CH, CW, HULL, GANGWAYS, STS, RTG, TRUCKS, FLOODS, OPS, EXIT } from '../core/maps/terminal.js';
+import { STACKS, PADS, CL, CH, CW, HULL, GANGWAYS, DECK_CRANES, DC_Z, H as MH, STS, RTG, TRUCKS, FLOODS, OPS, EXIT } from '../core/maps/terminal.js';
 
 // Container skins: one photo atlas (models/props/containers.jpg, built by tools/container_tex.py), eight colours in rows of 256 px.
 // Each row: long side (u 0..0.625), door end (0.625..0.75), roof (0.75..1). All containers share one material, so one draw call.
@@ -23,7 +23,7 @@ export default {
   // its origin between its four feet and its span along z
   load() {
     const get = url => new Promise(res => new ObfLoader().load(url, g => res(g.scene), undefined, () => res(null)));
-    return Promise.all([Promise.all(TRUCKS.map(t => makeTruck(tspot(t), CABS[t.c % CABS.length]))), get('models/terminal/rtg.glb'), get('models/terminal/ship.glb')]).then(([ts, rtg, ship]) => {
+    return Promise.all([Promise.all(TRUCKS.map(t => makeTruck(tspot(t), CABS[t.c % CABS.length]))), get('models/terminal/rtg.glb'), get('models/terminal/ship.glb'), get('models/terminal/deckcrane.glb')]).then(([ts, rtg, ship, dc]) => {
       const g = new THREE.Group(); for (const t of ts) g.add(t);
       // q243: the ship, "Container Ship" by RM02 (CC BY 4.0), placed and stretched to the map by tools/ship_kit.py: its own origin is the map's
       if (ship) {
@@ -32,6 +32,13 @@ export default {
           if (!mats.has(k)) { const glass = m.transparent; mats.set(k, glass ? m : sheen({ color: m.color.clone(), map: m.map || null, side: THREE.DoubleSide }, 'paint')); }
           o.material = mats.get(k); o.castShadow = !o.material.transparent; o.receiveShadow = true; });
         g.add(ship);
+      }
+      // q244: the ship's two deck gantries, "Ship 37 With Crane" by gogiart (CC BY 4.0, tools/deckcrane_kit.py): origin between its feet
+      if (dc) {
+        const mats = new Map();
+        dc.traverse(o => { if (!o.isMesh) return; const k = o.material.color.getHexString(); if (!mats.has(k)) mats.set(k, sheen({ color: o.material.color.clone() }, 'paint'));
+          o.material = mats.get(k); o.castShadow = true; o.receiveShadow = true; });
+        for (const cx of DECK_CRANES) { const c = dc.clone(); c.position.set(cx, 2 * MH, DC_Z); g.add(c); }
       }
       if (rtg) {
         const mats = new Map();
@@ -157,7 +164,7 @@ export default {
       box(m, c - 1.4, c + 1.4, 60, 63, 13.6, 16.4, ALL, 0.5);
       for (const sx of [-1, 1]) { cables.push([c + sx, 62, 15, c + sx * 3.6, 46, -44]); cables.push([c + sx, 62, 15, c + sx * 3.6, 46, 34]); }
       const tz = -14 + (c % 7); box('craneW', c - 3, c + 3, 46.4, 48.4, tz - 2, tz + 2, ALL, 0.5); box('dark', c - 1.2, c + 1.2, 42.8, 44, tz - 1.4, tz + 1.4, 'xXzZy');
-      const sy = DECK + 3 * CH + 3; for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) cables.push([c + sx, 44, tz + sz, c + sx * 1.1, sy + 0.5, tz + sz * 0.9]);
+      const sy = 22.5;   // (above the ship's deck gantries) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) cables.push([c + sx, 44, tz + sz, c + sx * 1.1, sy + 0.5, tz + sz * 0.9]);
       box('rtgY', c - 6.1, c + 6.1, sy, sy + 0.5, tz - 1.2, tz + 1.2, ALL, 0.5);
       box('glow', c - 0.15, c + 0.15, 63, 63.3, 14.85, 15.15); for (const z of [-46, 36]) box('glow', c - 0.15, c + 0.15, 46.4, 46.7, z, z + 0.3);
     }

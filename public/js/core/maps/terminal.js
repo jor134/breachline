@@ -17,6 +17,9 @@ export const DH = { 2: { x0: 45.15, x1: 52.95, z0: -15.65, z1: -4.45 }, 3: { x0:
 export const WINGS = [{ x0: 51.98, x1: 53.6, z0: -17.79, z1: -14.27 }, { x0: 51.98, x1: 53.6, z0: -5.82, z1: -2.29 }];   // the bridge wings, open decks at floor 4
 export const TOWER = DH[2];
 export const TSTAIR = { x0: 48.75, x1: 49.95, z0: -11.6, z1: -7.6 };   // one flight a storey, the same footprint all the way up; its top lands on the bridge
+// q244: two gantry cranes on the deck ("Ship 37 With Crane" by gogiart, tools/deckcrane_kit.py), each over a gap between deck stacks.
+// Their sills and legs stand on the outer edge of the side walkways (1.3 m left to walk past inside them); the beam is far overhead.
+export const DECK_CRANES = [30.0, 68.8], DC_Z = -10.04;
 export const GANGWAYS = [22, 62].map(a => ({ a, b: a + 16, c: a + 18.4 }));   // ramp a..b on the quay (z 1..2.5), landing b..c crossing to the deck
 const RAMP = { z0: 1, z1: 2.5 };
 
@@ -195,6 +198,10 @@ function extra({ boxes, addDoor }) {
   for (const [cx, za, zb] of RTG) for (const z of [za + 0.5, zb + 0.5]) {
     for (const s of [-1, 1]) { box('crane', cx + s * 3.4 - (s < 0 ? 2.6 : 0), cx + s * 3.4 + (s > 0 ? 2.6 : 0), 0, 1.6, z - 0.6, z + 0.6); box('crane', cx + s * 4.6 - 0.9, cx + s * 4.6 + 0.9, 1.6, 22, z - 0.7, z + 0.7); }
     box('crane', cx - 3.8, cx + 3.8, 4, 8, z - 1.4, z + 1.4);
+  }
+  for (const cx of DECK_CRANES) for (const s of [-1, 1]) {
+    const z0 = DC_Z + s * 7.44, z1 = DC_Z + s * 9.24, za = Math.min(z0, z1), zb = Math.max(z0, z1);
+    box('crane', cx - 5.4, cx - 1.5, DECK, DECK + 15.9, za, zb); box('crane', cx + 1.5, cx + 5.4, DECK, DECK + 15.9, za, zb); box('crane', cx - 1.5, cx + 1.5, DECK, DECK + 1.0, za, zb);
   }
   for (const t of TRUCKS) box('truck', t.x, t.x + 16.5, 0, t.load ? 4.0 : 3.1, t.z, t.z + 2.5, { truck: t.c });
   for (const [fx, fz] of FLOODS) box('pole', fx - 0.35, fx + 0.35, 0, 24, fz - 0.35, fz + 0.35);
