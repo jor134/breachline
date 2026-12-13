@@ -6,6 +6,8 @@ export { MAP_IDS, MISSION_IDS } from './level.js';
 
 export function rng32(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const DMG = { rifle: { head: 200, torso: 60, legs: 30 }, pistol: { head: 200, torso: 40, legs: 20 } };
+// q240: difficulty. SWAT health (x100), crossfire (off on Beginner), revives (none on Expert), and a +5 on Expert
+export const DIFFS = ['beginner', 'casual', 'expert'], DIFF_HP = { beginner: 1.5, casual: 1, expert: 0.75 };
 export const MISSION_TIME = 720;   // the mansion's; each map sets its own (map.time)
 const r2 = v => Math.round(v * 100) / 100;
 export const PARTS = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'];   // wound bits 1,2,4,8,16,32
@@ -24,7 +26,7 @@ const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI;
 const LOAD_WAIT = 45;
 export class Sim {
   static TEAM_MAX = 4;   // players a side
-  constructor(mapId = 'mansion') { this.setMap(mapId); this.players = new Map(); this.pfLeft = 3; this.events = []; this.night = false; this.wxPick = 'random'; this.todPick = 'random'; this.khPick = false; this.raceT = 0; this.weather = 'clear'; this.reset(1); }
+  constructor(mapId = 'mansion') { this.setMap(mapId); this.players = new Map(); this.pfLeft = 3; this.events = []; this.night = false; this.wxPick = 'random'; this.todPick = 'random'; this.khPick = false; this.diffPick = 'casual'; this.diff = 'casual'; this.raceT = 0; this.weather = 'clear'; this.reset(1); }
   // Put a bomb at the edge of whatever it sits on, on the side an officer can stand at, wires toward him, so it is in arm's reach.
   edgeSpot(x, z, top, floorY) {
     const L = this.level, b = L.boxes.find(o => o.kind === 'furn' && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && Math.abs(o.y1 - top) < 0.25);
@@ -60,7 +62,7 @@ export class Sim {
   // Up to four SWAT and four terrorists. Someone joining a room whose SWAT side is full comes in as a terrorist, but only before the
   // mission starts (terrorist players begin inside, at the suspects' posts).
   canJoin() { if (this.humans('swat') < Sim.TEAM_MAX) return true; return (this.M.training || this.phase !== 'active') && this.humans('tango') < Sim.TEAM_MAX; }   // (the lobby is the training room)
-  choose(m) { if (this.M.training && MISSION_IDS.includes(m.m)) this.nextMap = m.m; if (m.wx === 'random' || WEATHER.includes(m.wx)) this.wxPick = m.wx; if (m.tod === 'random' || m.tod === 'day' || m.tod === 'night') this.todPick = m.tod; if (typeof m.kh === 'boolean') this.khPick = m.kh; }
+  choose(m) { if (this.M.training && MISSION_IDS.includes(m.m)) this.nextMap = m.m; if (m.wx === 'random' || WEATHER.includes(m.wx)) this.wxPick = m.wx; if (m.tod === 'random' || m.tod === 'day' || m.tod === 'night') this.todPick = m.tod; if (typeof m.kh === 'boolean') this.khPick = m.kh; if (DIFFS.includes(m.df)) this.diffPick = m.df; }
   setMap(id) { this.level = buildLevel(MAPS[id] ? id : 'mansion'); this.M = this.level.map; this.mapId = this.level.id; this.targets = null; }
   reset(seed) {
     this.seed = seed >>> 0; this.rnd = rng32(this.seed); const rnd = this.rnd;
@@ -135,7 +137,7 @@ export class Sim {
     this.spawnBots();
   }
   start(seed, night = false, wx = this.wxPick, map = this.mapId, tod) { this.night = !!night; if (tod === 'random' || tod === 'day' || tod === 'night') this.todPick = tod; if (map !== this.mapId && MAPS[map]) this.setMap(map);   // every mission starts with the power on; night falls when someone throws the breaker
-    this.wxPick = wx === 'random' || WEATHER.includes(wx) ? wx : this.wxPick; this.reset(seed); this.phase = 'active'; this.ev({ e: 'start' });
+    this.wxPick = wx === 'random' || WEATHER.includes(wx) ? wx : this.wxPick; this.diff = this.diffPick; this.reset(seed); this.phase = 'active'; this.ev({ e: 'start' });
     // nothing moves and the clock does not run until every player says the map has loaded ('loaded'), or LOAD_WAIT seconds
     // (tests set Sim.LOAD_WAIT = 0)
     this.wait = this.M.training ? 0 : this.constructor.LOAD_WAIT ?? LOAD_WAIT; for (const p of this.players.values()) p.ready = !!p.bot; }
@@ -189,7 +191,7 @@ export class Sim {
     const tango = p.team === 'tango';
     if (!this.M.training && !tango) this.noise(ox, oz, 45, p); else if (tango) this.botHear(ox, oz);
     if (kind === 'n') { if (tango && tn.kind === 's') return; if (tango) { tn.hp -= DMG[w][part]; if (tn.hp <= 0) { tn.st = 'd'; this.log.civExecuted = (this.log.civExecuted || 0) + 1; } this.ev({ e: 'hit', n: tn.id, dead: tn.hp <= 0 }); return; } this.hitNpc(tn, DMG[w][part], p, part); }
-    else if (kind === 'p' && !this.M.training) { if (tp.team !== p.team) { if (tp.hold) this.drop(tp, 'shot'); } if (tp.team !== p.team) this.hurt(tp, DMG[w][pp === 'legL' ? 'legs' : pp] * 0.75, pp === 'legL' ? (this.rnd() < 0.5 ? 'legL' : 'legR') : pp); else { this.log.ff++; this.hurt(tp, DMG[w].torso * 0.6); } }
+    else if (kind === 'p' && !this.M.training) { if (tp.team !== p.team) { if (tp.hold) this.drop(tp, 'shot'); } if (tp.team !== p.team) this.hurt(tp, DMG[w][pp === 'legL' ? 'legs' : pp] * 0.75, pp === 'legL' ? (this.rnd() < 0.5 ? 'legL' : 'legR') : pp); else if (this.diff !== 'beginner') { this.log.ff++; this.hurt(tp, DMG[w].torso * 0.6); } }   // q240: no crossfire on Beginner
   }
   // The Assault's less-lethal shotgun: PELLETS pellets in a cone, 20 m. A suspect hit is stunned and may give up on the spot (never
   // in KILL HOUSE, where nobody surrenders); hostages and officers are only stunned and bruised. Two shells, then a reload (client).
@@ -242,7 +244,8 @@ export class Sim {
     this.ev({ e: 'hit', n: n.id, dead });
   }
   // Assault's body armour takes ARMOUR of the hit on the torso
-  hurt(p, dmg, part = 'torso') { if (p.down || !(dmg > 0)) return; if (p.role === 'assault' && part === 'torso') dmg *= 1 - Sim.ARMOUR; if (!Number.isFinite(p.hp)) p.hp = 100; p.hp -= dmg; p.w |= 1 << PARTS.indexOf(part); this.ev({ e: 'hurt', p: p.id, part }); if (p.hp <= 0) { p.hp = 0; p.down = true; this.log.downs++; this.ev({ e: 'down', p: p.id }); } }
+  // q240: SWAT health by difficulty (Beginner 150%, Casual 100%, Expert 75%): the same hits take less or more of the 100
+  hurt(p, dmg, part = 'torso') { if (p.down || !(dmg > 0)) return; if (p.team === 'swat' && !this.M.training) dmg /= DIFF_HP[this.diff] || 1; if (p.role === 'assault' && part === 'torso') dmg *= 1 - Sim.ARMOUR; if (!Number.isFinite(p.hp)) p.hp = 100; p.hp -= dmg; p.w |= 1 << PARTS.indexOf(part); this.ev({ e: 'hurt', p: p.id, part }); if (p.hp <= 0) { p.hp = 0; p.down = true; this.log.downs++; this.ev({ e: 'down', p: p.id }); } }
   // quest-store: heard through floors too, but each storey between muffles it (about 10 m of distance per storey). Measured on the
   // ground plan alone, the casino's breach windows woke every suspect on the casino floor 60 m below, and all of them pathfinding
   // up to the suites in the same tick froze the game for a moment just as you came through the glass.
@@ -298,7 +301,7 @@ export class Sim {
     if (q.bot) { const dx = q.bot.x - g[0], dz = q.bot.z - g[2], d = Math.hypot(dx, dz) || 1, k = Math.min(d, 0.6); q.bot.x = g[0] + dx / d * k; q.bot.z = g[2] + dz / d * k; }
     this.ev({ e: 'drag', p: q.id, by: id, g: g.map(r2) });
   }
-  revive(id, tid) { const p = this.players.get(id), q = this.players.get(tid); if (p && q && !p.down && q.down && p.team === q.team && this.near(p, q.hx, q.y, q.hz, 1.8)) { q.down = false; q.hp = 40; this.ev({ e: 'revive', p: tid }); } }
+  revive(id, tid) { if (this.noRevive()) return; const p = this.players.get(id), q = this.players.get(tid); if (p && q && !p.down && q.down && p.team === q.team && this.near(p, q.hx, q.y, q.hz, 1.8)) { q.down = false; q.hp = 40; this.ev({ e: 'revive', p: tid }); } }
   door(id, did) {
     const p = this.players.get(id), d = this.level.doors[did]; if (!p || p.down || !d || !this.near(p, d.cx, d.y, d.cz, 2.2)) return;
     if (p.bot) { p.bot.reachT = this.t; p.bot.reachAt = [d.cx, d.y + 1.0, d.cz]; }   // the bot's hand goes to the lever (botPose)
@@ -802,6 +805,8 @@ export class Sim {
     lines.push(['Squad: ' + humans.map(p => p.name).join(', '), null]);
     return { result, kh: true, map: this.mapId, ms: clear ? Math.round((run + pen) * 1000) : 0, names: humans.map(p => p.name), time: Math.round(run + pen), grade: '-', total: 0, lines };
   }
+  // q240: Expert: an officer who goes down stays down (SWAT; AI suspects still get their PvP terrorists up)
+  noRevive() { return this.diff === 'expert' && !this.M.training; }
   // penalties halved on 23 Nov 2026 (players were getting F more often than not)
   score(result) {
     const L = this.log, sus = this.npcs.filter(n => n.kind === 's'), civ = this.npcs.filter(n => n.kind === 'c');
@@ -825,13 +830,15 @@ export class Sim {
     if (L.civStruck) lines.push(['Hostage struck x' + L.civStruck, -2 * L.civStruck]);
     const loose = sus.filter(n => !SECURED[n.st]).length, unsafe = this.bombs.length - defused, left = civ.filter(n => n.st === 'w' || n.st === 'y').length;
     if (this.left) lines.push([(this.left === 'exit' ? 'Walked out' : 'Ended by radio') + (loose ? ', ' + loose + ' suspect' + (loose > 1 ? 's' : '') + ' unaccounted for' : '') + (left ? ', ' + left + ' hostage' + (left > 1 ? 's' : '') + ' left inside' : '') + (unsafe ? ', ' + unsafe + ' bomb' + (unsafe > 1 ? 's' : '') + ' live' : ''), null]);
+    // q240: the difficulty, and Expert's bonus (within the caps below)
+    lines.push(this.diff === 'expert' ? ['Expert difficulty', 5] : ['Difficulty: ' + (this.diff === 'beginner' ? 'Beginner' : 'Casual'), null]);
     // the caps are lines of their own, so the lines always add up to the score shown
     const raw = lines.reduce((s, l) => s + (l[1] || 0), 0);
     if (result !== 'MISSION COMPLETE' && raw > 49) lines.push(['Mission incomplete: capped at 49', 49 - raw]);
     else if (raw > 100) lines.push(['Capped at 100', 100 - raw]);
     const total = Math.max(0, lines.reduce((s, l) => s + (l[1] || 0), 0));
     const grade = total >= 90 ? 'A' : total >= 80 ? 'B' : total >= 70 ? 'C' : total >= 60 ? 'D' : 'F';
-    return { result, lines, total, grade, map: this.mapId, time: Math.round(this.M.time - this.timer) };
+    return { result, lines, total, grade, map: this.mapId, diff: this.diff, time: Math.round(this.M.time - this.timer) };
   }
   snapshot() {
     const P = [...this.players.values()].map(p => [p.id, p.name, p.slot, Math.round(p.hp), p.down ? 1 : 0, p.h, p.l, p.r, p.g, p.w | (p.med ? 64 : 0) | (p.fl << 7) | (p.sm << 9) | (p.team === 'tango' ? 2048 : 0) | (p.hold ? 4096 : 0) | ((p.locks || 0) & 3) << 13 | ((p.traps || 0) & 3) << 15 | (p.bot ? 1 << 17 | p.bot.st << 18 : 0) | (ROLES.indexOf(p.role) + 1) << 22 | Math.min(7, p.bag ?? Sim.MEDIC_BAG) << 25, p.bot ? Math.round(this.t * 1000) : p.ts]);
@@ -844,6 +851,7 @@ export class Sim {
     { const DR = [...this.players.values()].filter(p => p.dr).map(p => [p.id, ...p.dr]); if (DR.length) s.DR = DR; }
     if (this.M.race) s.RT = Math.round(this.raceT * 100) / 100;
     if (this.M.training) s.TP = this.todPick;
+    s.DF = this.M.training ? this.diffPick : this.diff;
     if (this.targets && this.M.training) { s.TG = this.targets.map(t => [t.up, r2(t.x), t.hostile ? 1 : 0]); const H = this.house; s.HS = [H.on ? 1 : 0, Math.round(H.t * 10) / 10, H.best, H.last, H.ns]; s.TS = [...this.players.values()].map(p => [p.id, p.tr ? p.tr.hits : 0, p.tr ? p.tr.shots : 0, p.tr ? p.tr.ns : 0]); s.NM = this.nextMap; s.WP = this.wxPick; s.KH = this.khPick ? 1 : 0; }
     return s;
   }

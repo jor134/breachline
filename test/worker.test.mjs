@@ -79,14 +79,14 @@ a.ws.close(); await sleep(200); assert.equal(rooms.get('ABCDEF').timer, null, 'r
 // test mode: a test map picked by a headset the room does not know as a tester is refused out loud; the token sent later counts
 { const { makeTesterToken } = await import('../src/social.js'), rm = new Map(), envT = { CREATOR_CODE: 's3cret', TEST_CODE: '123456' }; envT.ROOMS = { idFromName: n => n, get: id => rm.get(id) || rm.set(id, new Room(null, envT)).get(id) };
   const r = await worker.fetch(req('/ws/TESTAA?name=Tester'), envT), msgs = []; r.webSocket.addEventListener('message', e => msgs.push(JSON.parse(e.data))); await sleep(50);
-  r.webSocket.send(JSON.stringify({ t: 'choose', m: 'winery' })); await sleep(100); assert.ok(msgs.some(m => m.t === 'testonly'), 'told the map is test-only');
+  r.webSocket.send(JSON.stringify({ t: 'choose', m: 'villa' })); await sleep(100); assert.ok(msgs.some(m => m.t === 'testonly'), 'told the map is test-only');
   r.webSocket.send(JSON.stringify({ t: 'tester', tt: 'tst.bad' })); await sleep(100); assert.ok(!msgs.some(m => m.t === 'testerok'), 'a bad token does nothing');
   r.webSocket.send(JSON.stringify({ t: 'tester', tt: await makeTesterToken(envT) })); await sleep(100); assert.ok(msgs.some(m => m.t === 'testerok'), 'a good one makes a tester');
-  const n = msgs.filter(m => m.t === 'testonly').length; r.webSocket.send(JSON.stringify({ t: 'choose', m: 'winery' })); await sleep(100); assert.equal(msgs.filter(m => m.t === 'testonly').length, n, 'now the test map can be picked');
+  const n = msgs.filter(m => m.t === 'testonly').length; r.webSocket.send(JSON.stringify({ t: 'choose', m: 'villa' })); await sleep(100); assert.equal(msgs.filter(m => m.t === 'testonly').length, n, 'now the test map can be picked');
   r.webSocket.close(); await sleep(50);
   const r2 = await worker.fetch(req('/ws/TESTAB?name=Late'), envT), m2 = []; r2.webSocket.addEventListener('message', e => m2.push(JSON.parse(e.data))); await sleep(50);
-  r2.webSocket.send(JSON.stringify({ t: 'choose', m: 'winery', tt: await makeTesterToken(envT) })); r2.webSocket.send(JSON.stringify({ t: 'restart', map: 'winery', tt: await makeTesterToken(envT) })); await sleep(300);
-  const room = rm.get('TESTAB'); assert.ok(!m2.some(m => m.t === 'testonly'), 'a pick carrying the token is taken'); assert.equal(room.host.sim.mapId, 'winery', 'and the mission starts on the winery');
+  r2.webSocket.send(JSON.stringify({ t: 'choose', m: 'villa', tt: await makeTesterToken(envT) })); r2.webSocket.send(JSON.stringify({ t: 'restart', map: 'villa', tt: await makeTesterToken(envT) })); await sleep(300);
+  const room = rm.get('TESTAB'); assert.ok(!m2.some(m => m.t === 'testonly'), 'a pick carrying the token is taken'); assert.equal(room.host.sim.mapId, 'villa', 'and the mission starts on the test map');
   r2.webSocket.close(); await sleep(50); }
 // Steam: the launcher's ticket is checked with Steam (publisher key), ownership of the full app is asked, and the 5-minute code it
 // gets back is traded by the game page at /api/me for a ticket (and a pass for owners). The code cannot be forged or reused late.

@@ -3,7 +3,8 @@
 // with no human on the SWAT side (a solo terrorist) they run the mission on their own.
 // Orders: follow, hold, move (go there and hold), and tasks on a pointed-at thing: open / pick / kick / breach a door, cut a door's
 // wire, defuse a bomb, detain a hostage or a suspect, revive an officer. A task done, a bot goes back to following or holding.
-import { findPath, raySphere } from './level.js';
+import { findPath, raySphere, resolveCircle } from './level.js';
+const GIVE = 0.62;   // q240: how close an officer can come before an AI officer steps out of his way
 
 export const BOT_NAMES = ['ALPHA', 'BRAVO', 'CHARLIE'];
 export const BOT_ST = ['follow', 'hold', 'move', 'door', 'defuse', 'detain', 'revive', 'engage'];   // status code -> word, sent in the snapshot
@@ -51,7 +52,7 @@ export const BotMixin = {
     else if (['open', 'pick', 'kick', 'breach', 'unwire'].includes(k)) { const d = this.level.doors[m.d]; if (!d) return; task = { k: 'door', how: k, d: m.d }; at = [d.cx, d.cz]; }
     else if (k === 'defuse') { const b = this.bombs[m.b]; if (!b || b.defused) return; task = { k: 'defuse', b: m.b }; at = [b.x, b.z]; }
     else if (k === 'detain') { const n = this.npcs.find(q => q.id === m.n); if (!n || DONE[n.st]) return; task = { k: 'detain', n: n.id }; at = [n.x, n.z]; }
-    else if (k === 'revive') { const q = this.players.get(m.p); if (!q || !q.down || q.team === 'tango') return; task = { k: 'revive', p: q.id }; at = [q.hx, q.hz]; }
+    else if (k === 'revive') { const q = this.players.get(m.p); if (!q || !q.down || q.team === 'tango' || this.noRevive()) return; task = { k: 'revive', p: q.id }; at = [q.hx, q.hz]; }
     if (!task) return;
     // the nearest bot that is not already busy takes it; if all are busy, the nearest one drops what it is doing
     const free = bots.filter(p => !p.bot.task || p.bot.task.k === 'move'), pool = free.length ? free : bots;
@@ -71,7 +72,11 @@ export const BotMixin = {
   },
   tickBot(p, dt, auto, humans, bots, k) {
     const b = p.bot; if (this.M.fly && this.t < this.M.fly.T + this.M.fly.drop) { b.st = 0; b.path = null; return; }   // still flying in: wait for the rope
-    if (b.rope) { b.st = 2; this.botRope(p, dt); return; }   // on a rope: nothing else until off it b.st = b.task ? { move: 2, door: 3, defuse: 4, detain: 5, revive: 6 }[b.task.k] : b.base === 'hold' ? 1 : 0;
+    if (b.rope) { b.st = 2; this.botRope(p, dt); return; }
+    // q240: an officer walking into him: he steps back out of the way (the player can't walk through him), off walls and doors
+    for (const h of humans) { if (h.down || h.team !== 'swat' || Math.abs(h.y - p.y) > 1) continue; let dx = b.x - h.hx, dz = b.z - h.hz; const d = Math.hypot(dx, dz); if (d >= GIVE) continue;
+      if (d < 0.05) { dx = -Math.sin(b.yaw); dz = -Math.cos(b.yaw); } else { dx /= d; dz /= d; } const s = Math.min(GIVE - d, 2.4 * dt);
+      [b.x, b.z] = resolveCircle(this.level, this.doorOpen, b.x + dx * s, b.z + dz * s, 0.25, p.y); }   // on a rope: nothing else until off it b.st = b.task ? { move: 2, door: 3, defuse: 4, detain: 5, revive: 6 }[b.task.k] : b.base === 'hold' ? 1 : 0;
     // 1. threats come first: shoot a suspect who is shooting or about to execute; challenge an armed one who is not
     const foe = this.botFoe(p);
     if (foe) { b.st = 7; this.botFight(p, foe, dt); return; }
@@ -81,7 +86,7 @@ export const BotMixin = {
     // 3. the current task, or follow / hold
     if (b.task && b.task.auto && !auto) { b.task = null; b.path = null; }   // a human took charge: drop the task it gave itself
     if (!b.task && auto && k === 0) { b.task = this.botPlan(p); if (b.task) b.task.auto = true; }
-    if (!b.task && !auto && b.base === 'follow') { const q = humans.find(h => h.down && Math.hypot(h.hx - b.x, h.hz - b.z) < 25); if (q && !bots.some(o => o.bot.task && o.bot.task.k === 'revive' && o.bot.task.p === q.id)) b.task = { k: 'revive', p: q.id, ph: 'go', t: 0 }; }   // an officer down: go and get him up
+    if (!b.task && !auto && b.base === 'follow' && !this.noRevive()) { const q = humans.find(h => h.down && Math.hypot(h.hx - b.x, h.hz - b.z) < 25); if (q && !bots.some(o => o.bot.task && o.bot.task.k === 'revive' && o.bot.task.p === q.id)) b.task = { k: 'revive', p: q.id, ph: 'go', t: 0 }; }   // an officer down: go and get him up
     if (b.task) { if (this.botTask(p, b.task, dt)) { b.task = null; b.path = null; if (b.base === 'hold') b.hold = [b.x, b.z, b.y, b.yaw]; } return; }
     if (b.base === 'hold' && b.hold) { if (Math.hypot(b.hold[0] - b.x, b.hold[1] - b.z) > 0.6) this.botGo(p, b.hold[0], b.hold[1], b.hold[2], dt, 2.4); else { b.path = null; b.spd = 0; this.botLook(p, dt); } return; }
     // follow: a human leader, or in auto mode the first bot

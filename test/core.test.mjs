@@ -930,4 +930,24 @@ await t('scheduled release: the test maps become full-game maps by themselves on
     assert.ok(!MAPS.club.test && !MAPS.mansion.test, 'released maps stay released');
   } finally { Date.now = real; }
 });
+await t('q240 difficulty: health, crossfire, revives, Expert bonus; an AI officer steps out of the way', async () => {
+  const mk = df => { const s = new Sim('mansion'); s.addPlayer(1, 'A'); s.addPlayer(2, 'B'); s.choose({ df }); s.start(7, false, 'clear', 'mansion'); return s; };
+  const b = mk('beginner'), c = mk('casual'), e = mk('expert'), A = s => s.players.get(1), Bp = s => s.players.get(2);
+  assert.equal(b.diff, 'beginner'); assert.equal(c.snapshot().DF, 'casual');
+  for (const s of [b, c, e]) s.hurt(A(s), 30);
+  assert.equal(A(b).hp, 80); assert.equal(A(c).hp, 70); assert.equal(A(e).hp, 60);
+  // crossfire: B shoots A point blank
+  const shoot = s => { const a = A(s), q = Bp(s); a.has = q.has = true; q.hx = a.hx; q.hz = a.hz + 3; q.hy = a.hy; s.shot(2, { w: 'rifle', o: [q.hx, a.hy - 0.3, q.hz], d: [0, 0, -1] }); return a.hp; };
+  const hb = A(b).hp, hc = A(c).hp; shoot(b); shoot(c); assert.equal(A(b).hp, hb, 'no crossfire on Beginner'); assert.ok(A(c).hp < hc, 'crossfire on Casual'); assert.equal(b.log.ff, 0);
+  // revives
+  for (const s of [c, e]) { s.hurt(A(s), 500); Bp(s).hx = A(s).hx; Bp(s).hz = A(s).hz; Bp(s).y = A(s).y; Bp(s).down = false; s.revive(2, 1); }
+  assert.ok(!A(c).down, 'revive on Casual'); assert.ok(A(e).down, 'no revive on Expert');
+  // score: the difficulty line, Expert +5
+  const lc = c.score('MISSION COMPLETE'), le = e.score('MISSION COMPLETE');
+  assert.ok(lc.lines.some(l => l[0] === 'Difficulty: Casual' && l[1] === null)); assert.ok(le.lines.some(l => l[0] === 'Expert difficulty' && l[1] === 5)); assert.equal(le.diff, 'expert');
+  // a bot an officer walks into gives way
+  const g = new Sim('mansion'); g.addPlayer(1, 'A'); g.start(8, false, 'clear', 'mansion'); run(g, 2); const bot = g.bots()[0], me = g.players.get(1);
+  me.has = true; me.hx = bot.bot.x + 0.2; me.hz = bot.bot.z; me.y = bot.bot.y; run(g, 1); const d = Math.hypot(bot.bot.x - me.hx, bot.bot.z - me.hz);
+  assert.ok(d > 0.5, 'bot stepped away: ' + d.toFixed(2));
+});
 console.log(n + ' tests passed');
