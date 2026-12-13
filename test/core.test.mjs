@@ -290,10 +290,10 @@ await t('terminal: every spot, padlocked container and the bridge is walkable an
   assert.equal(TM.pads.length, 8); assert.ok(TL.doors.filter(d => d.pad !== undefined).length === 8);
 });
 await t('terminal: gangway climbs to the deck without a jump; the quay edge and hull stop you', () => {
-  const g = 30; let y = 0, prev = 0; for (let x = g - 1; x <= g + 18; x += 0.2) { const z = x < g + 16 ? 1.75 : 0.5; y = TL.groundY(x, z, y); assert.ok(Math.abs(y - prev) < 0.3, 'jump at ' + x + ': ' + prev + '->' + y); prev = y; }
+  const g = TM.gangways ? TM.gangways[0].a : 22; let y = 0, prev = 0; for (let x = g - 1; x <= g + 18; x += 0.2) { const z = x < g + 16 ? 1.75 : 0.5; y = TL.groundY(x, z, y); assert.ok(Math.abs(y - prev) < 0.3, 'jump at ' + x + ': ' + prev + '->' + y); prev = y; }
   for (let z = 0.5; z > -4; z -= 0.2) { y = TL.groundY(g + 17, z, y); } assert.equal(y, 2 * TM.H, 'on the deck');
   assert.ok(circleHits(TL, null, 20, 0.1, 0.25, 0), 'quay rail'); assert.ok(rayStatic(TL, null, 20, 1.5, 20, 0, 0, -1, 60) < 21, 'hull side stops a bullet');
-  const p = findPath(TL, 44, 70, 0, 90, -14.2, 4 * TM.H); assert.ok(p && p[p.length - 1][2] === 4, 'gate to bridge');
+  const p = findPath(TL, 44, 70, 0, TM.hvt.at[1], TM.hvt.at[2], 4 * TM.H); assert.ok(p && p[p.length - 1][2] === 4, 'gate to bridge');
 });
 await t('terminal: bombs and two hostages are inside padlocked containers; kick fails, cutters open them', () => {
   const s = new Sim('terminal'); s.addPlayer(1, 'A'); s.start(77, false, 'clear', 'terminal');

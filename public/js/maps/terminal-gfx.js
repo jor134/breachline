@@ -4,7 +4,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid } from '../mats.js';
 import { ObfLoader } from '../store/obf.js';
 import { TRUCK, makeTruck, truckAt } from '../truck.js';
-import { STACKS, PADS, CL, CH, CW, HULL, TOWER, GANGWAYS, STS, RTG, TRUCKS, FLOODS, OPS, EXIT } from '../core/maps/terminal.js';
+import { STACKS, PADS, CL, CH, CW, HULL, GANGWAYS, STS, RTG, TRUCKS, FLOODS, OPS, EXIT } from '../core/maps/terminal.js';
 
 // Container skins: one photo atlas (models/props/containers.jpg, built by tools/container_tex.py), eight colours in rows of 256 px.
 // Each row: long side (u 0..0.625), door end (0.625..0.75), roof (0.75..1). All containers share one material, so one draw call.
@@ -23,8 +23,16 @@ export default {
   // its origin between its four feet and its span along z
   load() {
     const get = url => new Promise(res => new ObfLoader().load(url, g => res(g.scene), undefined, () => res(null)));
-    return Promise.all([Promise.all(TRUCKS.map(t => makeTruck(tspot(t), CABS[t.c % CABS.length]))), get('models/terminal/rtg.glb')]).then(([ts, rtg]) => {
+    return Promise.all([Promise.all(TRUCKS.map(t => makeTruck(tspot(t), CABS[t.c % CABS.length]))), get('models/terminal/rtg.glb'), get('models/terminal/ship.glb')]).then(([ts, rtg, ship]) => {
       const g = new THREE.Group(); for (const t of ts) g.add(t);
+      // q243: the ship, "Container Ship" by RM02 (CC BY 4.0), placed and stretched to the map by tools/ship_kit.py: its own origin is the map's
+      if (ship) {
+        const mats = new Map();
+        ship.traverse(o => { if (!o.isMesh) return; const m = o.material, k = m.uuid;
+          if (!mats.has(k)) { const glass = m.transparent; mats.set(k, glass ? m : sheen({ color: m.color.clone(), map: m.map || null, side: THREE.DoubleSide }, 'paint')); }
+          o.material = mats.get(k); o.castShadow = !o.material.transparent; o.receiveShadow = true; });
+        g.add(ship);
+      }
       if (rtg) {
         const mats = new Map();
         rtg.traverse(o => { if (!o.isMesh) return; const k = o.material.color.getHexString(); if (!mats.has(k)) mats.set(k, sheen({ color: o.material.color.clone() }, 'paint'));
@@ -37,11 +45,13 @@ export default {
   env: {
     sky: [[0, '#151d33'], [0.25, '#2c3656'], [0.42, '#6f5a6e'], [0.48, '#d98a52'], [0.505, '#f2b26a'], [0.53, '#3d3533'], [1, '#1d1b1a']], skyR: 440, moon: [120, 110, 150],
     fog: [0x4a4250], fogD: [0.0042, 0.009], sunAt: [55, 25], sunFrom: [-55, 26, -95], shadow: 78, sunCol: 0xffb27a, sunK: 1.15, hillColor: 0x221d26,
-    hemiSky: 0xb4b2cc, hemiGround: 0x6e6052, lamps: [[8, 2.7, 67, 8, 12], [90, 2 * 3.2 + 2.6, -10, 7, 12], [90, 4 * 3.2 + 2.6, -17, 7, 12], [43, 18, 42, 34, 60]],
+    hemiSky: 0xb4b2cc, hemiGround: 0x6e6052, lamps: [[8, 2.3, 67, 8, 12], [49, 2 * 2.6 + 2.3, -10, 7, 12], [50, 3 * 2.6 + 2.3, -10, 6, 10], [51, 4 * 2.6 + 2.3, -10, 6, 10], [43, 18, 42, 34, 60]],
   },
   noshade: { stripe: 1, skyl: 1, fence: 1, red: 1, grime: 1 }, noCast: ['grime', 'asphalt', 'concrete', 'gravel', 'ocean', 'stripe', 'deck'],
   tread: 'steel',
   outer: w => w.f >= 2 ? 'shipwhite' : 'cladding',
+  // q243: the model has the deckhouse's outside walls below the bridge (the game's stand just inside them, for collision only)
+  skipWall: w => w.out && (w.f === 2 || w.f === 3),
   door: d => d.f >= 2 ? 'steel' : 'door',
   contDoor: d => 'cd' + colourOf(STACKS.indexOf(PADS[d.pad].s), 0),
   mats(M) {
@@ -117,20 +127,8 @@ export default {
         }
       }
     });
-    // ---- ship: hull, bow, deck, bulwark, tower dressing ----
-    const { x0: hx0, x1: hx1, z0: hz0, z1: hz1 } = HULL, BW = DECK + 1.1;
-    box('hull', hx0, hx1, -0.6, BW, hz0, hz1, 'zZX', 0.3); box('boot', hx0, hx1, -3.2, -0.6, hz0, hz1, 'zZX', 0.3);
-    const bowTip = [hx0 - 9, (hz0 + hz1) / 2], bowSide = (za, s) => { const n = [za - bowTip[1], 0, bowTip[0] - hx0], l = Math.hypot(n[0], n[2]); n[0] *= s / l; n[2] *= s / l; b('hull').quad([hx0, -0.6, za], [bowTip[0], -0.6, bowTip[1]], [bowTip[0], BW + 1.2, bowTip[1]], [hx0, BW, za], n, 0.3); b('boot').quad([hx0, -3.2, za], [bowTip[0], -3.2, bowTip[1]], [bowTip[0], -0.6, bowTip[1]], [hx0, -0.6, za], n, 0.3); };
-    bowSide(hz1, 1); bowSide(hz0, -1); b('deck').quad([hx0, DECK + 1.1, hz1], [bowTip[0], BW + 1.2, bowTip[1]], [bowTip[0], BW + 1.2, bowTip[1]], [hx0, DECK + 1.1, hz0], [0, 1, 0], 0.3);
-    flat('deck', hx0, TOWER.x0, hz0, hz1, DECK + 0.002, 0.3); flat('deck', TOWER.x1, hx1, hz0, hz1, DECK + 0.002, 0.3); flat('deck', TOWER.x0, TOWER.x1, hz0, TOWER.z0, DECK + 0.002, 0.3); flat('deck', TOWER.x0, TOWER.x1, TOWER.z1, hz1, DECK + 0.002, 0.3);
-    let x = hx0; for (const g of GANGWAYS) { box('hull', x, g.b, DECK, BW, hz1 - 0.3, hz1, 'xXYz'); x = g.c; } box('hull', x, hx1, DECK, BW, hz1 - 0.3, hz1, 'xXYz');
-    box('hull', hx0, hx1, DECK, BW, hz0, hz0 + 0.3, 'YZ'); box('hull', hx0, hx0 + 0.3, DECK, BW, hz0, hz1, 'XY'); box('hull', hx1 - 0.3, hx1, DECK, BW, hz0, hz1, 'xY');
-    for (let xx = hx0 + 2; xx < hx1; xx += 4) { box('white', xx, xx + 0.04, -0.4, BW - 0.3, hz1 - 0.004, hz1 + 0.01, 'Z'); }   // draught-mark ticks along the side
-    const T = TOWER, R5 = 5 * H;
-    box('shipwhite', T.x0 - 0.4, T.x1 + 0.4, R5, R5 + 0.3, T.z0 - 0.4, T.z1 + 0.4, ALL, 0.5); box('dark', T.x0 - 0.02, T.x1 + 0.02, 4 * H + 2.55, 4 * H + 3.0, T.z0 - 0.02, T.z0 + 0.02, 'z');
-    for (const [za, zb] of [[hz0 + 0.5, T.z0], [T.z1, hz1 - 0.5]]) { box('shipwhite', T.x0, T.x0 + 6, 4 * H - 0.25, 4 * H, za, zb, ALL, 0.5); box('steel', T.x0, T.x0 + 6, 4 * H + 1.0, 4 * H + 1.06, za === hz0 + 0.5 ? za : zb - 0.06, za === hz0 + 0.5 ? za + 0.06 : zb, ALL); }
-    box('craneR', 92, 95.5, R5 + 0.3, R5 + 4.6, -17, -11, 'xXzZ', 0.5); box('fascia', 92, 95.5, R5 + 4.6, R5 + 5.4, -17, -11, 'xXzZY', 0.5);
-    box('steel', 87.8, 88.2, R5 + 0.3, R5 + 6.5, -14.2, -13.8); box('steel', 86, 90, R5 + 5.4, R5 + 5.6, -14.1, -13.9); box('glow', 87.9, 88.1, R5 + 6.5, R5 + 6.7, -14.1, -13.9);
+    // ---- ship: the model (load()); only the gangways and the bridge's glass and walls are drawn here ----
+    const hz1 = HULL.z1;
     // ---- gangways: sloped treads, steel side panels with a top rail ----
     for (const g of GANGWAYS) {
       const za = 1, zb = 2.5, k = DECK / 16;
