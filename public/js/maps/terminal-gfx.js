@@ -52,7 +52,7 @@ export default {
   env: {
     sky: [[0, '#151d33'], [0.25, '#2c3656'], [0.42, '#6f5a6e'], [0.48, '#d98a52'], [0.505, '#f2b26a'], [0.53, '#3d3533'], [1, '#1d1b1a']], skyR: 440, moon: [120, 110, 150],
     fog: [0x4a4250], fogD: [0.0042, 0.009], sunAt: [55, 25], sunFrom: [-55, 26, -95], shadow: 78, sunCol: 0xffb27a, sunK: 1.15, hillColor: 0x221d26,
-    hemiSky: 0xb4b2cc, hemiGround: 0x6e6052, lamps: [[8, 2.7, 67, 8, 12], [47, 2 * 3.2 + 2.7, -18, 9, 14], [54, 3 * 3.2 + 2.7, -18, 8, 12], [55, 4 * 3.2 + 2.7, -18, 8, 12], [43, 18, 42, 34, 60]],
+    hemiSky: 0xb4b2cc, hemiGround: 0x6e6052, lamps: [[8, 2.7, 67, 8, 12], [53, 2 * 3.2 + 2.7, -18, 9, 14], [52, 3 * 3.2 + 2.7, -18, 8, 12], [52, 4 * 3.2 + 2.7, -18, 8, 12], [56, 5 * 3.2 + 2.6, -18, 8, 12], [43, 18, 42, 34, 60]],
   },
   noshade: { stripe: 1, skyl: 1, fence: 1, red: 1, grime: 1 }, noCast: ['grime', 'asphalt', 'concrete', 'gravel', 'ocean', 'stripe', 'deck'],
   tread: 'steel',

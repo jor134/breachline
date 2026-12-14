@@ -293,7 +293,7 @@ await t('terminal: gangway climbs to the deck without a jump; the quay edge and 
   const g = 14; let y = 0, prev = 0; for (let x = g - 1; x <= g + 18; x += 0.2) { const z = x < g + 16 ? 1.75 : 0.5; y = TL.groundY(x, z, y); assert.ok(Math.abs(y - prev) < 0.3, 'jump at ' + x + ': ' + prev + '->' + y); prev = y; }
   for (let z = 0.5; z > -4; z -= 0.2) { y = TL.groundY(g + 17, z, y); } assert.equal(y, 2 * TM.H, 'on the deck');
   assert.ok(circleHits(TL, null, 20, 0.1, 0.25, 0), 'quay rail'); assert.ok(rayStatic(TL, null, 20, 1.5, 20, 0, 0, -1, 60) < 21, 'hull side stops a bullet');
-  const p = findPath(TL, 44, 70, 0, TM.hvt.at[1], TM.hvt.at[2], 4 * TM.H); assert.ok(p && p[p.length - 1][2] === 4, 'gate to bridge');
+  const p = findPath(TL, 44, 70, 0, TM.hvt.at[1], TM.hvt.at[2], 5 * TM.H); assert.ok(p && p[p.length - 1][2] === 5, 'gate to bridge');
 });
 await t('terminal: bombs and two hostages are inside padlocked containers; kick fails, cutters open them', () => {
   const s = new Sim('terminal'); s.addPlayer(1, 'A'); s.start(77, false, 'clear', 'terminal');
@@ -309,7 +309,7 @@ await t('terminal: bombs and two hostages are inside padlocked containers; kick 
 });
 await t('terminal: the HVT and two guards hold the bridge, he rarely gives up, arrest scores and killing him costs', () => {
   const s = new Sim('terminal'); s.addPlayer(1, 'A'); s.start(5, false, 'clear', 'terminal');
-  const hv = s.npcs.find(n => n.hvt), gs = s.npcs.filter(n => n.guard); assert.ok(hv && gs.length === 2 && Math.abs(hv.y - 4 * TM.H) < 0.01);
+  const hv = s.npcs.find(n => n.hvt), gs = s.npcs.filter(n => n.guard); assert.ok(hv && gs.length === 2 && Math.abs(hv.y - 5 * TM.H) < 0.01);
   let give = 0; for (let k = 0; k < 400; k++) { const pr = (hv.hvt ? 0.45 : 1) * ((1 - hv.resolve) * 1.3); if (s.rnd() < pr) give++; } assert.ok(give < 20, 'hard to talk down');
   for (const n of s.npcs) n.st = n.kind === 'c' ? 'u' : 'u'; for (const b of s.bombs) b.defused = true; s.endMission(1);
   assert.ok(s.report.lines.some(l => /High-value target arrested/.test(l[0]) && l[1] === 10)); assert.equal(s.report.total, 100);

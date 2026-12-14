@@ -1,7 +1,10 @@
 // Map: a container terminal at dusk. Container yard, yard gantries, a moored container ship with a deckhouse and deck gantries.
 // Everything solid is generated here from a few layout tables; core/level.js turns it into walls, collision, rays and navigation.
 // q245: the ship is twice the size it was (it is ~230 m long, so it runs well past both ends of the yard); storeys are 3.2 m again.
+// q250: the ship model is used whole, the deckhouse rooms built inside its own walls.
 // YARD is the whole playable area (the ship's deck included); LAND is the fenced yard itself.
+import SOLIDS from './terminal-solids.js';
+
 export const H = 3.2, DOOR_H = 2.1;
 export const YARD = { x0: -50, z0: -38, x1: 162, z1: 84 };
 export const LAND = { x0: -6, x1: 116 };
@@ -11,27 +14,32 @@ export const CL = 12.2, CL20 = 6.06, CW = 2.44, CH = 2.6;   // container length 
 let seed = 7; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
 // ---- the ship: "Container Ship" by RM02 (tools/ship_kit.py places it; keep these in step): hull, bulwark, gangways, deckhouse ----
-// The model is 2.5x (q245; 1.25x in q243 was half size), bow to +x, its side on the quay at z -2. Game x = SX + 2.5 * model x,
-// z = SZ + 2.5 * model z. Its deck (the hatch tops) is DECK; the deckhouse stands mid-ship: a storey of rooms, a narrower storey
-// over it and the bridge on top, each storey stretched to H.
+// The model is 2.5x (q245), bow to +x, its side on the quay at z -2. Game x = SX + 2.5 * model x, z = SZ + 2.5 * model z. Its deck
+// (the hatch tops) is DECK. q250: the model is used whole, and the rooms are built inside its own deckhouse walls (measured from
+// the model; ship_kit.py cuts out only the insides, the doors and the bridge windows): the deck storey (its aft end is a low
+// casing under the lifeboat deck, closed), the main block over it two storeys high with the funnel casing aft, and the bridge
+// storey on top (DECK + 3H .. DECK + 4H).
 export const SX = 36, SZ = -18.08;
 export const HULL = { x0: -45.25, x1: 157.6, z0: -34.16, z1: -2.0 };   // the walkable deck; the raised forecastle beyond x1 is walled off
-// the deckhouse, by floor (2 the main deck, 3, 4 the bridge), set 20 cm inside the model's walls
-export const DH = { 2: { x0: 43.0, x1: 58.8, z0: -29.4, z1: -6.75 }, 3: { x0: 48.2, x1: 58.8, z0: -29.4, z1: -6.75 }, 4: { x0: 49.95, x1: 59.8, z0: -26.63, z1: -9.53 } };
-export const WINGS = [{ x0: 56.75, x1: 60.0, z0: -33.58, z1: -26.63 }, { x0: 56.75, x1: 60.0, z0: -9.53, z1: -2.58 }];   // the bridge wings, open decks at floor 4
-export const TOWER = DH[2];
-export const TSTAIR = { x0: 50.3, x1: 51.8, z0: -20.6, z1: -15.6 };   // one flight a storey, the same footprint all the way up; its top lands on the bridge
-// the deck's 40 ft bays between the model's lashing bridges (x of each bay's aft end); one bay fore and one aft are left empty, each
-// under a deck gantry (q244: "Ship 37 With Crane" by gogiart, tools/deckcrane_kit.py, at its own size since q245)
-const BAYS_AFT = [-34.5, -22, -9.5, 3.25, 15.75, 28.25], BAYS_FORE = [59.75, 72.25, 84.75, 97.5, 110, 122.5, 135];
-export const DECK_CRANES = [-3.125, 103.75], DC_Z = SZ;
+// the rooms' outlines, 20 cm inside the model's walls: the deck storey, the main block (floors 3, 4), the funnel casing's rooms
+// (floors 3, 4), the bridge and the chart room behind it (floor 5)
+export const R2 = { x0: 48.1, x1: 58.59, z0: -29.47, z1: -6.69 }, R3 = { x0: 50.73, x1: 58.59, z0: -26.58, z1: -9.58 }, RL = { x0: 45.93, x1: 50.73, z0: -20.55, z1: -15.61 };
+export const R5 = { x0: 52.96, x1: 58.75, z0: -23.45, z1: -12.71 }, RC = { x0: 50.73, x1: 52.96, z0: -20.91, z1: -15.24 };
+export const ANNEX = { x0: 42.9, x1: 48.1, z0: -29.67, z1: -6.49, y1: 2 * 3.2 + 2.5 };   // the low casing aft of the rooms (solid)
+export const TOWER = R2;
+export const TSTAIR = { x0: 53.0, x1: 54.5, z0: -19, z1: -13 };   // one flight a storey, the same footprint all the way up to the bridge; 2 m landings
+// the deck's 40 ft bays between the model's lashing bridges (each bay's centre); the two bays either side of each deck gantry
+// (q244: "Ship 37 With Crane" by gogiart, tools/deckcrane_kit.py), which stands across a lashing bridge, are left empty
+export const LASH = [-33.92, -21.5, -9.1, 3.31, 15.72, 28.13, 60.08, 72.15, 84.55, 96.96, 109.37, 121.78, 134.2, 146.61];
+const BAYS = [-27.71, -15.3, 21.93, 34.19, 66.09, 78.35, 90.76, 127.995, 140.405], BAY_LEN = 12.0;
+export const DECK_CRANES = [3.31, 109.37], DC_Z = SZ;
 export const GANGWAYS = [14, 76].map(a => ({ a, b: a + 16, c: a + 18.4 }));   // ramp a..b on the quay (z 1..2.5), landing b..c crossing to the deck
 const RAMP = { z0: 1, z1: 2.5 };
 
 // ---- stacks: [x0, z0, x1, z1, base y, tiers, pad index or -1] ----
 export const STACKS = [], PADS = [];
 // padlocked containers: [block, row, end] for yard blocks, or deck bays. Bombs and some hostages are put inside a few of these each mission.
-const PAD_AT = { A: [[1, 'w'], [4, 'e']], B: [[2, 'w'], [5, 'e']], C: [[3, 'e']], E: [[1, 'w']], S1: [[1, 'w']], S11: [[7, 'e']] };
+const PAD_AT = { A: [[1, 'w'], [4, 'e']], B: [[2, 'w'], [5, 'e']], C: [[3, 'e']], E: [[1, 'w']], S1: [[1, 'w']], S9: [[7, 'e']] };
 function block(id, x0, z0, cols, rows, base, maxT, len = CL) {
   for (let row = 0; row < rows; row++) for (let c = 0; c < cols; c++) {
     let t = 1 + Math.floor(r() * maxT); if (r() < 0.08) t = 0;
@@ -45,8 +53,8 @@ function block(id, x0, z0, cols, rows, base, maxT, len = CL) {
 }
 block('A', 4, 34, 3, 6, 0, 4); block('B', 46, 34, 3, 6, 0, 4); block('C', 88, 34, 2, 6, 0, 3);
 block('D', 4, 53, 2, 3, 0, 3); block('E', 46, 53, 3, 3, 0, 3); block('F', 88, 53, 2, 3, 0, 2);
-// nine rows across the hatches, the side walkways clear (the first fore bay starts a little late: a passage past the deckhouse front)
-[...BAYS_AFT.filter((x, i) => i !== 2), ...BAYS_FORE.filter((x, i) => i !== 3)].forEach((x, i) => block('S' + (i + 1), i === 5 ? 60.15 : x + 0.15, SZ - 4.5 * CW, 1, 9, DECK, 3));
+// nine rows across the hatches between the lashing bridges, the side walkways clear
+BAYS.forEach((x, i) => block('S' + (i + 1), x - BAY_LEN / 2, SZ - 4.5 * CW, 1, 9, DECK, 3, BAY_LEN));
 // loose boxes on the apron for cover
 STACKS.push([2, 15, 2 + CL, 15 + CW, 0, 1, -1], [96, 15, 96 + CL, 15 + CW, 0, 2, -1], [74, 24, 74 + CL20, 24 + CW, 0, 1, -1], [60, 72, 60 + CL, 72 + CW, 0, 2, -1]);
 for (const p of PADS) { const [x0, z0, x1, z1, y] = p.s; p.door = p.dir < 0 ? x0 : x1; p.cz = (z0 + z1) / 2; p.y = y;
@@ -64,29 +72,36 @@ export const EXIT = { x0: 38, x1: 48, z0: 76.6, z1: 84 };
 
 export const ROOMS = [   // [floor, name, x0, z0, x1, z1, floor finish]
   [0, 'lobby', 4, 62, 12, 72, 'tile'], [0, 'control', 12, 62, 22, 67, 'carpet'], [0, 'electrical', 12, 67, 17, 72, 'tile'], [0, 'lockers', 17, 67, 22, 72, 'tile'],
-  [2, 'mess', 43.0, -29.4, 58.8, -22.2, 'tile'], [2, 'hall', 43.0, -22.2, 58.8, -14.4, 'tile'], [2, 'galley', 43.0, -14.4, 51.0, -6.75, 'tile'], [2, 'stores', 51.0, -14.4, 58.8, -6.75, 'tile'],
-  [3, 'hall', 48.2, -29.4, 53.0, -6.75, 'tile'], [3, 'cabin', 53.0, -29.4, 58.8, -23.7, 'carpet'], [3, 'cabin', 53.0, -23.7, 58.8, -18.0, 'carpet'], [3, 'office', 53.0, -18.0, 58.8, -12.4, 'carpet'], [3, 'cabin', 53.0, -12.4, 58.8, -6.75, 'carpet'],
-  [4, 'bridge', 49.95, -26.63, 59.8, -9.53, 'tile'],
+  [2, 'mess', 48.1, -29.47, 58.59, -23.5, 'tile'], [2, 'hall', 48.1, -23.5, 58.59, -11.0, 'tile'], [2, 'galley', 48.1, -11.0, 53.0, -6.69, 'tile'], [2, 'stores', 53.0, -11.0, 58.59, -6.69, 'tile'],
+  [3, 'hall', 50.73, -26.58, 55.6, -9.58, 'tile'], [3, 'cabin', 55.6, -26.58, 58.59, -21.0, 'carpet'], [3, 'cabin', 55.6, -21.0, 58.59, -15.5, 'carpet'], [3, 'office', 55.6, -15.5, 58.59, -9.58, 'carpet'],
+  [3, 'lounge', 45.93, -20.55, 50.73, -15.61, 'carpet'],
+  [4, 'hall', 50.73, -26.58, 55.6, -9.58, 'tile'], [4, 'cabin', 55.6, -26.58, 58.59, -20.0, 'carpet'], [4, 'cabin', 55.6, -20.0, 58.59, -15.0, 'carpet'], [4, 'captain', 55.6, -15.0, 58.59, -9.58, 'carpet'],
+  [4, 'radio', 45.93, -20.55, 50.73, -15.61, 'tile'],
+  [5, 'bridge', 52.96, -23.45, 58.75, -12.71, 'tile'], [5, 'chart', 50.73, -20.91, 52.96, -15.24, 'tile'],
 ];
 export const OPENINGS = [
   [0, 7, 72, 8, 72, 'door', 'ext'], [0, 7.5, 62, 8.5, 62, 'door', 'ext'], [0, 12, 64, 12, 65, 'door'], [0, 12, 69, 12, 70, 'door'], [0, 17, 70, 17, 71, 'door'],
-  [2, 43.0, -18.8, 43.0, -17.8, 'door', 'ext'], [2, 58.8, -18.8, 58.8, -17.8, 'door', 'ext'], [2, 47, -29.4, 48, -29.4, 'door', 'ext'], [2, 47, -6.75, 48, -6.75, 'door', 'ext'],
-  [2, 45, -22.2, 46, -22.2, 'door'], [2, 45, -14.4, 46, -14.4, 'door'], [2, 55, -14.4, 56, -14.4, 'door'],
-  [3, 53.0, -27, 53.0, -26, 'door'], [3, 53.0, -21.4, 53.0, -20.4, 'door'], [3, 53.0, -15.7, 53.0, -14.7, 'door'], [3, 53.0, -10.1, 53.0, -9.1, 'door'],
-  [4, 57.5, -26.63, 58.5, -26.63, 'door', 'ext'], [4, 57.5, -9.53, 58.5, -9.53, 'door', 'ext'],
+  [2, 58.59, -18.6, 58.59, -17.4, 'door', 'ext'], [2, 49.4, -29.47, 50.6, -29.47, 'door', 'ext'], [2, 49.4, -6.69, 50.6, -6.69, 'door', 'ext'],
+  [2, 50, -23.5, 51, -23.5, 'door'], [2, 50, -11.0, 51, -11.0, 'door'], [2, 56, -11.0, 57, -11.0, 'door'],
+  [3, 55.6, -24.3, 55.6, -23.3, 'door'], [3, 55.6, -18.8, 55.6, -17.8, 'door'], [3, 55.6, -12.8, 55.6, -11.8, 'door'], [3, 50.73, -18.6, 50.73, -17.6, 'door'],
+  [4, 55.6, -24.3, 55.6, -23.3, 'door'], [4, 55.6, -18.0, 55.6, -17.0, 'door'], [4, 55.6, -12.8, 55.6, -11.8, 'door'], [4, 50.73, -18.6, 50.73, -17.6, 'door'],
+  [5, 52.96, -20.8, 52.96, -19.2, 'gap'],
 ];
 export const GLASS = [
   [0, 13, 62, 21, 62], [0, 4, 64, 4, 70],
-  [4, 59.8, -26.2, 59.8, -9.96], [4, 50.4, -26.63, 57.0, -26.63], [4, 50.4, -9.53, 57.0, -9.53],
+  [5, 58.75, -22.9, 58.75, -13.3], [5, 53.6, -23.45, 58.2, -23.45], [5, 53.6, -12.71, 58.2, -12.71],
 ];
 export const FURNITURE = [   // [floor, x0, z0, x1, z1, height, kind, face]
   [0, 13, 62.4, 21, 63.2, 0.76, 'counter', '+z'], [0, 13.2, 66.2, 15.6, 66.9, 1.9, 'shelf', '-z'], [0, 19.4, 65.6, 21.8, 66.8, 0.76, 'table'],
   [0, 4.2, 66.6, 5, 70.4, 0.45, 'sofa', '+x'], [0, 9.4, 70.8, 11.8, 71.8, 1.0, 'counter', '-z'],
   [0, 12.2, 71.2, 13.6, 71.8, 1.9, 'cabinet', '-z'], [0, 17.2, 67.2, 21.8, 67.7, 1.9, 'cabinet', '+z'], [0, 21.3, 68.2, 21.8, 71.8, 1.9, 'cabinet', '-x'], [0, 18.4, 69.2, 20.4, 69.8, 0.45, 'table'],
-  [2, 44, -28.6, 47, -27.4, 0.76, 'table'], [2, 50, -28.6, 53, -27.4, 0.76, 'table'], [2, 44, -24.8, 47, -23.6, 0.76, 'table'], [2, 52.6, -24.8, 55.6, -23.6, 0.76, 'table'],
-  [2, 43.2, -13.6, 43.8, -8.0, 0.92, 'counter', '+x'], [2, 51.4, -7.5, 58.4, -7.0, 1.9, 'shelf', '-z'], [2, 58.1, -13.8, 58.6, -9.0, 1.9, 'shelf', '-x'],
-  [3, 56.8, -29.1, 58.7, -27.7, 0.55, 'bed', '-x'], [3, 56.8, -23.4, 58.7, -22.0, 0.55, 'bed', '-x'], [3, 56.8, -8.5, 58.7, -7.1, 0.55, 'bed', '-x'], [3, 55.2, -16.4, 57.4, -15.2, 0.76, 'table'],
-  [4, 59.2, -24.5, 59.7, -11.6, 1.05, 'console', '+x'], [4, 57.0, -18.5, 57.6, -17.7, 1.1, 'binnacle'], [4, 50.1, -26.4, 51.3, -25.0, 1.0, 'cabinet', '+x'],
+  [2, 49.0, -28.6, 52.0, -27.4, 0.76, 'table'], [2, 54.6, -28.6, 57.6, -27.4, 0.76, 'table'], [2, 49.0, -25.6, 52.0, -24.4, 0.76, 'table'], [2, 54.6, -25.6, 57.6, -24.4, 0.76, 'table'],
+  [2, 48.3, -10.6, 48.9, -7.4, 0.92, 'counter', '+x'], [2, 53.4, -7.4, 58.2, -6.89, 1.9, 'shelf', '-z'], [2, 58.0, -10.6, 58.5, -8.6, 1.9, 'shelf', '-x'],
+  [3, 56.8, -26.3, 58.5, -24.9, 0.55, 'bed', '-x'], [3, 56.8, -20.7, 58.5, -19.3, 0.55, 'bed', '-x'], [3, 56.0, -12.0, 58.2, -10.8, 0.76, 'table'],
+  [3, 46.2, -20.2, 47.0, -16.0, 0.45, 'sofa', '+x'],
+  [4, 56.8, -26.3, 58.5, -24.9, 0.55, 'bed', '-x'], [4, 56.8, -19.7, 58.5, -18.3, 0.55, 'bed', '-x'], [4, 56.8, -14.6, 58.5, -13.2, 0.55, 'bed', '-x'], [4, 56.0, -11.0, 58.2, -9.9, 0.76, 'table'],
+  [4, 46.2, -20.3, 47.4, -19.6, 0.9, 'console', '+z'], [4, 49.9, -20.2, 50.5, -16.0, 1.9, 'cabinet', '-x'],
+  [5, 58.15, -22.2, 58.65, -14.0, 1.05, 'console', '+x'], [5, 56.4, -18.4, 57.0, -17.6, 1.1, 'binnacle'], [5, 51.2, -16.5, 52.6, -15.7, 0.9, 'table'],
 ];
 export const SUSPECT_SPOTS = [
   [0, 16, 12.8], [0, 52, 14], [0, 88, 13], [0, 32, 22.5], [0, 70, 22], [0, 102, 24], [0, 8, 26], [0, 44, 31], [0, 86, 31.5],
@@ -94,21 +109,24 @@ export const SUSPECT_SPOTS = [
   [0, 36, 64], [0, 60, 68.5], [0, 95, 64], [0, 26, 72],
   [0, 8, 66], [0, 17, 64.5], [0, 19.5, 70.6],
   [2, -40, -4.5], [2, 22, -4.5], [2, 75, -4.5], [2, 125, -4.5], [2, -20, -31.5], [2, 35, -31.5], [2, 90, -31.5], [2, 140, -31.5],
-  [2, -3, -18], [2, 104, -18], [2, -41, -18], [2, 152, -18], [2, 41.5, -18],
-  [2, 45, -26], [2, 46, -18], [2, 46, -10], [2, 55, -10], [3, 50, -27], [3, 55.9, -21], [3, 50, -9], [4, 53, -12],
+  [2, 9.5, -18], [2, 115.5, -18], [2, -41, -18], [2, 152, -18], [2, 59.4, -18],
+  [2, 50, -26.5], [2, 50, -18], [2, 50, -9], [2, 56, -10], [3, 52, -25], [3, 57, -17], [3, 48, -17], [3, 52, -11], [4, 52, -25], [4, 57, -23], [4, 48, -18.5], [5, 55, -21.5],
 ];
-export const CIV_SPOTS = [[0, 9, 68.5], [0, 18, 64.6], [0, 20, 71], [2, 47, -9], [3, 56, -26.5], [3, 56, -9.6], [0, 70, 62], [2, 56, -26]];
-export const HVT = { at: [4, 55.5, -21], guards: [[4, 53, -24.5], [4, 56.5, -12]] };
+export const CIV_SPOTS = [[0, 9, 68.5], [0, 18, 64.6], [0, 20, 71], [2, 51, -8], [3, 56, -23], [3, 57, -13], [0, 70, 62], [2, 56, -26], [4, 57, -12]];
+export const HVT = { at: [5, 56, -16], guards: [[5, 57.4, -22], [5, 51.8, -17.5]] };
 
 // ---- shape helpers ----
 const inR = (R, x, z) => x > R.x0 && x < R.x1 && z > R.z0 && z < R.z1;
 const inB = (R, x, z) => x >= R.x0 && x <= R.x1 && z >= R.z0 && z <= R.z1;
-export const inTower = (x, z) => inB(DH[2], x, z) || inB(DH[4], x, z);
-const inWing = (x, z) => WINGS.some(w => inB(w, x, z));
+const ROOF5 = [R5, RC], MAIN = [R3, RL];
+const inAny = (L, x, z) => L.some(R => inB(R, x, z));
+export const inTower = (x, z) => inB(R2, x, z) || inAny(MAIN, x, z) || inAny(ROOF5, x, z);
 export const inTStair = (x, z) => x > TSTAIR.x0 && x < TSTAIR.x1 && z > TSTAIR.z0 && z < TSTAIR.z1;
 const stairT = z => (TSTAIR.z1 - z) / (TSTAIR.z1 - TSTAIR.z0), stairUp = z => Math.min(1, stairT(z) / 0.85) * H;
+// the floor planes over the deck storey, k = 1..4 (y DECK + kH): where each is
+const plane = (k, x, z) => k === 1 ? inB(R2, x, z) || inAny(MAIN, x, z) : k < 4 ? inAny(MAIN, x, z) : inAny(ROOF5, x, z);
 // the deckhouse's roof over here (the top of the highest storey standing here), or NaN
-const dhTop = (x, z) => inB(DH[4], x, z) ? DECK + 3 * H : inB(DH[3], x, z) ? DECK + 2 * H : inB(DH[2], x, z) ? DECK + H : NaN;
+const dhTop = (x, z) => inAny(ROOF5, x, z) ? DECK + 4 * H : inAny(MAIN, x, z) ? DECK + 3 * H : inB(R2, x, z) ? DECK + H : NaN;
 const inOps = (x, z) => x >= OPS.x0 && x <= OPS.x1 && z >= OPS.z0 && z <= OPS.z1;
 function gangAt(x, z) {   // height of a gangway surface here, or NaN
   for (const g of GANGWAYS) { if (x >= g.a && x < g.b && z > RAMP.z0 && z < RAMP.z1) return (x - g.a) * DECK / 16; if (x >= g.b && x <= g.c && z > HULL.z1 - 0.01 && z < RAMP.z1) return DECK; }
@@ -120,9 +138,9 @@ function stackTop(x, z) { for (const s of STACKS) if (x > s[0] && x < s[2] && z 
 
 // Every walkable surface over (x, z) as [height, nav layer]. Layers: 0 ground, 1 main deck, 2 and 3 the upper tower floors.
 function surfaces(x, z) {
-  if (inTower(x, z) || inWing(x, z)) {
-    if (inTStair(x, z)) { const up = stairUp(z); return stairT(z) > 0.85 ? [[DECK + H, 2], [DECK + 2 * H, 3]] : [[DECK + up, 1], [DECK + H + up, 2]]; }
-    const o = [[DECK, 1]]; if (inB(DH[3], x, z)) o.push([DECK + H, 2]); if (inB(DH[4], x, z) || inWing(x, z)) o.push([DECK + 2 * H, 3]); return o;
+  if (inTower(x, z)) {
+    if (inTStair(x, z)) { const up = stairUp(z); return stairT(z) > 0.85 ? [[DECK + H, 2], [DECK + 2 * H, 3], [DECK + 3 * H, 4]] : [[DECK + up, 1], [DECK + H + up, 2], [DECK + 2 * H + up, 3]]; }
+    const o = []; if (inB(R2, x, z)) o.push([DECK, 1]); if (inAny(MAIN, x, z)) o.push([DECK + H, 2], [DECK + 2 * H, 3]); if (inAny(ROOF5, x, z)) o.push([DECK + 3 * H, 4]); return o;
   }
   const g = gangAt(x, z); if (!Number.isNaN(g)) return [[g, g < H ? 0 : 1]];
   if (onHull(x, z)) return [[DECK, 1]];
@@ -131,9 +149,9 @@ function surfaces(x, z) {
 const WATER = -2.5;
 function floorRay(ox, oy, oz, dx, dy, dz, best) {
   if (Math.abs(dy) > 1e-9) {
-    for (const k of [1, 2, 3]) { const py = DECK + k * H, t = (py - oy) / dy; if (t <= 1e-6 || t >= best) continue; const x = ox + dx * t, z = oz + dz * t;
-      if (inTStair(x, z) && k < 3) continue;
-      if (k === 1 ? inB(DH[2], x, z) : k === 2 ? inB(DH[3], x, z) || inB(DH[4], x, z) || inWing(x, z) : inB(DH[4], x, z)) best = t; }
+    for (const k of [1, 2, 3, 4]) { const py = DECK + k * H, t = (py - oy) / dy; if (t <= 1e-6 || t >= best) continue; const x = ox + dx * t, z = oz + dz * t;
+      if (inTStair(x, z) && k < 4) continue;
+      if (plane(k, x, z)) best = t; }
     { const t = (0 - oy) / dy; if (t > 1e-6 && t < best && oz + dz * t >= 0) best = t; }
     { const t = (WATER - oy) / dy; if (t > 1e-6 && t < best) best = t; }
   }
@@ -146,8 +164,8 @@ function floorRay(ox, oy, oz, dx, dy, dz, best) {
 function solidFloor(x, y, z) {
   if (y < WATER) return true;
   if (z >= 0 && y < 0) return true;
-  if (inTower(x, z) || inWing(x, z)) { const top = dhTop(x, z); if (y > top - 0.2 && y < top + 0.3) return true;
-    if (!inTStair(x, z) && ((inB(DH[3], x, z) && y < DECK + H && y > DECK + H - 0.2) || ((inB(DH[4], x, z) || inWing(x, z)) && y < DECK + 2 * H && y > DECK + 2 * H - 0.2))) return true; }
+  if (inTower(x, z)) { const top = dhTop(x, z); if (y > top - 0.2 && y < top + 0.3) return true;
+    for (let k = 1; k < 4; k++) { const py = DECK + k * H; if (y < py && y > py - 0.2 && plane(k, x, z) && !inTStair(x, z)) return true; } }
   const g = gangAt(x, z); if (!Number.isNaN(g) && y < g && y > g - 0.25) return true;
   return false;
 }
@@ -164,7 +182,7 @@ function inside(x, z, y) {
   const p = padIn(x, z); return !!p && y < p.y + CH;
 }
 function roofY(x, z) {
-  if (inTower(x, z)) return dhTop(x, z) + 0.3; if (inWing(x, z)) return DECK + 2 * H; if (inOps(x, z)) return H + 0.3;
+  if (inTower(x, z)) return dhTop(x, z) + 0.3; if (inOps(x, z)) return H + 0.3;
   const t = stackTop(x, z); if (t > -Infinity) return t;
   const g = gangAt(x, z); if (!Number.isNaN(g)) return g;
   return onHull(x, z) ? DECK : z >= 0 ? 0 : WATER;
@@ -190,10 +208,11 @@ function extra({ boxes, addDoor }) {
   const BW = DECK + 1.1, gaps = GANGWAYS.map(g => [g.b, g.c]);
   let x = HULL.x0; for (const [a, c] of gaps) { box('bulwark', x, a, DECK, BW, HULL.z1 - 0.3, HULL.z1); x = c; } box('bulwark', x, HULL.x1, DECK, BW, HULL.z1 - 0.3, HULL.z1);
   box('bulwark', HULL.x0, HULL.x1, DECK, BW, HULL.z0, HULL.z0 + 0.3); box('bulwark', HULL.x0, HULL.x0 + 0.3, DECK, BW, HULL.z0, HULL.z1);
-  // the deckhouse's covered side galleries: their outer walls (the model's) stand a little in from the ship's side
-  for (const z of [SZ - 15.28, SZ + 15.28]) box('bulwark', 42.8, 59.0, DECK, DECK + H, z - 0.08, z + 0.08);
+  // the model's own things on the deck (lashing bridges, the low walls, lifeboat davits, ladders), from ship_kit.py, and the closed
+  // casing aft of the deckhouse rooms
+  for (const [x0, x1, z0, z1] of SOLIDS) box('mass', x0, x1, DECK, DECK + 2.6, z0, z1);
+  box('mass', ANNEX.x0, ANNEX.x1, DECK, ANNEX.y1, ANNEX.z0, ANNEX.z1);
   box('bulwark', HULL.x1 - 0.3, HULL.x1 + 24, DECK, DECK + 4, HULL.z0, HULL.z1);   // the raised forecastle
-  for (const w of WINGS) { const out = w.z1 < SZ ? [w.z0, w.z0 + 0.1] : [w.z1 - 0.1, w.z1]; box('bulwark', w.x0, w.x1, DECK + 2 * H, DECK + 2 * H + 1.1, out[0], out[1]); box('bulwark', w.x1 - 0.1, w.x1, DECK + 2 * H, DECK + 2 * H + 1.1, w.z0, w.z1); box('bulwark', w.x0, w.x0 + 0.1, DECK + 2 * H, DECK + 2 * H + 1.1, w.z0, w.z1); } box('bulwark', HULL.x1 - 0.3, HULL.x1, DECK, BW, HULL.z0, HULL.z1);
   for (const g of GANGWAYS) {   // steel side panels the full height of the ramp; the landing is a plate bridging to the deck
     box('gang', g.a, g.b, 0, DECK + 1.1, RAMP.z0 - 0.06, RAMP.z0); box('gang', g.a, g.c, 0, DECK + 1.1, RAMP.z1, RAMP.z1 + 0.06);
     box('gang', g.c, g.c + 0.06, DECK - 0.2, DECK + 1.1, HULL.z1, RAMP.z1 + 0.06); box('gang', g.b - 0.06, g.b, DECK - 0.2, DECK + 1.1, HULL.z1, RAMP.z0);
@@ -218,10 +237,10 @@ function extra({ boxes, addDoor }) {
 }
 
 export default {
-  id: 'terminal', name: 'TERMINAL', op: 'Operation IRON TIDE', H, DOOR_H, YARD, layers: 4, layerFloor: [0, 2, 3, 4],
+  id: 'terminal', name: 'TERMINAL', op: 'Operation IRON TIDE', H, DOOR_H, YARD, layers: 5, layerFloor: [0, 2, 3, 4, 5],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: [] }, pads: PADS, hvt: HVT, veg: null, counts: { s: 14, c: 8, b: 3, padCivs: 2 }, time: 900, patrolMax: 32,
-  stairs: [{ ...TSTAIR, yb: DECK, n: 2 }],
+  stairs: [{ ...TSTAIR, yb: DECK, n: 3 }],
   lobby: { x: 48.6, y: 1.5, z: 78.6, tx: 43, tz: 80 },
   story: ["A smuggling crew was caught moving weapons through the port. Cornered,", "they took the night shift hostage and rigged containers to blow.", "Harbour police are pinned at the gate. The ship sails at dawn."],
   brief: ['Armed crew hold the port: 8 hostages, 3 bombs in padlocked', 'containers. Cut the lock, open up, defuse. 15:00. The boss is on', "the ship's bridge with two guards: take him alive."],
