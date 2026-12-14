@@ -4,6 +4,7 @@
 // motorhomes in the paddock. Two looks: an afternoon race and a floodlit night race.
 import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid, dedupeTris } from '../mats.js';
+import { addScreen, screensTick, screensStop } from './screens.js';
 import { TEAMS, FURNITURE, TRUCKS, PITWALL, FOOT, H, YARD, STAIR, BACKWALL } from '../core/maps/grandprix.js';
 import { TRACK } from '../core/maps/circuit.js';
 import { POLES, LINE } from '../core/maps/spa-path.js';
@@ -97,7 +98,13 @@ export default {
     if (floodMat) floodMat.color.set(night ? 0x202020 : nvg ? 0x9cff9c : tod === 'night' ? 0xffffff : 0xdedede);
     for (const b of beams) b.visible = tod === 'night' && !night;
   },
+  dispose() { screensStop(); },
+  tick(dt, { head }) { screensTick(head); },
   scenery({ b, root, hills, hillM }) {
+    // TVs showing the Pitside trailer (silent: the race is loud enough): one on each garage's back wall, right of its door,
+    // one over the champagne bar's shelves and a big one on the media room's west wall
+    for (let i = 0; i < 6; i++) addScreen(root, i * 9 + 6.8, 1.95, 7.88, 1.5, Math.PI);
+    addScreen(root, 23.5, H + 2.5, 7.88, 1.6, Math.PI); addScreen(root, 30.12, H + 1.75, 13.25, 3.0, Math.PI / 2);
     beams = [];
     const flat = (m, x0, x1, z0, z1, y = 0, s = 0.2) => b(m).quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], s);
     // the circuit itself (track, kerbs, pit lane, guard rails, the circuit's garages east of ours, hills, trees) is the model, loaded

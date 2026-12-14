@@ -1,4 +1,5 @@
 // Mansion scenery: street, terraced garden, cliff and ocean, roofs and canopies, exterior lights, interior dressing.
+import { addScreen, screensTick, screensStop } from './screens.js';
 import { terrainY, STAIR } from '../core/maps/mansion.js';
 export default {
   env: {
@@ -6,7 +7,9 @@ export default {
     fog: [0x3a4152], fogD: [0.006, 0.011], sunAt: [12, 7], sunFrom: [-51, 23.8, 57.8], shadow: 36, lamps: [[12, 2.5, 12.4], [4.5, 2.7, 12]],
   },
   outer: () => 'stone',
-  scenery({ b, hills, hillM, THREE, H, YARD, ALL }) {
+  tick(dt, { head }) { screensTick(head); },
+  dispose() { screensStop(); },
+  scenery({ b, root, hills, hillM, THREE, H, YARD, ALL }) {
     for (const [x, z, r, h] of [[-150, 10, 90, 44], [-120, 120, 110, 38], [20, 170, 120, 40], [150, 110, 100, 46], [170, 0, 80, 30]]) { const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7, 1), hillM); m.position.set(x, h / 2 - 3, z); m.rotation.y = x; hills.add(m); }
     // land: street level in front, stepping down beside the house to the back yard, then a cliff and the ocean
     const X0 = YARD.x0 - 70, X1 = YARD.x1 + 70, land = (m, x0, x1, z0, y0, z1, y1, s = 0.3) => b(m).quad([x0, y0, z0], [x1, y0, z0], [x1, y1, z1], [x0, y1, z1], [0, 1, 0], s);
@@ -38,6 +41,8 @@ export default {
     for (const [x, z, y0] of [[18.8, 11.75, 0], [19.75, 11.75, 0], [20.7, 11.75, 0], [18.8, 3.6, 0], [20.2, 3.6, 0]]) { b('fascia').box(x - 0.006, x + 0.006, y0 + 2.0, y0 + H, z - 0.006, z + 0.006, 'xXzZ'); b('glow').box(x - 0.09, x + 0.09, y0 + 1.82, y0 + 2.0, z - 0.09, z + 0.09, ALL); }
     for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.25 + (i % 3) * 0.22, x = 12 + Math.cos(a) * r, z = 12.4 + Math.sin(a) * r, y = 2.0 + (i % 4) * 0.2; b('fascia').box(x - 0.005, x + 0.005, y + 0.1, H, z - 0.005, z + 0.005, 'xXzZ'); b('glow').box(x - 0.05, x + 0.05, y, y + 0.1, z - 0.05, z + 0.05, ALL); }
     b('dark').box(5.86, 8.14, 0.98, 2.26, 8.1, 8.155, 'Z'); b('fascia').box(5.8, 8.2, 0.92, 2.32, 8.1, 8.15, 'xXYyZ', 1);   // living room TV over the media console, clear of the study door
+    // the Pitside trailer: on the basement theatre's wall (with sound) and on the living room TV (silent)
+    addScreen(root, 0.156, -H + 1.6, 12, 3.2, Math.PI / 2, { sound: 9, bezel: 0 }); addScreen(root, 7.0, 1.62, 8.158, 2.26, 0, { bezel: 0 });
     b('walnut').box(9.11, 9.14, 1.1, 2.3, 14, 15.4, 'X', 1); b('top').box(14.86, 14.89, 1.2, 2.2, 14.2, 15.2, 'x', 1);
   },
 };

@@ -10,6 +10,7 @@ import { skylineMat, tower } from './skyline.js';
 import { sheen, tex, grid, envMap, pbrMats } from '../mats.js';
 import { ObfLoader } from '../store/obf.js';
 import { setVenueMusic, setVenueMix, venueLevel } from '../audio.js';
+import { addScreen, screensTick, screensStop } from './screens.js';
 import { H, FOOT, HALL, BALC, STAGE, STEPS, FLOOR, DJ, ROOMS, FURNITURE, VAN, inHall, inFoot } from '../core/maps/club.js';
 import { makeCCTV } from './cctv.js';
 import { makeDancers } from './club-crowd.js';
@@ -153,7 +154,7 @@ export default {
     }, undefined, () => res(null)));
     return Promise.all([kit, van, dancers ? dancers.load() : null]).then(() => new THREE.Group());
   },
-  dispose() { setVenueMusic(null, false); dancers = null; hallLamps = null; if (cctv) cctv.dispose(); cctv = null; },
+  dispose() { screensStop(); setVenueMusic(null, false); dancers = null; hallLamps = null; if (cctv) cctv.dispose(); cctv = null; },
   noshade: { glowW: 1, glowB: 1, led: 1, neon: 1, beam: 1, cctvS: 1 },
   noCast: ['clubfloor', 'terrazzo', 'carpetR', 'carpetG', 'tileK', 'tileW', 'concrete', 'steelfloor', 'oak', 'lot', 'lotLine', 'stagetop'],
   tread: 'concrete',
@@ -248,8 +249,11 @@ export default {
     { skyM = skylineMat();
       for (let k = 0; k < 36; k++) { const a = k * 6.283 / 36 + rr() * 0.1, r = 110 + rr() * 90, o = tower(14 + rr() * 22, 10 + rr() * 50, 14 + rr() * 22, skyM); o.position.set(29 + Math.cos(a) * r, 0, 10 + Math.sin(a) * r); o.rotation.y = -a; hills.add(o); } }
     dancers = makeDancers(root);
+    // the big screen behind the DJ plays the Pitside trailer, silent under the music (16:9 in the middle of the wide screen)
+    addScreen(root, 20, 5.635, 33.785, 5.6, Math.PI, { bezel: 0 });
   },
   tick(dt, { S, head, scene, renderer }) {
+    screensTick(head);
     if (cctv && S.mode) cctv.tick(dt, renderer, scene, head);
     const p = head.pos, t = performance.now() / 1000, lv = venueLevel();
     // the music: where you stand decides how loud and how muffled

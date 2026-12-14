@@ -7,6 +7,7 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid, envMap, pbrMats, cheapGlass } from '../mats.js';
 import { ObfLoader } from '../store/obf.js';
+import { addScreen, screensTick, screensStop } from './screens.js';
 import { gfxMode } from '../store/gfxmode.js';
 import { H, FURNITURE, YARD, FRONT, POOL } from '../core/maps/villa.js';
 
@@ -133,7 +134,7 @@ export default {
     Object.assign(M, {
       lawn: S(tex('#5f6b3e', 4000, grid(1, 1, 'rgba(40,50,20,0.15)')), 'matte'), asphalt: S(tex('#3a3c3f', 9000), 'matte'), roadline: sheen({ color: 0xe8e8e0 }, 'matte'),
       cliff: S(tex('#8a7a66', 2400, grid(1, 2, 'rgba(60,50,40,0.35)', true)), 'matte'),
-      garage: S(tex('#c9c9c4', 1500), 'satin'), tvscreen: new THREE.MeshBasicMaterial({ color: 0x24486a }),
+      garage: S(tex('#c9c9c4', 1500), 'satin'), tvscreen: new THREE.MeshBasicMaterial({ color: 0x07080a }),
       glassdoor: sheen({ color: 0x1a2228, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }, 'glass'),
       porcelain: sheen({ color: 0xf2f2ee }, 'polished'), basin: sheen({ color: 0xdcdcd6 }, 'polished'), mirror: sheen({ color: 0x9aa6ae }, 'polished'),
       showerglass: sheen({ color: 0x2a3a40, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }, 'glass'),
@@ -143,10 +144,13 @@ export default {
     });
   },
   look(night) { for (const m of glowMats) m.emissiveIntensity = night ? 0.15 : 1; },
-  tick(dt) { if (!fire) return; fire.t += dt; const t = fire.t;
+  dispose() { screensStop(); },
+  tick(dt, ctx) { screensTick(ctx && ctx.head); if (!fire) return; fire.t += dt; const t = fire.t;
     fire.cards.forEach((m, i) => { m.scale.y = 0.85 + 0.25 * Math.sin(t * (7 + i * 2.3) + i) * Math.sin(t * 3.1 + i * 1.7); m.scale.x = 1 + 0.08 * Math.sin(t * 5 + i); m.position.y = 0.22 * m.scale.y; });
     fire.light.intensity = 1.9 + 0.5 * Math.sin(t * 11) * Math.sin(t * 6.3) + 0.2 * Math.sin(t * 23); },
-  scenery({ b, hills, hillM, ALL }) {
+  scenery({ b, root, hills, hillM, ALL }) {
+    // the Pitside trailer on the cinema's screen (16:9 in the middle of the wide case; its sound fills the room)
+    addScreen(root, 1.334, -H + 1.725, 7.0, 2.88, Math.PI / 2, { sound: 8, bezel: 0 });
     const flat = (m, x0, x1, z0, z1, y, s = 0.2) => b(m).quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], s);
     // beside and over the front door, where the model's own leaf was
     for (const [x0, x1, y0, y1] of FRONT.panels) b('walnut').box(x0, x1, y0, y1, FRONT.z0, FRONT.z1);

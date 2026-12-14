@@ -7,6 +7,7 @@ import { sheen, tex, grid, envMap, pbrMats } from '../mats.js';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { ObfLoader } from '../store/obf.js';
 import { setRotor } from '../audio.js';
+import { addScreen, screensTick, screensStop } from './screens.js';
 import casinoGfx from './casino-gfx.js';   // (q248: the casino map's slot machines, with their spinning reels, and its tables)
 import { H, HELI, ROPES, FLY, YE, Y6, Y7, YP, SEA, BLOCK, inHeli } from '../core/maps/cruise.js';
 
@@ -146,6 +147,8 @@ export default {
     for (const m of glows) m.color.set(nvg ? (night ? 0x0c3a12 : 0x9cff9c) : night ? 0x0d0c0a : m.userData.c);
   },
   scenery({ b, root, MATS, level }) {
+    // the theatre's screen, hung in front of the curtain over the stage: the Pitside trailer, its sound filling the theatre
+    addScreen(root, 0.52, Y6 + 3.05, 0, 8, Math.PI / 2, { sound: 18, bezel: 0.06 });
     glows = [MATS.glowW, MATS.slotS, MATS.slotscreen, MATS.slotgold, MATS.slotbtn].filter(Boolean); MATSREF = MATS; seed = 11;
     const B = (m, x0, x1, y0, y1, z0, z1, f = 'xXyYzZ', s = 0.5) => b(m).box(x0, x1, y0, y1, z0, z1, f, s);
     // the sea, out to the horizon
@@ -168,7 +171,9 @@ export default {
     // the helicopter
     heli = buildHeli(MATS); root.add(heli.g);
   },
+  dispose() { screensStop(); },
   tick(dt, { S, head, officers }) {
+    screensTick(head);
     { const m = MATSREF && MATSREF.slotscreen; if (m && m.uniforms) m.uniforms.time.value = performance.now() / 1000; }
     if (heli) { const h = heli; h.rotor.rotation.y += dt * 7; h.tail.rotation[h.tailAx || 'z'] += dt * 30; h.beacon.visible = (performance.now() % 1200) < 150;
       let aboard = head.pos.y > HELI.y + 0.6 && inHeli(head.pos.x, head.pos.z); if (!aboard) for (const o of officers.values()) { const p = o.head.position; if (p.y > HELI.y + 0.4 && inHeli(p.x, p.z)) { aboard = true; break; } }
