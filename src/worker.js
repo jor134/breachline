@@ -1,5 +1,6 @@
 // BREACHLINE Worker: static app comes from /public; /ws/<ROOM> connects to that room's Durable Object;
 // /api/maps and /api/tex are the published-map library (one Library Durable Object with SQLite storage).
+import { serveVideo } from './media.js';
 import { RoomHost, TICK } from '../public/js/core/host.js';
 import { buildLevel, findPath, registerMap, MAPS } from '../public/js/core/level.js';
 import { MISSION_IDS } from '../public/js/core/level.js';
@@ -29,6 +30,8 @@ export default {
     const url = new URL(req.url), m = url.pathname.match(/^\/ws\/([A-Za-z0-9]{1,12})$/);
     // Who may play (src/gate.js): the game pages and the rooms answer Quest headsets, Steam launches and dev-mode browsers only
     if (url.pathname === '/dev' || url.pathname === '/dev/off') return devRoute(req, env, url);
+    // the public store trailer, joined from its parts in /public/media (src/media.js)
+    if (url.pathname.startsWith('/media/') && url.pathname.endsWith('.mp4')) { const r = await serveVideo(req, env, url); if (r) return r; }
     if (gated(url.pathname)) {
       const e = await entry(req, env, url);
       if (!e.ok) return m ? new Response('You Can’t Hide plays on Meta Quest', { status: 403 }) : env.ASSETS.fetch(new Request(new URL('/quest-only.html', url), req));
