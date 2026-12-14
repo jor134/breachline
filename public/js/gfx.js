@@ -290,8 +290,9 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
       // which showed through the glass as a slit of sky or of the floor above
       const toFloor = Math.abs(w.y1 / H - Math.round(w.y1 / H)) < 0.02 && w.y1 > 0.5, hd = toFloor ? Math.max(0.12, (G.slab || 0.3) + 0.02) : 0.12;
       if (hz) b('glass').quad([a, w.y0 + 0.1, c], [e, w.y0 + 0.1, c], [e, w.y1 - hd, c], [a, w.y1 - hd, c], [0, 0, 1]); else b('glass').quad([c, w.y0 + 0.1, a], [c, w.y0 + 0.1, e], [c, w.y1 - hd, e], [c, w.y1 - hd, a], [1, 0, 0]);
-      bx('fascia', a, e, w.y0, w.y0 + 0.1, 0.05); bx('fascia', a, e, w.y1 - hd, w.y1, 0.05);
-      for (let i = 0; i <= n; i++) { const u = a + (e - a) * i / n; bx('fascia', u - 0.035, u + 0.035, w.y0 + 0.1, w.y1 - hd, 0.05); }
+      // (w.bare: a pane set in a model's own frame, no frame of the game's round it)
+      if (!w.bare) { bx('fascia', a, e, w.y0, w.y0 + 0.1, 0.05); bx('fascia', a, e, w.y1 - hd, w.y1, 0.05);
+        for (let i = 0; i <= n; i++) { const u = a + (e - a) * i / n; bx('fascia', u - 0.035, u + 0.035, w.y0 + 0.1, w.y1 - hd, 0.05); } }
     } else if (w.kind === 'furn') { furnish(b, w); if (!['pool', 'hedge', 'wall', 'dancer'].includes(w.sub)) {   // (a dancer's own blob shadow is drawn with the crowd; a square here floated under each one)
       const e = 0.28, y = w.y0 + 0.016; ao('aoBlob', [w.x0 - e, y, w.z0 - e], [w.x1 + e, y, w.z0 - e], [w.x1 + e, y, w.z1 + e], [w.x0 - e, y, w.z1 + e], [0, 1, 0]); } }
   }
@@ -362,7 +363,10 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
       for (let i = 1; i < 5; i++) for (const sg of [1, -1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(len - 0.06, 0.03, 0.012), MATS.fascia || gm); r.position.set(len / 2, -h * i / 5, sg * 0.03); g.add(r); }
       handle.position.set(len / 2, -h + 0.25, 0); g.add(handle);
     } else {
-      const leaf = new THREE.Mesh(new THREE.BoxGeometry(len - 0.03, h - 0.02, d.hidden ? 0.2 : 0.05), d.hidden ? MATS.stone : MATS[G.door ? G.door(d) : 'door']); leaf.position.set(len / 2, h / 2, 0); g.add(leaf);
+      // (G.leafOver: a map whose doors hang in a model's own frames has the leaf reach that far into the frame, so a shut door
+      // leaves no seam to see through)
+      const ov = G.leafOver && !d.hidden ? G.leafOver : 0;
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(len - 0.03 + ov, h - 0.02 + ov / 2, d.hidden ? 0.2 : 0.05), d.hidden ? MATS.stone : MATS[G.door ? G.door(d) : 'door']); leaf.position.set(len / 2, h / 2 + ov / 4, 0); g.add(leaf);
       handle.position.set(len - 0.12, 1.0, 0); handle.visible = !d.hidden; g.add(handle); leaf.castShadow = leaf.receiveShadow = true;
     }
     g.rotation.y = base; root.add(g);

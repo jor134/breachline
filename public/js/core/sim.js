@@ -449,6 +449,7 @@ export class Sim {
   }
   pick(id, did) {   // quiet: the client sends this after the lock has been worked for a few seconds
     const p = this.players.get(id), d = this.level.doors[did]; if (!p || p.down || !d || !this.near(p, d.cx, d.y, d.cz, 2.2) || !this.doorLocked[did] || d.pad !== undefined) return;
+    if (d.sealed) return this.ev({ e: 'locked', d: did });   // (no lock to pick: locked for good)
     this.doorLocked[did] = false; this.ev({ e: 'unlock', d: did });
   }
   snip(id, did) {   // bolt cutters through a container's padlock

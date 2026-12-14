@@ -8,13 +8,16 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid, envMap, pbrMats, cheapGlass } from '../mats.js';
 import { ObfLoader } from '../store/obf.js';
 import { gfxMode } from '../store/gfxmode.js';
-import { H, FURNITURE, YARD, FRONT } from '../core/maps/villa.js';
+import { H, FURNITURE, YARD, FRONT, POOL } from '../core/maps/villa.js';
 
 let tod = 'night', glowMats = [];
 // lamps [x, y, z, intensity, range]: the living room, the kitchen, the east rooms, the bedrooms, the basement hall and rooms, the
 // garage, the porch, the terrace
-// the bedrooms' ceiling pod lights (q227), drawn as well as lit: [x, z] at the bedroom floor's ceiling (y PODY)
-const PODY = 6.2, PODS = [[3.4, 8.3], [4.6, 10.2], [8.1, 8.3], [8.1, 10.4], [12.4, 8.6], [15.4, 8.6], [16.9, 10.8], [4.0, 12.9], [6.6, 12.9]];
+// q251: recessed downlights like the other maps' (a lit disc in a steel ring) on the living floor's ceiling (y 3.09) and the bedroom
+// floor's (y 6.28), wherever the model has a ceiling there clear of its walls (worked out from the model)
+const POTS = [[3.09, [[2.9, 7.3], [2.9, 11.7], [2.9, 13.9], [5.3, 7.3], [5.3, 11.7], [5.3, 16.1], [7.7, 7.3], [7.7, 9.5], [7.7, 11.7], [7.7, 13.9], [7.7, 16.1], [10.1, 7.3], [10.1, 9.5], [12.5, 7.3], [12.5, 9.5], [12.5, 11.7], [14.9, 7.3], [14.9, 9.5], [17.3, 7.3], [17.3, 9.5], [19.7, 7.3], [19.7, 9.5], [19.7, 13.9]]], [6.28, [[2.9, 7.3], [2.9, 9.5], [5.3, 7.3], [5.3, 9.5], [5.3, 11.7], [7.7, 7.3], [10.1, 7.3], [10.1, 9.5], [10.1, 11.7], [10.1, 16.1], [12.5, 7.3], [12.5, 9.5], [12.5, 11.7], [12.5, 13.9], [12.5, 16.1], [14.9, 7.3], [14.9, 9.5], [17.3, 7.3], [17.3, 9.5], [17.3, 13.9], [17.3, 16.1], [19.7, 16.1]]]];
+// the fireplace: the fire in its glass box (x, z of the middle, the hearth's height), and the chimney breast's
+const FIRE = { x: 13.75, z: 8.82, y: 0.32, w: 0.5, d: 1.3 };
 const LAMPS = [[7, 2.7, 9.8, 7, 10], [15.4, 2.7, 9.8, 7, 10], [5.6, 2.7, 15.4, 5, 8], [20.44, 2.7, 11.2, 5, 8], [4.0, 6.0, 9.2, 5, 7], [8.1, 6.0, 9.3, 5, 7], [13.9, 6.0, 9.0, 5, 8], [16.9, 6.0, 10.4, 4, 7], [20.72, 5.9, 11.9, 5, 8], [5.3, 6.0, 12.9, 4, 7],
   [5.6, -0.6, 11.9, 5, 9], [18.2, -0.6, 11.9, 5, 9], [4.9, -0.6, 7, 4, 7], [12.6, -0.6, 6.3, 5, 8], [21, -0.6, 2.1, 4, 7], [20.3, -0.6, 7.7, 4, 7], [4.9, -0.6, 16.8, 5, 9], [17.5, -0.6, 15.12, 4, 7],
   [11.48, 2.8, 19.6, 4, 8], [11.2, 2.5, 2.1, 5, 10]];
@@ -57,6 +60,15 @@ function placeFurniture(scene) {
   return g;
 }
 const none = () => {};
+// a flame's picture: soft tongues of yellow to orange to dark red, drawn once on a canvas
+function flameTex() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+  for (let i = 0; i < 7; i++) { const x = 10 + i * 7.3 + (i % 2) * 3, w = 10 + (i % 3) * 4, top = 18 + (i * 37 % 40);
+    const gr = g.createLinearGradient(0, 128, 0, top); gr.addColorStop(0, 'rgba(255,240,170,0.95)'); gr.addColorStop(0.35, 'rgba(255,170,40,0.85)'); gr.addColorStop(0.75, 'rgba(220,70,10,0.5)'); gr.addColorStop(1, 'rgba(120,20,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(x - w / 2, 128); g.quadraticCurveTo(x - w / 2, top + 40, x, top); g.quadraticCurveTo(x + w / 2, top + 40, x + w / 2, 128); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+let fire = null;
 export default {
   merge: 'byName',
   get env() { return tod === 'night' ? NIGHT : DAY; },
@@ -65,7 +77,18 @@ export default {
   // the pack's pieces draw nothing of the game's own (placeFurniture puts the model there); their collision is the map's box
   furn: { psofa3: none, pdesk: none, ptable1: none, ptable2: none, ptable3: none, parmchair: none, pframechair: none, pcorner: none, ptub: none,
     // the cinema's screen on the wall the sofas face: a thin dark case, the picture lit
-    tv: ({ P, len, h }) => { P('fascia', 0, len, 0, 0.07, 0.85, h); P('tvscreen', 0.06, len - 0.06, 0.07, 0.076, 0.91, h - 0.06); } },
+    tv: ({ P, len, h }) => { P('fascia', 0, len, 0, 0.07, 0.85, h); P('tvscreen', 0.06, len - 0.06, 0.07, 0.076, 0.91, h - 0.06); },
+    // q251: the ensuite. A floating vanity with a white basin set in it and a steel tap, a mirror over it
+    vanity: ({ P, len, dep, h }) => { P('walnut', 0, len, 0, dep, h - 0.42, h - 0.04); P('porcelain', 0.12, len - 0.12, 0.08, dep - 0.06, h - 0.04, h + 0.1);
+      P('basin', 0.18, len - 0.18, 0.14, dep - 0.12, h + 0.095, h + 0.102, 'Y'); P('steel', len / 2 - 0.02, len / 2 + 0.02, 0.03, 0.07, h + 0.1, h + 0.3); P('steel', len / 2 - 0.02, len / 2 + 0.02, 0.03, 0.18, h + 0.27, h + 0.3);
+      P('mirror', 0.05, len - 0.05, 0, 0.015, h + 0.35, h + 1.15); },
+    // a wall-hung toilet: the cistern panel against the wall, the bowl out from it, a seat
+    toilet: ({ P, len, dep }) => { P('lacquer', 0, len, 0, 0.14, 0, 1.1); P('steel', len / 2 - 0.1, len / 2 + 0.1, 0.139, 0.145, 0.92, 1.0); P('porcelain', 0.06, len - 0.06, 0.14, dep, 0.18, 0.38); P('porcelain', 0.04, len - 0.04, 0.16, dep, 0.38, 0.41); },
+    // a walk-in shower: a tray, a glass screen on the open side, a rain head on its arm, a mixer
+    shower: ({ P, len, dep, h }) => { P('porcelain', 0, len, 0, dep, 0, 0.06); P('basin', 0.1, len - 0.1, 0.1, dep - 0.1, 0.059, 0.062, 'Y'); P('showerglass', 0, 0.02, 0.06, dep, 0.06, h - 0.05); P('steel', 0, 0.03, 0.06, dep, h - 0.07, h - 0.04);
+      P('steel', len / 2 - 0.015, len / 2 + 0.015, 0, 0.35, h - 0.12, h - 0.09); P('steel', len / 2 - 0.12, len / 2 + 0.12, 0.2, 0.44, h - 0.14, h - 0.12); P('steel', len / 2 - 0.05, len / 2 + 0.05, 0, 0.06, 1.05, 1.2); } },
+  // (q251: the leaves reach 8 cm into the model's frames: shut, a door left a seam to see through)
+  leafOver: 0.08,
   // only the basement's walls are the game's: in the house the model's walls stand round its doors
   skipWall: w => w.f >= 0,
   load() {
@@ -80,6 +103,8 @@ export default {
         if (o.material.userData && o.material.userData.kind === 'glass') { o.userData.full = glassM; o.userData.cheap = cheapGlass(glassM); o.material = gfxMode() !== 'quality' ? o.userData.cheap : glassM;
           o.receiveShadow = false; o.castShadow = false; o.renderOrder = 2; o.matrixAutoUpdate = false; o.updateMatrix(); return; }
         const m = o.material;
+        // (q251: the stair's handrail showed holes from below: its faces seen from both sides)
+        if (m.name === 'Wood049' || m.name === 'WindowFrame') m.side = THREE.DoubleSide;
         m.envMap = envMap; m.userData.env = m.envMapIntensity = 0.35; if (!pbrMats.includes(m)) pbrMats.push(m);
         if (m.transparent) { m.depthWrite = false; m.side = THREE.DoubleSide; }
         if ((m.emissive && m.emissive.getHex()) || m.emissiveMap) glowMats.push(m);
@@ -87,13 +112,21 @@ export default {
         if (m.isMeshStandardMaterial) { const c = cheapOf(m); o.userData.full = m; o.userData.cheap = c; if (gfxMode() !== 'quality') o.material = c; if (c.emissive.getHex()) glowMats.push(c); } });
       if (house) root.add(house);
       if (furn) root.add(placeFurniture(furn));
+      // the fire: crossed flame cards in the glass box, flickering (tick), and its light
+      { const tx = flameTex(), fm = new THREE.MeshBasicMaterial({ map: tx, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        const g = new THREE.Group(); g.position.set(FIRE.x, FIRE.y, FIRE.z); const cards = [];
+        for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(FIRE.d * (i ? 0.8 : 1), 0.45), fm); m.position.y = 0.22; m.rotation.y = Math.PI / 2 + (i - 1) * 0.5; m.position.z = (i - 1) * 0.12; m.renderOrder = 6; g.add(m); cards.push(m); }
+        const bed = new THREE.Mesh(new THREE.BoxGeometry(FIRE.w * 0.7, 0.04, FIRE.d * 0.85), new THREE.MeshBasicMaterial({ color: 0x3a1a0a })); bed.position.y = 0.02; g.add(bed);
+        const light = new THREE.PointLight(0xff8a3a, 2.2, 6, 2); light.position.set(0.5, 0.5, 0); g.add(light);
+        root.add(g); fire = { cards, light, t: 0 }; }
       return root;
     });
   },
   noCast: ['asphalt', 'roadline', 'lawn', 'cliff'],
   outer: () => 'stone',
   inner: w => 'plaster',
-  door: d => d.roll ? 'garage' : d.exterior ? 'walnut' : 'door',
+  // q251: every way into the house a glass door (as the casino's), its kitchen door too
+  door: d => d.roll ? 'garage' : d.exterior ? 'glassdoor' : 'door',
   mats(M) {
     if (M.lawn) return;
     const S = (t, gl) => sheen({ map: t }, gl);
@@ -101,15 +134,31 @@ export default {
       lawn: S(tex('#5f6b3e', 4000, grid(1, 1, 'rgba(40,50,20,0.15)')), 'matte'), asphalt: S(tex('#3a3c3f', 9000), 'matte'), roadline: sheen({ color: 0xe8e8e0 }, 'matte'),
       cliff: S(tex('#8a7a66', 2400, grid(1, 2, 'rgba(60,50,40,0.35)', true)), 'matte'),
       garage: S(tex('#c9c9c4', 1500), 'satin'), tvscreen: new THREE.MeshBasicMaterial({ color: 0x24486a }),
+      glassdoor: sheen({ color: 0x1a2228, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }, 'glass'),
+      porcelain: sheen({ color: 0xf2f2ee }, 'polished'), basin: sheen({ color: 0xdcdcd6 }, 'polished'), mirror: sheen({ color: 0x9aa6ae }, 'polished'),
+      showerglass: sheen({ color: 0x2a3a40, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }, 'glass'),
+      // the pool made deep: pale mosaic walls and floor, the water a blue body seen through the basement's windows
+      mosaic: S(tex('#7fb4c4', 1200, grid(24, 24, 'rgba(255,255,255,0.35)')), 'polished'),
+      deepwater: new THREE.MeshLambertMaterial({ color: 0x1f8fb0, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }),
     });
   },
   look(night) { for (const m of glowMats) m.emissiveIntensity = night ? 0.15 : 1; },
+  tick(dt) { if (!fire) return; fire.t += dt; const t = fire.t;
+    fire.cards.forEach((m, i) => { m.scale.y = 0.85 + 0.25 * Math.sin(t * (7 + i * 2.3) + i) * Math.sin(t * 3.1 + i * 1.7); m.scale.x = 1 + 0.08 * Math.sin(t * 5 + i); m.position.y = 0.22 * m.scale.y; });
+    fire.light.intensity = 1.9 + 0.5 * Math.sin(t * 11) * Math.sin(t * 6.3) + 0.2 * Math.sin(t * 23); },
   scenery({ b, hills, hillM }) {
     const flat = (m, x0, x1, z0, z1, y, s = 0.2) => b(m).quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], s);
     // beside and over the front door, where the model's own leaf was
     for (const [x0, x1, y0, y1] of FRONT.panels) b('walnut').box(x0, x1, y0, y1, FRONT.z0, FRONT.z1);
-    // the bedrooms' pod lights: a steel ring, the lit lens a few millimetres below it
-    for (const [x, z] of PODS) { b('fascia').box(x - 0.1, x + 0.1, PODY - 0.02, PODY + 0.01, z - 0.1, z + 0.1, 'xXyzZ', 1); b('glow').box(x - 0.075, x + 0.075, PODY - 0.026, PODY - 0.02, z - 0.075, z + 0.075, 'xXyzZ', 1); }
+    // the downlights: a lit disc in a steel ring, just under the model's ceiling
+    for (const [cy, list] of POTS) for (const [x, z] of list) { b('glow').disc(x, cy - 0.006, z, 0.08); b('steel').disc(x, cy - 0.004, z, 0.1, 16, -1, 0.08); }
+    // the deep pool: its basin (walls and floor in mosaic, from the coping down) and its water as a body, the basement's windows
+    // on its south side
+    { const P = POOL, top = -0.04, t = 0.12;
+      b('mosaic').box(P.x0 - t, P.x0, P.y0 - t, top, P.z0 - t, P.z1 + t, 'X', 1); b('mosaic').box(P.x1, P.x1 + t, P.y0 - t, top, P.z0 - t, P.z1 + t, 'x', 1);
+      b('mosaic').box(P.x0, P.x1, P.y0 - t, top, P.z0 - t, P.z0, 'Z', 1); b('mosaic').box(P.x0, P.x1, P.y0 - t, P.y0, P.z0, P.z1, 'Y', 1);
+      b('mosaic').box(P.x0, P.x1, P.y1 + 0.02, top, P.z1, P.z1 + 0.05, 'z', 1);
+      b('deepwater').box(P.x0 + 0.01, P.x1 - 0.01, P.y0 + 0.01, P.y1, P.z0 + 0.01, P.z1 - 0.01, 'xXyzZ', 1); }
     // the land round the model's plot: the hillside behind and to the sides, a little under the model's own ground
     flat('lawn', -300, 300, -300, 41.3, -3.45, 0.05);   // under it all: no sky through the gaps at the model's ragged edges
     flat('lawn', -300, 300, -300, -21.7, -1.35, 0.05); flat('lawn', -300, -13.4, -21.7, 41.3, -3.3, 0.05); flat('lawn', 34.4, 300, -21.7, 41.3, -1.0, 0.05);

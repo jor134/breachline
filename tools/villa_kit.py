@@ -42,7 +42,7 @@ TREES = re.compile(r'^(Oak\+Tree|DogwoodTree|Bonsai)')
 # the model's basement under the house and the terrace: emptied (the game's rooms; the same footprint as BASE in
 # js/core/maps/villa.js, in the stretched frame, 10 cm in from its edges so the facades on them stay); the stair down stays.
 # Out of it, the garden and the ground stay (q226: a box round it all took the front garden's ground beside the garage).
-BASE = [(1.0, 24.5, -1.0, 16.5), (1.0, 17.5, 16.5, 19.5), (1.0, 9.0, 19.5, 21.42)]
+BASE = [(1.0, 24.5, -3.0, 16.5), (1.0, 17.5, 16.5, 19.5), (1.0, 9.0, 19.5, 21.42)]   # (q251: out to the pool's wall)
 def inbase(c, e=0.1):
     # (within e of the footprint's outer edge is out; not where two of its rectangles meet)
     def isin(x, z): return np.any([(x > r[0]) & (x < r[1]) & (z > r[2]) & (z < r[3]) for r in BASE], axis=0)
@@ -53,9 +53,17 @@ SCALE = re.compile(r'^(DiningTable|Cylinder_Couch)')
 # (q227: another 10%)
 SCXZ, SCY = 1.375, 1.15
 # the living floor's slab over the stair's lower flight and half landing (the model closes it over them: 1.4 m of headroom)
-SLABCUT = (9.15, 11.05, 10.84, 13.3, -0.45, 0.05)
+# q251: the whole stairwell (both lanes, the half landing), through the living floor's slab and the bedroom floor's: the flights
+# themselves are the floor there (he walked through slab left over the stair)
+# (all but the strip where the east lane's flight arrives, x 14.08.. z ..14.8 in the game: that strip is each floor's top step)
+SLABCUT = (9.15, 10.06, 9.5, 13.3, -0.45, 0.05)
+SLABCUT2 = (9.15, 10.06, 9.5, 13.3, 2.7, 3.3)
+SLABCUT3 = (10.06, 11.05, 10.57, 13.3, -0.45, 0.05)
+SLABCUT4 = (10.06, 11.05, 10.57, 13.3, 2.7, 3.3)
 # and the garage's doorway (the model hangs plaster in it, behind its door)
-CUTS = [SLABCUT, (0.7, 5.66, 14.8, 15.3, -3.3, -0.3)]
+CUTS = [SLABCUT, SLABCUT2, SLABCUT3, SLABCUT4, (0.7, 5.66, 14.8, 15.3, -3.3, -0.3)]
+# q251: the pool's concrete basin, under its coping (the game draws a deep one: the basement's windows look into it)
+POOLCUT = (9.0 / K, 24.0 / K, -8.2 / K, -2.8 / K, -1.6, -0.05)
 # and the strip of the living floor's concrete left over the upper half of the basement flight (q227: it stuck out over the
 # stairwell); only that piece's faces (the stair's own top treads are at the same height)
 STRIP = ('Plane_Concrete048', (10.05, 11.05, 9.76, 12.05, -0.15, 0.05))
@@ -115,6 +123,7 @@ def walk(i, W):
                 T0 = G[I]; c = T0.mean(1); low = (c[:, 1] < -0.3) | ((T0[:, :, 1].min(1) < -0.5) & (T0[:, :, 1].max(1) < 0.3))
                 gone = inbase(c) & low
                 gone |= incut(c)
+                if j['materials'][p.get('material', 0)].get('name', '') == 'Concrete048': b = POOLCUT; gone |= (c[:, 0] > b[0]) & (c[:, 0] < b[1]) & (c[:, 2] > b[2]) & (c[:, 2] < b[3]) & (c[:, 1] > b[4]) & (c[:, 1] < b[5])
                 if name.startswith(STRIP[0]): b = STRIP[1]; gone |= (c[:, 0] > b[0]) & (c[:, 0] < b[1]) & (c[:, 2] > b[2]) & (c[:, 2] < b[3]) & (c[:, 1] > b[4]) & (c[:, 1] < b[5])
                 I = I[~gone]
             if not len(I): continue
@@ -147,7 +156,8 @@ for key, lst in parts.items():
         # (the dining chairs and the sofa finer: at CS their curved shells tore)
         cs = CS * (2.0 if FOLIAGE.match(name) else 0.4 if SCALE.match(name) else 1.0)
         # (not the planting: its leaves are cut out of their texture, and moving their corners showed the texture's blue ground)
-        if n > 200 and not FOLIAGE.match(name) and (ext < BIG or name.startswith('rock')):
+        # (q251: not the dining chairs: he wants them as modelled, to check them for holes)
+        if n > 200 and not FOLIAGE.match(name) and not name.startswith('DiningTable') and (ext < BIG or name.startswith('rock')):
             ck = np.c_[np.floor(G / cs), np.floor(UV * 6)].astype(np.int64); _, first, inv = np.unique(ck, axis=0, return_index=True, return_inverse=True)
             I2 = inv.reshape(-1)[I]; ok = (I2[:, 0] != I2[:, 1]) & (I2[:, 1] != I2[:, 2]) & (I2[:, 0] != I2[:, 2]); I2 = I2[ok]
             cnt = np.bincount(inv.reshape(-1))[:, None]
@@ -221,7 +231,7 @@ for mid, t in add:
 print(len(add), 'floor gaps filled')
 # the pool is no floor (a fence round it); the game's basement: its floor (-3.2) under the house and the terrace
 # (the same footprint as BASE in js/core/maps/villa.js; not under the stair's lower flight and landing, which are their own floor)
-BASE = [(1.0, 24.5, -1.0, 16.5), (1.0, 17.5, 16.5, 19.5), (1.0, 9.0, 19.5, 21.42)]
+BASE = [(1.0, 24.5, -3.0, 16.5), (1.0, 17.5, 16.5, 19.5), (1.0, 9.0, 19.5, 21.42)]   # (q251: out to the pool's wall)
 for k in range(FNZ):
     z = GZ0 + (k + 0.5) * F
     for (x0, x1, z0, z1) in BASE:
