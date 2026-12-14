@@ -1,4 +1,4 @@
-// Video screens: the Pitside trailer (Brecciastudio's racing app) playing on the game's theatre screens and TVs (mansion,
+// Video screens: the Pitside trailer (the holiday trailer, from the studio site's public/video/pitside-trailer-holiday.mp4, at 720p) (Brecciastudio's racing app) playing on the game's theatre screens and TVs (mansion,
 // villa, cruise ship, the club's big screen, the Grand Prix garages and hospitality). One <video> for the whole map, made
 // when a map adds its first screen and dropped when the map goes (screensStop, from the map's dispose).
 // Sound: a screen made with { sound: radius } is heard from where it hangs: full in the room, fading out at `radius` metres
