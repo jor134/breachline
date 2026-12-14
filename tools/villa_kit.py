@@ -37,7 +37,8 @@ def stretch(G, NR, real):
     return G, NR
 CS, BIG, TILE = float(os.environ.get('CS', 0.035)), float(os.environ.get('BIG', 4.0)), 20.0
 # what goes: the car, the model's trees (positions kept for the game's own), the door leaves, the jars, the garage door
-DROP = re.compile(r'^(Porsche|Oak\+Tree|DogwoodTree|Bonsai|Door)(\.\d+)?_|Faucet1(\.\d+)?_(Spice|SpicyRack|Salt|Oregano|Cayenne|BlackPepper|Sink3Colander|Sink3Gird|Cable)|^Plane(\.\d+)?_synthetic_wood|^Cube\.(018_Chrome|021_Glass|023_Glass|023_Chrome|024_Chrome|024_Glass|018_Wood049)_')
+DROP = re.compile(r'^(Porsche|Oak\+Tree|DogwoodTree|Bonsai|Door)(\.\d+)?_|Faucet1(\.\d+)?_(Spice|SpicyRack|Salt|Oregano|Cayenne|BlackPepper|Sink3Colander|Sink3Gird|Cable)|^Plane(\.\d+)?_synthetic_wood|^Cube\.(018_Chrome|021_Glass|023_Glass|023_Chrome|024_Chrome|024_Glass|018_Wood049)_|^Stair_WindowFrame_|^Cube\.014_(Wood049|Light)_')
+# (q262: and the stair's handrails, his call: the bar on its glass, the lit wooden rail on its wall)
 TREES = re.compile(r'^(Oak\+Tree|DogwoodTree|Bonsai)')
 # the model's basement under the house and the terrace: emptied (the game's rooms; the same footprint as BASE in
 # js/core/maps/villa.js, in the stretched frame, 10 cm in from its edges so the facades on them stay); the stair down stays.
@@ -63,6 +64,19 @@ SLABCUT2 = (9.15, 10.06, 9.643, 13.3, 3.0, 3.3)   # (from 3.0: the top treads, 2
 SLABCUT3 = (10.06, 11.05, 10.84, 13.3, -0.45, 0.05)
 SLABCUT4 = (10.06, 11.05, 10.0, 13.3, 3.0, 3.3)
 EXACT = [(b[0] * K, b[1] * K, b[4], b[5], b[2] * K, b[3] * K) for b in (SLABCUT, SLABCUT2, SLABCUT3, SLABCUT4)]   # game frame: x0 x1 y0 y1 z0 z1
+# q262: walls standing on a stairwell cut's edges are kept whole (cut, they left holes the height of the slab, the stone of the
+# wall's outer face showing through): a face that stands up (normal within ~17 degrees of level) with its middle within 20 cm
+# of one of the box's sides, in that box's frame
+def onedge(T, boxes, e):
+    P = T[:, :, :3] if T.shape[-1] > 3 else T; c = P.mean(1)
+    n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); ny = np.abs(n[:, 1]) / np.maximum(np.linalg.norm(n, axis=1), 1e-12)
+    keep = np.zeros(len(P), bool)
+    for b in boxes:
+        x0, x1, z0, z1 = b
+        near = (((np.abs(c[:, 0] - x0) < e) | (np.abs(c[:, 0] - x1) < e)) & (c[:, 2] > z0 - e) & (c[:, 2] < z1 + e)) | (((np.abs(c[:, 2] - z0) < e) | (np.abs(c[:, 2] - z1) < e)) & (c[:, 0] > x0 - e) & (c[:, 0] < x1 + e))
+        keep |= near
+    return keep & (ny < 0.3)
+SLABXZ = [(b[0], b[1], b[2], b[3]) for b in (SLABCUT, SLABCUT2, SLABCUT3, SLABCUT4)]
 def clip(poly, ax, v, keep_hi):
     out = []; n = len(poly)
     for k in range(n):
@@ -85,6 +99,7 @@ def cut_exact(G, UV, I, NR):
     for bx in EXACT:
         P = T[:, :, :3]; lo, hi = P.min(1), P.max(1); x0, x1, y0, y1, z0, z1 = bx
         hit = (hi[:, 0] > x0) & (lo[:, 0] < x1) & (hi[:, 1] > y0) & (lo[:, 1] < y1) & (hi[:, 2] > z0) & (lo[:, 2] < z1)
+        hit &= ~onedge(P, [(x0, x1, z0, z1)], 0.2)
         if not hit.any(): continue
         touched = True; part = [t for i in np.nonzero(hit)[0] for t in outside(T[i], bx)]
         part = [t for t in part if np.linalg.norm(np.cross(t[1, :3] - t[0, :3], t[2, :3] - t[0, :3])) > 1e-8]
@@ -153,7 +168,10 @@ def walk(i, W):
                 # 30 cm over it (the slivers of the model's own basement walls that crossed the game's hall)
                 T0 = G[I]; c = T0.mean(1); low = (c[:, 1] < -0.3) | ((T0[:, :, 1].min(1) < -0.5) & (T0[:, :, 1].max(1) < 0.3))
                 gone = inbase(c) & low
-                gone |= incut(c)
+                gone |= incut(c) & ~onedge(T0, SLABXZ, 0.2 / K)
+                # q262: the stub of the model's plaster wall left standing in the library's back room (x 17.2..17.5, z 17.0..17.3):
+                # the footprint's edge rule kept it, but the game's own wall stands behind it
+                gone |= (c[:, 0] > 16.9 / K) & (c[:, 0] < 17.7 / K) & (c[:, 2] > 16.5 / K) & (c[:, 2] < 19.5 / K) & (c[:, 1] < -0.25) & (c[:, 1] > -3.4)
                 if j['materials'][p.get('material', 0)].get('name', '') == 'Concrete048': b = POOLCUT; gone |= (c[:, 0] > b[0]) & (c[:, 0] < b[1]) & (c[:, 2] > b[2]) & (c[:, 2] < b[3]) & (c[:, 1] > b[4]) & (c[:, 1] < b[5])
                 if name.startswith(STRIP[0]): b = STRIP[1]; gone |= (c[:, 0] > b[0]) & (c[:, 0] < b[1]) & (c[:, 2] > b[2]) & (c[:, 2] < b[3]) & (c[:, 1] > b[4]) & (c[:, 1] < b[5])
                 I = I[~gone]
