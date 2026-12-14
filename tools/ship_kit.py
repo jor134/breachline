@@ -33,21 +33,14 @@ BY = ([HATCH, 7.71, 8.69, 9.65, 12.45, 13.32], [DECK, DECK + 0.02, DECK + 2.5, D
 #    x 52.76..58.95 z -23.65..-12.51 and the chart room x 50.53..52.76 z -21.11..-15.04 (its floor too, the game draws its own);
 #  - its outside doors and the bridge's windows (terminal.js OPENINGS / GLASS);
 #  - walkway doorways through the low walls fore of the deckhouse and through each lashing bridge, both sides.
-G = 0.06
-GUT = [(47.9 + G, 58.79 - G, DECK - 0.1, DECK + H - 0.05, -29.67 + G, -6.49 - G),
-       (50.53 + G, 58.79 - G, DECK + H - 0.1, DECK + 3 * H - 0.05, -26.78 + G, -9.38 - G), (45.73 + G, 50.53 + G, DECK + H - 0.1, DECK + 3 * H - 0.05, -20.75 + G, -15.41 - G),
-       (52.76 + G, 58.95 - G, DECK + 3 * H - 0.1, DECK + 4 * H - 0.08, -23.65 + G, -12.51 - G), (50.53 + G, 52.76 + G, DECK + 3 * H - 0.1, DECK + 4 * H - 0.08, -21.11 + G, -15.04 - G)]
-DOOR_H = 2.15
-WIN = (DECK + 3 * H + 0.95, DECK + 3 * H + 2.75)
+# q254: the model's deckhouse goes altogether (the game builds the tower in its place, terminal.js), with the low wall aft of it
+# and the lifeboats and davits round it: everything over the deck there (the bulwark's rails along the ship's sides stay)
 LASHX = [-33.92, -21.5, -9.1, 3.31, 15.72, 28.13, 60.08, 72.15, 84.55, 96.96, 109.37, 121.78, 134.2, 146.61]   # game x of the lashing bridges
-OPEN = [(58.3, 59.1, DECK + 0.03, DECK + DOOR_H, -18.6, -17.4),                                                     # the deck storey, fore
-        (49.4, 50.6, DECK + 0.03, DECK + DOOR_H, -29.98, -29.38), (49.4, 50.6, DECK + 0.03, DECK + DOOR_H, -6.79, -6.19),     # and its sides
-        (58.6, 59.3, *WIN, -22.9, -13.3), (53.6, 58.2, *WIN, -23.95, -23.35), (53.6, 58.2, *WIN, -12.81, -12.21),   # the bridge's windows
-        (39.9, 42.2, DECK + 0.03, DECK + 2.6, -33.6, -30.2), (39.9, 42.2, DECK + 0.03, DECK + 2.6, -6.2, -2.6)]   # the walkways' doorways (q252: not the deck under them)
-OPEN += [(x0, x1, DECK + 0.03, DECK + 1.3, z0, z1) for x0, x1 in ((42.7, 43.2), (58.3, 59.2)) for z0, z1 in ((-33.3, -29.75), (-6.41, -2.85))]   # the curb and rail across the walkway ends by the deckhouse
-# q252: the lashing bridges (the red frames across the deck every bay) gone altogether, from just over the deck up, between the
-# ship's sides (he asked for them out; the deck under them stays)
-OPEN += [(x - 0.5, x + 0.5, DECK + 0.03, DECK + 5.0, -34.05, -2.1) for x in LASHX]
+OPEN = [(39.8, 60.0, DECK + 0.01, DECK + 80, -33.9, -2.25), (39.8, 60.0, DECK + 1.3, DECK + 80, -37.0, 1.0), (39.8, 40.5, DECK + 0.01, DECK + 2, -34.2, -33.8), (39.8, 40.5, DECK + 0.01, DECK + 2, -2.35, -1.9)]   # (its floor too, and the low wall's end posts)
+# the lashing bridges (the red frames across the deck every bay) gone altogether, from just over the deck up, and the posts left
+# standing at the ship's sides (q254) over the rail
+OPEN += [(x - 0.5, x + 0.5, DECK + 0.03, DECK + 5.0, -34.05, -2.1) for x in LASHX] + [(x - 0.5, x + 0.5, DECK + 1.25, DECK + 6.0, -35.0, -1.0) for x in LASHX]
+GUT = []
 CUTS = [] if os.environ.get('NOCUT') else GUT + OPEN
 SOLID_SRC = 'public/js/core/maps/terminal-solids.js'      # what is left standing on the deck, as collision boxes (written below)
 def clip(poly, ax, v, keep_hi):
@@ -163,7 +156,7 @@ for mi, parts in got.items():
                     if DECK + 0.2 < p_[1] < DECK + 1.9: occ.add((int(np.floor(p_[0] / CELLS)), int(np.floor(p_[2] / CELLS))))
 def skip(cx, cz):
     x, z = (cx + 0.5) * CELLS, (cz + 0.5) * CELLS
-    if 42.7 < x < 59.0 and -29.9 < z < -6.3: return True                       # the deckhouse (and the casing aft: terminal.js ANNEX)
+    if 39.8 < x < 60.0 and -30.0 < z < -6.0: return True                       # the tower (the game's own walls)
     if -29.06 < z < -7.1 and -46 < x < 159: return True                         # the hatches (the game's stacks)
     return not (-47 < x < 160 and -34.3 < z < -1.9)
 occ = {c for c in occ if not skip(*c)}

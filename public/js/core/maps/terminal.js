@@ -21,26 +21,11 @@ let seed = 7; const r = () => { seed = (seed * 16807) % 2147483647; return seed 
 // storey on top (DECK + 3H .. DECK + 4H).
 export const SX = 36, SZ = -18.08;
 export const HULL = { x0: -45.25, x1: 157.6, z0: -34.16, z1: -2.0 };   // the walkable deck; the raised forecastle beyond x1 is walled off
-// the rooms' outlines, 20 cm inside the model's walls: the deck storey, the main block (floors 3, 4), the funnel casing's rooms
-// (floors 3, 4), the bridge and the chart room behind it (floor 5)
-// (q252: on the game's 0.5 m wall grid, the nearest line inside each model wall: off the grid every wall and door was moved onto it
-// and left slits; the band between a game wall line and the model's wall is lined by terminal-gfx.js, LINING)
-export const R2 = { x0: 48, x1: 58.5, z0: -29.5, z1: -6.5 }, R3 = { x0: 50.5, x1: 58.5, z0: -26.5, z1: -9.5 }, RL = { x0: 46, x1: 50.5, z0: -20.5, z1: -15.5 };
+// the tower's rooms: the deck storey, the main block (floors 3, 4) with its aft wing (floors 3, 4), the bridge and the chart room
+// behind it (floor 5)
+// (q254: the model's deckhouse is gone; the game builds the tower, on its 0.5 m wall grid)
+export const R2 = { x0: 46, x1: 58.5, z0: -29.5, z1: -6.5 }, R3 = { x0: 50.5, x1: 58.5, z0: -26.5, z1: -9.5 }, RL = { x0: 46, x1: 50.5, z0: -20.5, z1: -15.5 };
 export const R5 = { x0: 53, x1: 59, z0: -23.5, z1: -12.5 }, RC = { x0: 50.5, x1: 53, z0: -21, z1: -15 };
-// the model's walls round each storey's rooms (their inside faces) and the game's line for each: [floor, axis, model, game, from, to,
-// openings [[u0, u1, y0, y1] from the floor]]
-const DW = 2.15, WIN = [0.95, 2.75];
-export const LINING = [
-  [2, 'x', 47.9, 48, -29.67, -6.49, []], [2, 'x', 58.79, 58.5, -29.67, -6.49, [[-18.6, -17.4, 0, DW]]],
-  [2, 'z', -29.67, -29.5, 47.9, 58.79, [[49.4, 50.6, 0, DW]]], [2, 'z', -6.49, -6.5, 47.9, 58.79, [[49.4, 50.6, 0, DW]]],
-  ...[3, 4].flatMap(f => [[f, 'x', 58.79, 58.5, -26.78, -9.38, []], [f, 'z', -26.78, -26.5, 50.53, 58.79, []], [f, 'z', -9.38, -9.5, 50.53, 58.79, []],
-    [f, 'x', 50.53, 50.5, -26.78, -20.75, []], [f, 'x', 50.53, 50.5, -15.41, -9.38, []],
-    [f, 'x', 45.73, 46, -20.75, -15.41, []], [f, 'z', -20.75, -20.5, 45.73, 50.53, []], [f, 'z', -15.41, -15.5, 45.73, 50.53, []]]),
-  [5, 'x', 58.95, 59, -23.65, -12.51, [[-22.9, -13.3, ...WIN]]], [5, 'z', -23.65, -23.5, 52.76, 58.95, [[53.6, 58.2, ...WIN]]], [5, 'z', -12.51, -12.5, 52.76, 58.95, [[53.6, 58.2, ...WIN]]],
-  [5, 'x', 52.76, 53, -23.65, -21.11, []], [5, 'x', 52.76, 53, -15.04, -12.51, []],
-  [5, 'z', -21.11, -21, 50.53, 52.76, []], [5, 'z', -15.04, -15, 50.53, 52.76, []], [5, 'x', 50.53, 50.5, -21.11, -15.04, []],
-];
-export const ANNEX = { x0: 42.9, x1: 48.0, z0: -29.67, z1: -6.49, y1: 2 * 3.2 + 2.5 };   // the low casing aft of the rooms (solid)
 export const TOWER = R2;
 export const TSTAIR = { x0: 53.0, x1: 54.5, z0: -19, z1: -13 };   // one flight a storey, the same footprint all the way up to the bridge; 2 m landings
 // the deck's 40 ft bays between the model's lashing bridges (each bay's centre); the two bays either side of each deck gantry
@@ -87,7 +72,7 @@ export const EXIT = { x0: 38, x1: 48, z0: 76.6, z1: 84 };
 
 export const ROOMS = [   // [floor, name, x0, z0, x1, z1, floor finish]
   [0, 'lobby', 4, 62, 12, 72, 'tile'], [0, 'control', 12, 62, 22, 67, 'carpet'], [0, 'electrical', 12, 67, 17, 72, 'tile'], [0, 'lockers', 17, 67, 22, 72, 'tile'],
-  [2, 'mess', 48, -29.5, 58.5, -23.5, 'tile'], [2, 'hall', 48, -23.5, 58.5, -11.0, 'tile'], [2, 'galley', 48, -11.0, 53.0, -6.5, 'tile'], [2, 'stores', 53.0, -11.0, 58.5, -6.5, 'tile'],
+  [2, 'mess', 46, -29.5, 58.5, -23.5, 'tile'], [2, 'hall', 46, -23.5, 58.5, -11.0, 'tile'], [2, 'galley', 46, -11.0, 53.0, -6.5, 'tile'], [2, 'stores', 53.0, -11.0, 58.5, -6.5, 'tile'],
   [3, 'hall', 50.5, -26.5, 55.5, -9.5, 'tile'], [3, 'cabin', 55.5, -26.5, 58.5, -21.0, 'carpet'], [3, 'cabin', 55.5, -21.0, 58.5, -15.5, 'carpet'], [3, 'office', 55.5, -15.5, 58.5, -9.5, 'carpet'],
   [3, 'lounge', 46, -20.5, 50.5, -15.5, 'carpet'],
   [4, 'hall', 50.5, -26.5, 55.5, -9.5, 'tile'], [4, 'cabin', 55.5, -26.5, 58.5, -20.0, 'carpet'], [4, 'cabin', 55.5, -20.0, 58.5, -15.0, 'carpet'], [4, 'captain', 55.5, -15.0, 58.5, -9.5, 'carpet'],
@@ -96,22 +81,23 @@ export const ROOMS = [   // [floor, name, x0, z0, x1, z1, floor finish]
 ];
 export const OPENINGS = [
   [0, 7, 72, 8, 72, 'door', 'ext'], [0, 7.5, 62, 8.5, 62, 'door', 'ext'], [0, 12, 64, 12, 65, 'door'], [0, 12, 69, 12, 70, 'door'], [0, 17, 70, 17, 71, 'door'],
-  [2, 58.5, -18.6, 58.5, -17.4, 'door', 'ext'], [2, 49.4, -29.5, 50.6, -29.5, 'door', 'ext'], [2, 49.4, -6.5, 50.6, -6.5, 'door', 'ext'],
+  [2, 58.5, -18.5, 58.5, -17.5, 'door', 'ext'], [2, 46, -18.5, 46, -17.5, 'door', 'ext'], [2, 49.5, -29.5, 50.5, -29.5, 'door', 'ext'], [2, 49.5, -6.5, 50.5, -6.5, 'door', 'ext'],   // (q254: all on the 0.5 m grid: off it the jambs left slits)
   [2, 50, -23.5, 51, -23.5, 'door'], [2, 50, -11.0, 51, -11.0, 'door'], [2, 56, -11.0, 57, -11.0, 'door'],
-  [3, 55.5, -24.3, 55.5, -23.3, 'door'], [3, 55.5, -18.8, 55.5, -17.8, 'door'], [3, 55.5, -12.8, 55.5, -11.8, 'door'], [3, 50.5, -18.6, 50.5, -17.6, 'door'],
-  [4, 55.5, -24.3, 55.5, -23.3, 'door'], [4, 55.5, -18.0, 55.5, -17.0, 'door'], [4, 55.5, -12.8, 55.5, -11.8, 'door'], [4, 50.5, -18.6, 50.5, -17.6, 'door'],
-  [5, 53, -20.8, 53, -19.2, 'gap'],
+  [3, 55.5, -24.5, 55.5, -23.5, 'door'], [3, 55.5, -19, 55.5, -18, 'door'], [3, 55.5, -13, 55.5, -12, 'door'], [3, 50.5, -18.5, 50.5, -17.5, 'door'],
+  [4, 55.5, -24.5, 55.5, -23.5, 'door'], [4, 55.5, -18.0, 55.5, -17.0, 'door'], [4, 55.5, -13, 55.5, -12, 'door'], [4, 50.5, -18.5, 50.5, -17.5, 'door'],
+  [5, 53, -21, 53, -19, 'gap'],
 ];
 export const GLASS = [
   [0, 13, 62, 21, 62], [0, 4, 64, 4, 70],
-  [5, 59, -22.9, 59, -13.3], [5, 53.6, -23.5, 58.2, -23.5], [5, 53.6, -12.5, 58.2, -12.5],
+  [3, 58.5, -26, 58.5, -22], [3, 58.5, -14, 58.5, -10], [4, 58.5, -26, 58.5, -21], [4, 58.5, -14, 58.5, -10],
+  [5, 59, -23, 59, -13], [5, 53.5, -23.5, 58.5, -23.5], [5, 53.5, -12.5, 58.5, -12.5],
 ];
 export const FURNITURE = [   // [floor, x0, z0, x1, z1, height, kind, face]
   [0, 13, 62.4, 21, 63.2, 0.76, 'counter', '+z'], [0, 13.2, 66.2, 15.6, 66.9, 1.9, 'shelf', '-z'], [0, 19.4, 65.6, 21.8, 66.8, 0.76, 'table'],
   [0, 4.2, 66.6, 5, 70.4, 0.45, 'sofa', '+x'], [0, 9.4, 70.8, 11.8, 71.8, 1.0, 'counter', '-z'],
   [0, 12.2, 71.2, 13.6, 71.8, 1.9, 'cabinet', '-z'], [0, 17.2, 67.2, 21.8, 67.7, 1.9, 'cabinet', '+z'], [0, 21.3, 68.2, 21.8, 71.8, 1.9, 'cabinet', '-x'], [0, 18.4, 69.2, 20.4, 69.8, 0.45, 'table'],
   [2, 52.2, -28.4, 55.0, -27.4, 0.76, 'table'], [2, 55.5, -28.4, 58.2, -27.4, 0.76, 'table'], [2, 52.2, -25.8, 55.0, -24.8, 0.76, 'table'], [2, 55.5, -25.8, 58.2, -24.8, 0.76, 'table'],
-  [2, 48.3, -10.6, 48.9, -7.4, 0.92, 'counter', '+x'], [2, 53.4, -7.1, 58.2, -6.62, 1.9, 'shelf', '-z'], [2, 57.9, -10.6, 58.38, -8.6, 1.9, 'shelf', '-x'],
+  [2, 46.3, -10.6, 46.9, -7.4, 0.92, 'counter', '+x'], [2, 53.4, -7.1, 58.2, -6.62, 1.9, 'shelf', '-z'], [2, 57.9, -10.6, 58.38, -8.6, 1.9, 'shelf', '-x'],
   [3, 56.8, -26.3, 58.38, -24.9, 0.55, 'bed', '-x'], [3, 56.8, -20.7, 58.38, -19.3, 0.55, 'bed', '-x'], [3, 56.0, -12.0, 58.2, -10.8, 0.76, 'table'],
   [3, 46.2, -20.2, 47.0, -16.0, 0.45, 'sofa', '+x'],
   [4, 56.8, -26.3, 58.38, -24.9, 0.55, 'bed', '-x'], [4, 56.8, -19.7, 58.38, -18.3, 0.55, 'bed', '-x'], [4, 56.8, -14.6, 58.38, -13.2, 0.55, 'bed', '-x'], [4, 56.0, -11.0, 58.2, -9.9, 0.76, 'table'],
@@ -226,7 +212,6 @@ function extra({ boxes, addDoor }) {
   // the model's own things on the deck (lashing bridges, the low walls, lifeboat davits, ladders), from ship_kit.py, and the closed
   // casing aft of the deckhouse rooms
   for (const [x0, x1, z0, z1] of SOLIDS) box('mass', x0, x1, DECK, DECK + 2.6, z0, z1);
-  box('mass', ANNEX.x0, ANNEX.x1, DECK, ANNEX.y1, ANNEX.z0, ANNEX.z1);
   box('bulwark', HULL.x1 - 0.3, HULL.x1 + 24, DECK, DECK + 4, HULL.z0, HULL.z1);   // the raised forecastle
   for (const g of GANGWAYS) {   // steel side panels the full height of the ramp; the landing is a plate bridging to the deck
     box('gang', g.a, g.b, 0, DECK + 1.1, RAMP.z0 - 0.06, RAMP.z0); box('gang', g.a, g.c, 0, DECK + 1.1, RAMP.z1, RAMP.z1 + 0.06);
