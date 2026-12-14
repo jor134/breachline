@@ -450,7 +450,7 @@ function ledgeGrab(h) {
 function ledgePull() { for (const h of hands) if (h.ledge && h.active) { if (!(h.in.grip > 0.5)) h.ledge = null; else if (h.pos.y < h.ledge.y - 0.2) climbTo(h.ledge.L); } }
 function placeAtSpawn() {
   if (ED.on) return;   // building in the map editor: the editor keeps you where you are
-  const sp = S.spawnAt, [x, z] = sp ? [sp[0], sp[2]] : M.spawn[S.me.slot % 4], fy = sp ? sp[1] : M.spawnY ?? (M.yAt ? M.yAt(0, x, z) : 0); S.feetY = fy; ropes.reset(); S.perch = null; rig.rotation.y = sp ? 0 : M.spawnYaw || 0; S.yaw = rig.rotation.y; S.pitch = 0;   // (spawnYaw: a map can face the squad where it is going, as the cruise ship's fly-in)
+  const sp = S.spawnAt, [x, z] = sp ? [sp[0], sp[2]] : M.spawn[S.me.slot % 4], fy = sp ? sp[1] : M.spawnY ?? (M.yAt ? M.yAt(0, x, z) : 0); S.feetY = fy; ropes.reset(); S.perch = null; rig.rotation.y = M.spawnYaw || 0; S.yaw = rig.rotation.y; S.pitch = 0;   // (spawnYaw: a map can face the squad where it is going, as the cruise ship's fly-in)
     // terrorist players start inside
   if (S.mode === 'vr') { rig.position.y = fy; headWorld(); rig.position.x += x - head.pos.x; rig.position.z += z - head.pos.z; headWorld(); } else rig.position.set(x, fy, z);
 }
@@ -2184,7 +2184,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q248';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q249';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

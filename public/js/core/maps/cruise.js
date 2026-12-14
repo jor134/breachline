@@ -130,8 +130,9 @@ const upperDeck = (x, z) => x >= 22 && x <= BLOCK.x1 && z >= BLOCK.z0 && z <= BL
 // a flight: from its foot (z1) up one storey to its top landing (the last 15% of the run, at z0)
 const stairT = (st, z) => (st.z1 - z) / (st.z1 - st.z0), stairUp = (st, z) => Math.min(1, stairT(st, z) / 0.85) * H;
 const LI = { [FE]: 0, [F6]: 1, [F7]: 2, [FP]: 3, [FH]: 4 };
-// the fly-in: from far out over the sea, astern, to the hover over the well
-const FLY0 = [300, 50, 140], FLY1 = [110, 14, 40];
+// the fly-in: from far out over the sea off the ship's side, sliding in sideways with the helicopter's open left side (its door,
+// +z) toward the ship, so the squad sees the ship the whole way in (q249)
+const FLY0 = [120, 50, -300], FLY1 = [40, 14, -110];
 export const FLY = { T: 16, drop: 1.6,
   at(t) { const u = Math.min(1, Math.max(0, t / FLY.T)), e = 1 - (1 - u) ** 3, a = (1 - e) * (1 - e), b = 2 * (1 - e) * e; return [a * FLY0[0] + b * FLY1[0], a * FLY0[1] + b * FLY1[1], a * FLY0[2] + b * FLY1[2]]; },
   aboard: (x, z, y) => inHeli(x, z) && y > HELI.y - 1 };
@@ -204,11 +205,11 @@ const yAt = f => f * H;
 const sunDeck = (x, z) => inR(POOL, x, z) && !inWell(x, z);
 export default {
   id: 'cruise', name: 'CRUISE SHIP', op: 'Operation DEAD CALM', test: true, H, DOOR_H, YARD, layers: 5, layerFloor: [FE, F6, F7, FP, FH], maxDrop: 1.2, tods: ['night', 'dusk'],
-  spawn: SPAWN, spawnY: HELI.y, spawnYaw: Math.PI / 2, fly: FLY, exit: EXIT, breaker: BREAKER, cars: [], parked: [], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
+  spawn: SPAWN, spawnY: HELI.y, spawnYaw: Math.PI, fly: FLY, exit: EXIT, breaker: BREAKER, cars: [], parked: [], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvts: HVTS, veg: null, counts: { s: 18, c: 8, b: 3 }, time: 1200, patrolMax: 16,
   stairs: STAIRS.map(st => ({ x0: st.x0, z0: st.z0, x1: st.x1, z1: st.z1, yb: st.b * H, n: st.n })), holes: [[F7, [ATRIUM.x0, ATRIUM.z0, ATRIUM.x1, ATRIUM.z1]]],
   foot: BLOCK, bombMust: BOMB_MUST, civMust: CIV_MUST, ropes: ROPES, yAt,
-  lobby: { x: 28, y: HELI.y + 1.4, z: -6.1, tx: 28, tz: -6.1 },
+  lobby: { x: 28, y: HELI.y + 1.4, z: -5.0, tx: 28, tz: -7.5 },   // (in the door: you face out of it, at the ship, when you start)
   story: ["Mid-ocean, 2 a.m. Pirates came up the side of the MS Locker from fast", "boats and herded the passengers into the theatre. Charges are set in the", "engine room. The captain of the pirates has the stage."],
   brief: ['Pirates hold the MS Locker of Davy Jones Cruises: 8 hostages, 3 charges in the engine room, their captain.', 'Fast-rope from the helicopter into the pool deck\'s open well, then down a stair house into the ship.',
     'The passengers are in the theatre, forward on the main deck; the captain is on its stage. The engine room is one deck down from the theatre foyer.', 'Back to the rope under the helicopter to leave.'],
