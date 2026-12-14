@@ -4,7 +4,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid } from '../mats.js';
 import { ObfLoader } from '../store/obf.js';
 import { TRUCK, makeTruck, truckAt } from '../truck.js';
-import { STACKS, PADS, CL, CH, CW, HULL, GANGWAYS, DECK_CRANES, DC_Z, H as MH, LAND, RTG, TRUCKS, FLOODS, OPS, EXIT } from '../core/maps/terminal.js';
+import { STACKS, PADS, CL, CH, CW, HULL, GANGWAYS, DECK_CRANES, DC_Z, H as MH, LAND, RTG, TRUCKS, FLOODS, OPS, EXIT, LINING } from '../core/maps/terminal.js';
 
 // Container skins: one photo atlas (models/props/containers.jpg, built by tools/container_tex.py), eight colours in rows of 256 px.
 // Each row: long side (u 0..0.625), door end (0.625..0.75), roof (0.75..1). All containers share one material, so one draw call.
@@ -59,6 +59,9 @@ export default {
   outer: w => w.f >= 2 ? 'shipwhite' : 'cladding',
   // (q245: the game's own walls are drawn on every storey, just inside the model's: the model's upper storey is open in places)
   door: d => d.f >= 2 ? 'steel' : 'door',
+  // q252: the deckhouse's outside walls are the model's: the game's own there (on its 0.5 m grid, a little inside them) are not
+  // drawn; scenery lines the band between them (LINING), with the doors' and windows' reveals
+  skipWall: w => w.f >= 2 && !!w.ext,
   contDoor: d => 'cd' + colourOf(STACKS.indexOf(PADS[d.pad].s), 0),
   mats(M) {
     if (M.cont) return;
@@ -67,6 +70,7 @@ export default {
     M.cont = S(ct, 'satin');
     // the padlocked containers' door leaves: each leaf shows the left half of its colour's door end
     for (let k = 0; k < NCONT; k++) { const t = ct.clone(), [v0, v1] = CROW(k); t.repeat.set(128 / 2048, v1 - v0); t.offset.set(0.625, v0); M['cd' + k] = S(t, 'satin'); }
+    M.deckplate = sheen({ color: 0x5a1414 }, 'matte');
     Object.assign(M, {
       asphalt: S(tex('#3b3c3e', 9000), 'matte'), concrete: S(tex('#8d8a84', 4000, grid(2, 2, 'rgba(40,38,34,0.35)')), 'stone'), deck: S(tex('#5a5f63', 3000, grid(1, 6, 'rgba(0,0,0,0.25)')), 'satin'),
       hull: S(tex('#1d2836', 900), 'paint'), boot: S(tex('#6e1f1c', 500), 'paint'), shipwhite: S(tex('#e3e1db', 600, grid(1, 3, 'rgba(0,0,0,0.12)')), 'paint'),
@@ -82,6 +86,17 @@ export default {
   },
   look(night, nvg, wx) { if (skyline) skyline.color.set(nvg ? 0x6dff7a : wx === 'clear' ? 0xffffff : 0x9a9aa2); },
   scenery({ b, hills, hillM, THREE, H, YARD, ALL, root }) {
+    // the deckhouse lining: from each model wall's inside face to 10 cm inside the game's line, floor to the floor above (the top
+    // storey to under its roof), cut at each door and window; a threshold plate in each doorway
+    for (const [f, ax, m, g, a0, a1, ops] of LINING) { const y = f * MH, top = f >= 5 ? y + MH - 0.08 : y + MH, inw = g > m ? 1 : g < m ? -1 : (m > 50 ? -1 : 1);
+      const c0 = Math.min(m, g + inw * 0.1), c1 = Math.max(m, g + inw * 0.1);
+      const bx = (u0, u1, y0, y1) => { if (u1 - u0 < 0.005 || y1 - y0 < 0.005) return; ax === 'x' ? b('plaster').box(c0, c1, y0, y1, u0, u1, ALL, 1) : b('plaster').box(u0, u1, y0, y1, c0, c1, ALL, 1); };
+      const cuts = ops.map(([u0, u1, v0, v1]) => [u0, u1, y + v0, y + v1]).sort((p, q) => p[0] - q[0]); let u = a0;
+      for (const [u0, u1, v0, v1] of cuts) { bx(u, u0, y, top); bx(u0, u1, y, v0); bx(u0, u1, v1, top); u = u1;
+        if (v0 - y < 0.01) ax === 'x' ? b('steel').box(c0, c1, y - 0.03, y + 0.01, u0, u1, ALL, 1) : b('steel').box(u0, u1, y - 0.03, y + 0.01, c0, c1, ALL, 1); }
+      bx(u, a1, y, top); }
+    // a deck plate a little under the hatch tops the length of the hull: nothing to see through where the model's plates do not meet
+    { const y = 2 * MH - 0.05; b('deckplate').box(HULL.x0, HULL.x1, y - 0.02, y, HULL.z0 + 0.05, HULL.z1 - 0.05, 'Y', 1); }
     const box = (m, x0, x1, y0, y1, z0, z1, faces = ALL, s = 0.5) => b(m).box(x0, x1, y0, y1, z0, z1, faces, s);
     // a container box in colour k: sides from the photo of a long side (a 20 ft box shows half of it), ends a door, the top its roof
     const cbox = (k, x0, x1, y0, y1, z0, z1, faces = ALL) => {

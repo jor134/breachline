@@ -40,12 +40,14 @@ GUT = [(47.9 + G, 58.79 - G, DECK - 0.1, DECK + H - 0.05, -29.67 + G, -6.49 - G)
 DOOR_H = 2.15
 WIN = (DECK + 3 * H + 0.95, DECK + 3 * H + 2.75)
 LASHX = [-33.92, -21.5, -9.1, 3.31, 15.72, 28.13, 60.08, 72.15, 84.55, 96.96, 109.37, 121.78, 134.2, 146.61]   # game x of the lashing bridges
-OPEN = [(58.45, 59.1, DECK, DECK + DOOR_H, -18.6, -17.4),                                                     # the deck storey, fore
-        (49.4, 50.6, DECK, DECK + DOOR_H, -29.98, -29.38), (49.4, 50.6, DECK, DECK + DOOR_H, -6.79, -6.19),     # and its sides
+OPEN = [(58.3, 59.1, DECK + 0.03, DECK + DOOR_H, -18.6, -17.4),                                                     # the deck storey, fore
+        (49.4, 50.6, DECK + 0.03, DECK + DOOR_H, -29.98, -29.38), (49.4, 50.6, DECK + 0.03, DECK + DOOR_H, -6.79, -6.19),     # and its sides
         (58.6, 59.3, *WIN, -22.9, -13.3), (53.6, 58.2, *WIN, -23.95, -23.35), (53.6, 58.2, *WIN, -12.81, -12.21),   # the bridge's windows
-        (39.9, 42.2, DECK - 0.1, DECK + 2.6, -33.6, -30.2), (39.9, 42.2, DECK - 0.1, DECK + 2.6, -6.2, -2.6)]   # the walkways' doorways
-OPEN += [(x0, x1, DECK - 0.1, DECK + 1.3, z0, z1) for x0, x1 in ((42.7, 43.2), (58.3, 59.2)) for z0, z1 in ((-33.3, -29.75), (-6.41, -2.85))]   # the curb and rail across the walkway ends by the deckhouse
-OPEN += [(x - 0.45, x + 0.45, DECK - 0.1, DECK + 2.6, z0, z1) for x in LASHX for z0, z1 in ((-33.6, -29.95), (-6.2, -2.55))]
+        (39.9, 42.2, DECK + 0.03, DECK + 2.6, -33.6, -30.2), (39.9, 42.2, DECK + 0.03, DECK + 2.6, -6.2, -2.6)]   # the walkways' doorways (q252: not the deck under them)
+OPEN += [(x0, x1, DECK + 0.03, DECK + 1.3, z0, z1) for x0, x1 in ((42.7, 43.2), (58.3, 59.2)) for z0, z1 in ((-33.3, -29.75), (-6.41, -2.85))]   # the curb and rail across the walkway ends by the deckhouse
+# q252: the lashing bridges (the red frames across the deck every bay) gone altogether, from just over the deck up, between the
+# ship's sides (he asked for them out; the deck under them stays)
+OPEN += [(x - 0.5, x + 0.5, DECK + 0.03, DECK + 5.0, -34.05, -2.1) for x in LASHX]
 CUTS = [] if os.environ.get('NOCUT') else GUT + OPEN
 SOLID_SRC = 'public/js/core/maps/terminal-solids.js'      # what is left standing on the deck, as collision boxes (written below)
 def clip(poly, ax, v, keep_hi):
