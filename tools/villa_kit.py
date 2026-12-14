@@ -56,10 +56,41 @@ SCXZ, SCY = 1.375, 1.15
 # q251: the whole stairwell (both lanes, the half landing), through the living floor's slab and the bedroom floor's: the flights
 # themselves are the floor there (he walked through slab left over the stair)
 # (all but the strip where the east lane's flight arrives, x 14.08.. z ..14.8 in the game: that strip is each floor's top step)
-SLABCUT = (9.15, 10.06, 9.5, 13.3, -0.45, 0.05)
-SLABCUT2 = (9.15, 10.06, 9.5, 13.3, 2.7, 3.3)
-SLABCUT3 = (10.06, 11.05, 10.57, 13.3, -0.45, 0.05)
-SLABCUT4 = (10.06, 11.05, 10.57, 13.3, 2.7, 3.3)
+# q253: from where each flight's first tread is off the floor (from the ends of the treads the floor led onto them), and cut
+# exactly (the floors' big faces ran through the stairwell, their middles outside it, so they stayed: the shard of floor)
+SLABCUT = (9.15, 10.06, 9.643, 13.3, -0.45, 0.05)
+SLABCUT2 = (9.15, 10.06, 9.643, 13.3, 3.0, 3.3)   # (from 3.0: the top treads, 2.94, are floor)
+SLABCUT3 = (10.06, 11.05, 10.84, 13.3, -0.45, 0.05)
+SLABCUT4 = (10.06, 11.05, 10.0, 13.3, 3.0, 3.3)
+EXACT = [(b[0] * K, b[1] * K, b[4], b[5], b[2] * K, b[3] * K) for b in (SLABCUT, SLABCUT2, SLABCUT3, SLABCUT4)]   # game frame: x0 x1 y0 y1 z0 z1
+def clip(poly, ax, v, keep_hi):
+    out = []; n = len(poly)
+    for k in range(n):
+        a, b = poly[k], poly[(k + 1) % n]; ia, ib = (a[ax] >= v) == keep_hi, (b[ax] >= v) == keep_hi
+        if ia: out.append(a)
+        if ia != ib: t = (v - a[ax]) / (b[ax] - a[ax]); out.append(a + (b - a) * t)
+    return out
+def outside(tri, box):   # the parts of a triangle (rows: position, normal, uv) outside a box
+    x0, x1, y0, y1, z0, z1 = box; res = []
+    for planes in ([(0, x0, False)], [(0, x1, True)], [(0, x0, True), (0, x1, False), (1, y0, False)], [(0, x0, True), (0, x1, False), (1, y1, True)],
+                   [(0, x0, True), (0, x1, False), (1, y0, True), (1, y1, False), (2, z0, False)], [(0, x0, True), (0, x1, False), (1, y0, True), (1, y1, False), (2, z1, True)]):
+        poly = list(tri)
+        for ax, v, hi in planes:
+            poly = clip(poly, ax, v, hi)
+            if len(poly) < 3: break
+        if len(poly) >= 3: res += [np.array([poly[0], poly[k], poly[k + 1]]) for k in range(1, len(poly) - 1)]
+    return res
+def cut_exact(G, UV, I, NR):
+    T = np.concatenate([G, NR, UV], axis=1)[I]; touched = False
+    for bx in EXACT:
+        P = T[:, :, :3]; lo, hi = P.min(1), P.max(1); x0, x1, y0, y1, z0, z1 = bx
+        hit = (hi[:, 0] > x0) & (lo[:, 0] < x1) & (hi[:, 1] > y0) & (lo[:, 1] < y1) & (hi[:, 2] > z0) & (lo[:, 2] < z1)
+        if not hit.any(): continue
+        touched = True; part = [t for i in np.nonzero(hit)[0] for t in outside(T[i], bx)]
+        part = [t for t in part if np.linalg.norm(np.cross(t[1, :3] - t[0, :3], t[2, :3] - t[0, :3])) > 1e-8]
+        T = np.concatenate([T[~hit]] + ([np.array(part)] if part else []))
+    if not touched: return G, UV, I, NR
+    return T[:, :, :3].reshape(-1, 3), T[:, :, 6:8].reshape(-1, 2), np.arange(len(T) * 3).reshape(-1, 3), T[:, :, 3:6].reshape(-1, 3)
 # and the garage's doorway (the model hangs plaster in it, behind its door)
 CUTS = [SLABCUT, SLABCUT2, SLABCUT3, SLABCUT4, (0.7, 5.66, 14.8, 15.3, -3.3, -0.3)]
 # q251: the pool's concrete basin, under its coping (the game draws a deep one: the basement's windows look into it)
@@ -134,6 +165,9 @@ def walk(i, W):
                 G = G - [mid[0], foot, mid[2]]; G = G * sc + [mid[0], foot, mid[2]]
                 NR = NR / sc; NR /= np.maximum(np.linalg.norm(NR, axis=1, keepdims=True), 1e-12)
             UV = acc(p['attributes']['TEXCOORD_0']).astype(np.float64) if 'TEXCOORD_0' in p['attributes'] else np.zeros((len(G), 2))
+            if not name.startswith('Stair'):
+                G, UV, I, NR = cut_exact(G, UV, I, NR)
+                if not len(I): continue
             parts.setdefault(mi, []).append((G, UV, I, NR, name))
             T = G[I]
             if mname == 'Water': waterT.append(T)
@@ -157,7 +191,7 @@ for key, lst in parts.items():
         cs = CS * (2.0 if FOLIAGE.match(name) else 0.4 if SCALE.match(name) else 1.0)
         # (not the planting: its leaves are cut out of their texture, and moving their corners showed the texture's blue ground)
         # (q251: not the dining chairs: he wants them as modelled, to check them for holes)
-        if n > 200 and not FOLIAGE.match(name) and not name.startswith('DiningTable') and (ext < BIG or name.startswith('rock')):
+        if n > 200 and not FOLIAGE.match(name) and not name.startswith(('DiningTable', 'Stair')) and (ext < BIG or name.startswith('rock')):
             ck = np.c_[np.floor(G / cs), np.floor(UV * 6)].astype(np.int64); _, first, inv = np.unique(ck, axis=0, return_index=True, return_inverse=True)
             I2 = inv.reshape(-1)[I]; ok = (I2[:, 0] != I2[:, 1]) & (I2[:, 1] != I2[:, 2]) & (I2[:, 0] != I2[:, 2]); I2 = I2[ok]
             cnt = np.bincount(inv.reshape(-1))[:, None]

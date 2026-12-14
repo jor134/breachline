@@ -146,7 +146,7 @@ export default {
   tick(dt) { if (!fire) return; fire.t += dt; const t = fire.t;
     fire.cards.forEach((m, i) => { m.scale.y = 0.85 + 0.25 * Math.sin(t * (7 + i * 2.3) + i) * Math.sin(t * 3.1 + i * 1.7); m.scale.x = 1 + 0.08 * Math.sin(t * 5 + i); m.position.y = 0.22 * m.scale.y; });
     fire.light.intensity = 1.9 + 0.5 * Math.sin(t * 11) * Math.sin(t * 6.3) + 0.2 * Math.sin(t * 23); },
-  scenery({ b, hills, hillM }) {
+  scenery({ b, hills, hillM, ALL }) {
     const flat = (m, x0, x1, z0, z1, y, s = 0.2) => b(m).quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], s);
     // beside and over the front door, where the model's own leaf was
     for (const [x0, x1, y0, y1] of FRONT.panels) b('walnut').box(x0, x1, y0, y1, FRONT.z0, FRONT.z1);
@@ -155,10 +155,11 @@ export default {
     // the deep pool: its basin (walls and floor in mosaic, from the coping down) and its water as a body, the basement's windows
     // on its south side
     { const P = POOL, top = -0.04, t = 0.12;
-      b('mosaic').box(P.x0 - t, P.x0, P.y0 - t, top, P.z0 - t, P.z1 + t, 'X', 1); b('mosaic').box(P.x1, P.x1 + t, P.y0 - t, top, P.z0 - t, P.z1 + t, 'x', 1);
-      b('mosaic').box(P.x0, P.x1, P.y0 - t, top, P.z0 - t, P.z0, 'Z', 1); b('mosaic').box(P.x0, P.x1, P.y0 - t, P.y0, P.z0, P.z1, 'Y', 1);
-      b('mosaic').box(P.x0, P.x1, P.y1 + 0.02, top, P.z1, P.z1 + 0.05, 'z', 1);
-      b('deepwater').box(P.x0 + 0.01, P.x1 - 0.01, P.y0 + 0.01, P.y1, P.z0 + 0.01, P.z1 - 0.01, 'xXyzZ', 1); }
+      // (q253: solid walls, every face: seen from outside, a one-sided wall let you see through the infinity edge to the far side)
+      b('mosaic').box(P.x0 - t, P.x0, P.y0 - t, top, P.z0 - t, P.z1, ALL, 1); b('mosaic').box(P.x1, P.x1 + t, P.y0 - t, top, P.z0 - t, P.z1, ALL, 1);
+      b('mosaic').box(P.x0, P.x1, P.y0 - t, top, P.z0 - t, P.z0, ALL, 1); b('mosaic').box(P.x0, P.x1, P.y0 - t, P.y0, P.z0, P.z1, ALL, 1);
+      // (the water stops short of the basement's glass and the walls: faces a few mm apart flickered)
+      b('deepwater').box(P.x0 + 0.03, P.x1 - 0.03, P.y0 + 0.03, P.y1, P.z0 + 0.03, P.z1 - 0.08, 'xXyzZ', 1); }
     // the land round the model's plot: the hillside behind and to the sides, a little under the model's own ground
     flat('lawn', -300, 300, -300, 41.3, -3.45, 0.05);   // under it all: no sky through the gaps at the model's ragged edges
     flat('lawn', -300, 300, -300, -21.7, -1.35, 0.05); flat('lawn', -300, -13.4, -21.7, 41.3, -3.3, 0.05); flat('lawn', 34.4, 300, -21.7, 41.3, -1.0, 0.05);
