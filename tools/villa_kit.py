@@ -37,8 +37,8 @@ def stretch(G, NR, real):
     return G, NR
 CS, BIG, TILE = float(os.environ.get('CS', 0.035)), float(os.environ.get('BIG', 4.0)), 20.0
 # what goes: the car, the model's trees (positions kept for the game's own), the door leaves, the jars, the garage door
-DROP = re.compile(r'^(Porsche|Oak\+Tree|DogwoodTree|Bonsai|Door)(\.\d+)?_|Faucet1(\.\d+)?_(Spice|SpicyRack|Salt|Oregano|Cayenne|BlackPepper|Sink3Colander|Sink3Gird|Cable)|^Plane(\.\d+)?_synthetic_wood|^Cube\.(018_Chrome|021_Glass|023_Glass|023_Chrome|024_Chrome|024_Glass|018_Wood049)_|^Stair_WindowFrame_|^Cube\.014_(Wood049|Light)_')
-# (q262: and the stair's handrails, his call: the bar on its glass, the lit wooden rail on its wall)
+DROP = re.compile(r'^(Porsche|Oak\+Tree|DogwoodTree|Bonsai|Door)(\.\d+)?_|Faucet1(\.\d+)?_(Spice|SpicyRack|Salt|Oregano|Cayenne|BlackPepper|Sink3Colander|Sink3Gird|Cable)|^Plane(\.\d+)?_synthetic_wood|^Cube\.(018_Chrome|021_Glass|023_Glass|023_Chrome|024_Chrome|024_Glass|018_Wood049)_|^Stair_WindowFrame_|^Cube\.01[47]_(Wood049|Light)_')
+# (q262: and the stair's handrails, his call: the bar on its glass, the lit wooden rails on its wall, both flights)
 TREES = re.compile(r'^(Oak\+Tree|DogwoodTree|Bonsai)')
 # the model's basement under the house and the terrace: emptied (the game's rooms; the same footprint as BASE in
 # js/core/maps/villa.js, in the stretched frame, 10 cm in from its edges so the facades on them stay); the stair down stays.

@@ -1612,7 +1612,8 @@ function moveVR(dt) {
   if (!S.me.down && !S.fly) {
     if (Math.abs(R.sx) > 0.6 && !snapLatch) { snapLatch = true; headWorld(); const bx = head.pos.x, bz = head.pos.z; rig.rotation.y -= Math.sign(R.sx) * Math.PI / 6; headWorld(); rig.position.x += bx - head.pos.x; rig.position.z += bz - head.pos.z; }
     else if (Math.abs(R.sx) < 0.3) snapLatch = false;
-    const dz = Math.abs(L.sy) > 0.15 ? L.sy : 0, dx = Math.abs(L.sx) > 0.15 ? L.sx : 0;
+    // q263: a round dead zone of 0.25 (was 0.15 on each axis): a stick that rests a little off centre no longer walks on after it's let go
+    const lm = Math.hypot(L.sx, L.sy), dz = lm > 0.25 ? L.sy : 0, dx = lm > 0.25 ? L.sx : 0;
     if ((dx || dz) && !S.rope) { const sp = (Math.hypot(dx, dz) > 0.92 ? 3.4 : 2.3) * legMul() * (dragging() ? 0.5 : 1) * dt, s = Math.sin(head.yaw), c = Math.cos(head.yaw); rig.position.x += (-s * -dz + c * dx) * sp; rig.position.z += (-c * -dz - s * dx) * sp; }
   }
 }
@@ -1624,7 +1625,7 @@ function watchMove(dt) {
   const L = hands[0].in, R = hands[1].in;
   if (Math.abs(R.sx) > 0.6 && !snapLatch) { snapLatch = true; headWorld(); const bx = head.pos.x, bz = head.pos.z; rig.rotation.y -= Math.sign(R.sx) * Math.PI / 6; headWorld(); rig.position.x += bx - head.pos.x; rig.position.z += bz - head.pos.z; }
   else if (Math.abs(R.sx) < 0.3) snapLatch = false;
-  const dz = Math.abs(L.sy) > 0.15 ? -L.sy : 0, dx = Math.abs(L.sx) > 0.15 ? L.sx : 0, up = Math.abs(R.sy) > 0.3 && Math.abs(R.sx) < 0.5 ? -R.sy : 0;
+  const lm = Math.hypot(L.sx, L.sy), dz = lm > 0.25 ? -L.sy : 0, dx = lm > 0.25 ? L.sx : 0, up = Math.abs(R.sy) > 0.3 && Math.abs(R.sx) < 0.5 ? -R.sy : 0;
   const sp = (Math.hypot(dx, dz) > 0.92 ? 9 : 4) * dt; v2.set(0, 0, -1).applyQuaternion(head.quat); v3.set(1, 0, 0).applyQuaternion(head.quat).setY(0).normalize();
   rig.position.addScaledVector(v2, dz * sp).addScaledVector(v3, dx * sp); rig.position.y += up * 3 * dt;
   rig.position.y = Math.max(-1, Math.min(60, rig.position.y)); S.feetY = rig.position.y;
@@ -2184,7 +2185,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q262';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q263';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
