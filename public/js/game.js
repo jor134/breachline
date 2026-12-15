@@ -171,10 +171,13 @@ const loadScr = (() => {
   const vid = document.createElement('video'); vid.muted = true; vid.playsInline = true; vid.preload = 'auto'; vid.crossOrigin = 'anonymous';
   const vt = new THREE.VideoTexture(vid); vt.colorSpace = THREE.SRGBColorSpace;
   const film = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.9), new THREE.MeshBasicMaterial({ map: vt, ...top, opacity: 0 })); film.position.set(0, 0.1, -1.3); film.renderOrder = 1e6 + 1; film.visible = false; g.add(film);
-  g.visible = false; camera.add(g); let last = '';
+  // q279: fixed in the room, not on your face: it hangs in the play space (the rig) where you were looking when it came up, so you can
+  // look round it and it doesn't swing with your head (it followed the head before, which made people queasy)
+  g.visible = false; rig.add(g); let last = '';
+  const anchor = () => { camera.updateMatrix(); g.position.copy(camera.position); g.rotation.set(0, new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y, 0); };
   return { vid, film(on, dt) { const m = film.material; m.opacity = on ? Math.min(1, m.opacity + dt * 2) : 0; film.visible = on; if (on) { pl.position.y = -0.5; pl.scale.setScalar(0.55); } },
     banner(on, dt) { const m = ban.material; m.opacity = on ? Math.min(1, m.opacity + dt * 1.5) : 0; ban.visible = on; pl.position.y = on ? -0.4 : 0; pl.scale.setScalar(on ? 0.7 : 1); },
-    set(on, a = '', b = '') { g.visible = on; if (!on) return; const k = a + '|' + b; if (k === last) return; last = k; const c = cv.getContext('2d');
+    set(on, a = '', b = '') { if (on && !g.visible) anchor(); g.visible = on; if (!on) return; const k = a + '|' + b; if (k === last) return; last = k; const c = cv.getContext('2d');
     c.clearRect(0, 0, 1024, 256); c.textAlign = 'center'; c.fillStyle = '#e8eef5'; c.font = 'bold 72px sans-serif'; c.fillText(a, 512, 105); c.fillStyle = '#9fb3c8'; c.font = '44px sans-serif'; c.fillText(b, 512, 190); tx.needsUpdate = true; } };
 })();
 function loadScreen(dt = 0.016) {
@@ -469,7 +472,10 @@ function placeAtSpawn() {
   if (ED.on) return;   // building in the map editor: the editor keeps you where you are
   const sp = S.spawnAt, [x, z] = sp ? [sp[0], sp[2]] : M.spawn[S.me.slot % 4], fy = sp ? sp[1] : M.spawnY ?? (M.yAt ? M.yAt(0, x, z) : 0); S.feetY = fy; ropes.reset(); S.perch = null; rig.rotation.y = M.spawnYaw || 0; S.yaw = rig.rotation.y; S.pitch = 0;   // (spawnYaw: a map can face the squad where it is going, as the cruise ship's fly-in)
     // terrorist players start inside
-  if (S.mode === 'vr') { rig.position.y = fy; headWorld(); rig.position.x += x - head.pos.x; rig.position.z += z - head.pos.z; headWorld(); } else rig.position.set(x, fy, z);
+  // q279: in the headset the whole play space is turned so that the way you are looking is the mission's start direction (toward the
+  // house; it was the rig alone that turned, so you faced wherever you happened to be looking, often the road)
+  if (S.mode === 'vr') { rig.rotation.y = (M.spawnYaw || 0) - new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y; S.yaw = rig.rotation.y;
+    rig.position.y = fy; headWorld(); rig.position.x += x - head.pos.x; rig.position.z += z - head.pos.z; headWorld(); } else rig.position.set(x, fy, z);
 }
 
 // ---------- effects ----------
@@ -2218,7 +2224,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q279';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q280';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

@@ -267,6 +267,9 @@ def flat(x0, x1, z0, z1, y, up, mat):
     parts.setdefault(mi, []).append((G, UV, I, NR, 'StairLiner'))
 flat(12.8, 14.08, 13.49, 13.65, 3.2, True, 'TilesTravertine')
 flat(12.8, 14.08, 13.49, 13.65, 3.09, False, 'Plaster')
+# q279: and the upstand's whole underside, 2 mm under the model's own ceiling (the cut left it open in slivers along its length: from
+# the hall below the ceiling showed a slot into the upstand)
+flat(9.81, 14.08, 13.49, 13.823, 3.088, False, 'Plaster')
 print(len(parts), 'materials,', sum(len(I) for v in parts.values() for _, _, I, _n, _m in v), 'triangles kept')
 
 # ---- simplify: furniture, fittings and planting clustered; the building keeps its own geometry ----
