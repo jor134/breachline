@@ -3,16 +3,19 @@
 // - Before VR starts: if this browser cannot scale the viewport per frame (Quest Browser 35+ can), the dynamic step below has
 //   nothing to work with, so the render target starts a little smaller instead (Quest 2 more than Quest 3).
 // - When VR starts: ask for 72 Hz (both headsets support it; Quest 3 could do 90, but 72 leaves headroom for the busy maps).
-// - Every frame: watch for dropped frames. A second with several drops lowers the render resolution a step (dynamic viewport
-//   scaling: the browser renders a smaller part of the same target and stretches it, no shader or texture changes, so the step
-//   itself costs nothing); eight clean seconds raise it a step again. Foveated rendering is set to its maximum as the session starts.
+// - Every frame: watch for late frames. A second with several lowers the render resolution a step (dynamic viewport scaling: the
+//   browser renders a smaller part of the same target and stretches it, no shader or texture changes, so the step itself costs
+//   nothing); eight clean seconds raise it a step again. Foveated rendering is set to its maximum as the session starts.
+//   q276: a frame counts as late past 1.1 frame times (15 ms at 72 Hz). It was 1.5 (21 ms), so a steady 50-60 fps (17-20 ms a
+//   frame, every one late) never counted and the resolution never came down. A step up that turns bad again within 4 s doubles
+//   the clean time the next step up needs (up to 32 s), so a scene on the edge settles instead of flipping every few seconds.
 //   Steps: 100%, 90%, 80%, 72%, 66% of the headset's normal resolution.
 export const SCALES = [1, 0.9, 0.8, 0.72, 0.66];
 
 export function makePerf(renderer) {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
   const P = { device: /Quest 2/.test(ua) ? 'quest2' : /Quest 3/.test(ua) ? 'quest3' : /Quest Pro/.test(ua) ? 'questpro' : 'other', level: 0, scale: 1, hz: 72,
-    vs: typeof XRView !== 'undefined' && !!XRView.prototype && 'requestViewportScale' in XRView.prototype, drops: 0, frames: 0, winT: 0, clean: 0, cool: 0, log: [] };
+    vs: typeof XRView !== 'undefined' && !!XRView.prototype && 'requestViewportScale' in XRView.prototype, drops: 0, frames: 0, winT: 0, clean: 0, cool: 0, upWait: 8, upT: -99, log: [] };
 
   // dynamic viewport scaling: three.js asks the layer for each eye's viewport once a frame; ask for the scaled one first
   if (typeof XRWebGLLayer !== 'undefined' && XRWebGLLayer.prototype && !XRWebGLLayer.prototype.__blScaled) {
@@ -28,7 +31,7 @@ export function makePerf(renderer) {
     // fixed foveated rendering: three.js only hands its foveation setting to a layer that already exists, and the layer is made
     // when the session starts, so it has to be set again now (OVR Metrics showed FOV 0 until this)
     try { renderer.xr.setFoveation(P.fov ?? 1); } catch (e) { }
-    P.level = 0; P.scale = 1; P.winT = 0; P.drops = 0; P.frames = 0; P.clean = 0; P.cool = 5;   // the first seconds in VR are loading hitches, not a slow scene
+    P.level = 0; P.scale = 1; P.winT = 0; P.drops = 0; P.frames = 0; P.clean = 0; P.cool = 5; P.upWait = 8; P.upT = -99; P.t = 0;   // the first seconds in VR are loading hitches, not a slow scene
     try { const rates = s.supportedFrameRates ? [...s.supportedFrameRates] : []; if (s.updateTargetFrameRate && rates.includes(72)) s.updateTargetFrameRate(72).catch(() => { }); } catch (e) { }
   };
   P.set = lv => { lv = Math.max(0, Math.min(SCALES.length - 1, lv)); if (lv === P.level) return; P.level = lv; P.scale = SCALES[lv]; P.log.push([Math.round(performance.now() / 1000), lv]); if (P.log.length > 20) P.log.shift(); console.info('[perf] resolution ' + Math.round(P.scale * 100) + '%'); };
@@ -36,7 +39,7 @@ export function makePerf(renderer) {
   P.tick = (dt, presenting) => {
     if (!presenting || !(dt > 0) || dt > 0.5) return;   // a long gap is a pause (menu, loading), not a slow frame
     const hz = renderer.xr.getSession && renderer.xr.getSession() && renderer.xr.getSession().frameRate || 72; P.hz = hz;
-    P.frames++; if (dt > 1.5 / hz) P.drops++; P.winT += dt; if (P.cool > 0) P.cool -= dt;
+    P.frames++; if (dt > 1.1 / hz) P.drops++; P.winT += dt; P.t = (P.t || 0) + dt; if (P.cool > 0) P.cool -= dt;
     if (P.winT < 1) return;
     // Foveation watchdog: OVR Metrics showed FOV 0 in the installed game (PERFORMANCE mode) while the browser showed 3, so the
     // setting is not always reaching the layer the headset draws from. Once a second, check that layer itself and put it back.
@@ -44,8 +47,8 @@ export function makePerf(renderer) {
       if (ly && 'fixedFoveation' in ly && Math.abs((ly.fixedFoveation ?? -1) - want) > 0.01) { const was = ly.fixedFoveation; ly.fixedFoveation = want; P.fovFix = (P.fovFix || 0) + 1; if (P.fovFix <= 3) console.info('[BL vr] foveation was ' + was + ' on the ' + (rs.layers ? 'projection layer' : 'base layer') + ', set to ' + want); }
       P.fovNow = ly && 'fixedFoveation' in ly ? ly.fixedFoveation : 'n/a'; P.fovLayer = rs && rs.layers ? 'proj' : 'base'; } catch (e) { }
     const bad = P.drops >= Math.max(3, P.frames * 0.05), clean = P.drops === 0;
-    if (P.cool <= 0 && bad) { P.set(P.level + 1); P.cool = 2; P.clean = 0; }
-    else if (clean) { if (++P.clean >= 8 && P.cool <= 0) { P.set(P.level - 1); P.clean = 0; P.cool = 2; } }
+    if (P.cool <= 0 && bad) { if (P.t - P.upT < 4) P.upWait = Math.min(32, P.upWait * 2); P.set(P.level + 1); P.cool = 2; P.clean = 0; }
+    else if (clean) { if (++P.clean >= P.upWait && P.cool <= 0 && P.level > 0) { P.set(P.level - 1); P.upT = P.t; P.clean = 0; P.cool = 2; } }
     else P.clean = 0;
     P.winT = 0; P.drops = 0; P.frames = 0;
   };
