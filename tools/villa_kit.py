@@ -37,8 +37,11 @@ def stretch(G, NR, real):
     return G, NR
 CS, BIG, TILE = float(os.environ.get('CS', 0.035)), float(os.environ.get('BIG', 4.0)), 20.0
 # what goes: the car, the model's trees (positions kept for the game's own), the door leaves, the jars, the garage door
-DROP = re.compile(r'^(Porsche|Oak\+Tree|DogwoodTree|Bonsai|Door)(\.\d+)?_|Faucet1(\.\d+)?_(Spice|SpicyRack|Salt|Oregano|Cayenne|BlackPepper|Sink3Colander|Sink3Gird|Cable)|^Plane(\.\d+)?_synthetic_wood|^Cube\.(018_Chrome|021_Glass|023_Glass|023_Chrome|024_Chrome|024_Glass|018_Wood049)_|^Stair_WindowFrame_|^Cube\.01[47]_(Wood049|Light)_')
+DROP = re.compile(r'^(Porsche|Oak\+Tree|DogwoodTree|Bonsai|Door)(\.\d+)?_|Faucet1(\.\d+)?_(Spice|SpicyRack|Salt|Oregano|Cayenne|BlackPepper|Sink3Colander|Sink3Gird|Cable)|^Plane(\.\d+)?_synthetic_wood|^Cube\.(018_Chrome|021_Glass|023_Glass|023_Chrome|024_Chrome|024_Glass|018_Wood049)_|^Stair_WindowFrame_')
 # (q262: and the stair's handrails, his call: the bar on its glass, the lit wooden rails on its wall, both flights)
+# q264: the lit wooden rails on the stairwell's wall (both flights) are pressed flat into the wall as plaster: the wall has no faces
+# behind them (taken off, they left black slots the length of the flights)
+RAILFLAT = re.compile(r'^Cube\.01[47]_(Wood049|Light)_')
 TREES = re.compile(r'^(Oak\+Tree|DogwoodTree|Bonsai)')
 # the model's basement under the house and the terrace: emptied (the game's rooms; the same footprint as BASE in
 # js/core/maps/villa.js, in the stretched frame, 10 cm in from its edges so the facades on them stay); the stair down stays.
@@ -119,6 +122,8 @@ NOTFLOOR = re.compile(r'^(Faucet|Sink|DiningTable|OutdoorDining|sunbed|Cylinder|
 # not solid: planting, water, rugs (flat on the floor), the glass (its own boxes)
 NOSOLID = re.compile(r'^(Bonsai|ferns|trop_leav|Water|Plane(\.\d+)?__0|DiningTable(\.\d+)?_DiningRug)')
 GLASSM = {'Glass', 'Glassend'}
+# q264: the building's walls (their faces that stand up) also get boxes of their own, from the faces alone: see WALLS below
+WALLM = {'Plaster', 'rock_wall_11_disp_2k', 'Concrete048'}
 FOLIAGE = re.compile(r'^(Bonsai|ferns|trop_leav|plants)')
 
 d = open(SRC, 'rb').read(); L = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + L]); B = d[20 + L + 8:]
@@ -146,7 +151,7 @@ def gwalk(i, W):
     for c in n.get('children', []): gwalk(c, W)
 for r in j['scenes'][0]['nodes']: gwalk(r, np.eye(4))
 GMID = {g: (a[0] / a[1], a[2]) for g, a in gsum.items()}
-parts = {}; solids = []; floorsT = []; glassT = []; trees = []; waterT = []
+parts = {}; solids = []; floorsT = []; glassT = []; trees = []; waterT = []; wallT = []
 def walk(i, W):
     n = j['nodes'][i]; W = W @ loc(n); name = n.get('name', '')
     if 'mesh' in n:
@@ -183,6 +188,9 @@ def walk(i, W):
                 G = G - [mid[0], foot, mid[2]]; G = G * sc + [mid[0], foot, mid[2]]
                 NR = NR / sc; NR /= np.maximum(np.linalg.norm(NR, axis=1, keepdims=True), 1e-12)
             UV = acc(p['attributes']['TEXCOORD_0']).astype(np.float64) if 'TEXCOORD_0' in p['attributes'] else np.zeros((len(G), 2))
+            if RAILFLAT.match(name):
+                G = G.copy(); G[:, 0] = 15.276; NR = np.tile([-1.0, 0.0, 0.0], (len(G), 1)); UV = G[:, [2, 1]] * 0.5
+                mi = next(q for q, m in enumerate(j['materials']) if m.get('name') == 'Plaster'); mname = 'Plaster'
             if not name.startswith('Stair'):
                 G, UV, I, NR = cut_exact(G, UV, I, NR)
                 if not len(I): continue
@@ -191,6 +199,7 @@ def walk(i, W):
             if mname == 'Water': waterT.append(T)
             if mname in GLASSM: glassT.append(T); continue
             if not NOSOLID.search(name): solids.append(T)
+            if mname in WALLM: wallT.append(T)
             if not NOTFLOOR.search(name): floorsT.append(T)
     for c in n.get('children', []): walk(c, W)
 for r in j['scenes'][0]['nodes']: walk(r, np.eye(4))
@@ -365,6 +374,26 @@ def merge(dct):
         else: M.append(b)
     return [[round(v, 2) for v in b] for b in M]
 BOX, GLB, FEN = merge(boxes), merge(gboxes), merge(fence)
+# q264: the walls' own boxes. The boxes above stand on floors, and a wall's cells often have none (the slab stops at the wall; over a
+# void, the stairwell's, there is none at all), and what is under 2.4 m lets shots through: shots and sight went through most of
+# the house's walls. Here every face of a wall that stands up fills its 5 cm cells, 10 cm slices; each cell's runs (40 cm or
+# more) are boxes that always stop shots and sight (the doorways and windows have no faces, so no boxes)
+occW = np.zeros((FNZ, FNX, NS), bool)
+for T in wallT:
+    n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); ln = np.linalg.norm(n, axis=1); up = np.abs(n[:, 1]) / np.maximum(ln, 1e-12) < 0.3
+    if not up.any(): continue
+    P = tri_samples(T[up], F * 0.5); i, k, ok = cells(P); s = np.clip(((P[:, 1] - Y0S) / SL).astype(int), 0, NS - 1); occW[k[ok], i[ok], s[ok]] = True
+wboxes = {}
+for k, i in zip(*np.nonzero(occW.any(axis=2))):
+    col = occW[k, i]; s = 0
+    while s < NS:
+        if not col[s]: s += 1; continue
+        e = s
+        while e + 1 < NS and (col[e + 1] or (e + 2 < NS and col[e + 2])): e += 1
+        if (e - s + 1) * SL >= 0.4: wboxes[(int(k), int(i), round(Y0S + s * SL, 1))] = round(Y0S + (e + 1) * SL, 2)
+        s = e + 1
+WAL = merge(wboxes)
+print(len(WAL), 'wall boxes')
 print(len(BOX), 'solid boxes,', len(GLB), 'glass boxes,', len(FEN), 'fence boxes')
 # walkable heights on a 0.25 m grid (the 5 cm cell at its middle), palette + run-length rows
 C = 0.25; NX, NZ = int((GX1 - GX0) / C), int((GZ1 - GZ0) / C); r = int(round(C / F))
@@ -405,6 +434,7 @@ open(SCENEJS, 'w').write('// Generated by tools/villa_kit.py from "Modern Coasta
     'export const PAL = ' + json.dumps(PAL, separators=(',', ':')) + ';\n'
     'export const HF = ' + json.dumps(rows, separators=(',', ':')) + ';\n'
     'export const BOXES = ' + json.dumps(BOX, separators=(',', ':')) + ';\n'
+    + 'export const WALLS = ' + json.dumps(WAL, separators=(',', ':')) + ';\n'
     'export const GLASS = ' + json.dumps(GLB, separators=(',', ':')) + ';\n'
     'export const FENCE = ' + json.dumps(FEN, separators=(',', ':')) + ';\n'
     'export const TREES = ' + json.dumps(TR, separators=(',', ':')) + ';\n')

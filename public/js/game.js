@@ -1991,8 +1991,14 @@ const exitMat = new THREE.MeshBasicMaterial({ color: 0x40ff80, transparent: true
 function buildExitMark() {   // a marked rectangle on the ground at the map's way out
   for (const c of [...exitMark.children]) { exitMark.remove(c); if (c.geometry) c.geometry.dispose(); }
   const E = M.exit, w = E.x1 - E.x0, d = E.z1 - E.z0;
-  for (const [x, z, sx, sz] of [[0, -d / 2, w, 0.08], [0, d / 2, w, 0.08], [-w / 2, 0, 0.08, d], [w / 2, 0, 0.08, d]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.01, sz), exitMat); b.position.set(x, 0.035, z); exitMark.add(b); }
-  exitTag.scale.set(1.6, 0.2, 1); exitTag.position.set(0, 2.2, M.id === 'mansion' ? -d / 2 + 0.3 : 0); exitMark.add(exitTag); exitMark.position.set((E.x0 + E.x1) / 2, E.y || 0, (E.z0 + E.z1) / 2);
+  const cx = (E.x0 + E.x1) / 2, cz = (E.z0 + E.z1) / 2, gy = M.yAt && E.y == null ? (x, z) => M.yAt(0, cx + x, cz + z) : () => E.y || 0;
+  // (q264: on a map whose ground isn't level, as the villa's street, each side in pieces that follow it: it stood in the air there)
+  for (const [x, z, sx, sz] of [[0, -d / 2, w, 0.08], [0, d / 2, w, 0.08], [-w / 2, 0, 0.08, d], [w / 2, 0, 0.08, d]]) {
+    const n = M.yAt && E.y == null ? 8 : 1;
+    for (let i = 0; i < n; i++) { const px = sx > sz ? x - sx / 2 + (i + 0.5) * sx / n : x, pz = sz > sx ? z - sz / 2 + (i + 0.5) * sz / n : z;
+      const b = new THREE.Mesh(new THREE.BoxGeometry(sx > sz ? sx / n + 0.02 : sx, 0.01, sz > sx ? sz / n + 0.02 : sz), exitMat); b.position.set(px, gy(px, pz) + 0.035, pz); exitMark.add(b); }
+  }
+  exitTag.scale.set(1.6, 0.2, 1); exitTag.position.set(0, gy(0, 0) + 2.2, M.id === 'mansion' ? -d / 2 + 0.3 : 0); exitMark.add(exitTag); exitMark.position.set(cx, 0, cz);
 }
 function placeMapProps() { const LT = M.laptop; laptop.g.visible = !!LT && !M.training; if (laptop.g.visible) { laptop.g.position.set(LT.x, LT.y, LT.z); laptop.g.rotation.y = Math.atan2(-(LT.sx - LT.x), -(LT.sz - LT.z)); } breaker.g.visible = !!M.breaker; if (M.breaker) { breaker.g.position.set(M.breaker.x, M.breaker.y, M.breaker.z); breaker.g.rotation.y = breakerFacing(M.breaker); } buildExitMark(); }
 // The panel's front is its +z: it turns to face away from the wall it hangs on (the nearest wall within 0.4 m at its height)
@@ -2185,7 +2191,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q263';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q264';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

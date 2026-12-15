@@ -9,7 +9,7 @@
 // Ways in: the front door off the garden steps; the garage's overhead door at street level; the service door at the house's
 // south-east corner; the terrace's glass door at the north-east corner; a balcony door upstairs.
 // Generic engine: ../level.js.
-import { HG, PAL, HF, BOXES, GLASS as PANES, FENCE, TREES } from './villa-scene.js';
+import { HG, PAL, HF, BOXES, WALLS, GLASS as PANES, FENCE, TREES } from './villa-scene.js';
 import { park, carBox } from './cars.js';
 // (doors 2.14 m: the model's frames stand that high; at 2.1 a slit showed over every leaf)
 export const H = 3.2, DOOR_H = 2.14;
@@ -112,6 +112,9 @@ const F = [
   [1, 21.53, 13.16, 22.08, 14.56, 0.65, 'ptable1', '-x'],
   // q251: the ensuite off the middle bedroom: a vanity, a toilet, a walk-in shower
   [1, 7.88, 10.72, 8.38, 11.62, 0.86, 'vanity', '+x'], [1, 8.55, 11.6, 9.0, 12.16, 0.8, 'toilet', '-z'], [1, 9.62, 11.12, 10.62, 12.18, 2.1, 'shower', '-z'],
+  // q264: an ensuite in the open room off the east bedroom (beside the stairwell): the shower and the toilet on its south wall, the vanity
+  // on its west wall
+  [1, 15.5, 15.8, 16.5, 16.8, 2.1, 'shower', '-z'], [1, 16.72, 16.24, 17.17, 16.8, 0.8, 'toilet', '-z'], [1, 15.5, 15.0, 16.0, 15.7, 0.86, 'vanity', '+x'],
 ];
 export const FURNITURE = F;
 // the sliding glass doors the squad uses (q227: a door the width of both panes made no sense): [floor, door x0, door x1 (the fixed
@@ -187,7 +190,9 @@ function floorAt(x, z, y) {
 const PLANT = TREES.map(([x, z, h], i) => h > 5 ? [x, z, ['palm_tree_1', 'palm_tree_2', 'palm_tree_3'][i % 3], 8 + (i % 3)] : h > 3 ? [x, z, 'pine_tree_1', 5] : null).filter(Boolean);
 export const VEG = { trees: PLANT.map((t, i) => [...t, i * 1.7]), shrubs: TREES.filter(t => t[2] <= 3).map(([x, z, h], i) => [x, z, ['bush_1', 'bush_2', 'bush_3'][i % 3], h]), pots: [] };
 // A model box you would stand on rather than walk into: its top is (about) a walkable surface over it.
-function underfoot(x0, x1, y1, z0, z1) {
+function underfoot(x0, x1, y0, y1, z0, z1) {
+  // q264: a wall up to the floor above is never one (its top reached that floor, so shots and sight went through most of the house's walls)
+  if (y1 - y0 > 1.8) return false;
   let top = -Infinity; const e = 0.03;
   for (const [x, z] of [[x0 + e, z0 + e], [x1 - e, z0 + e], [x0 + e, z1 - e], [x1 - e, z1 - e], [(x0 + x1) / 2, (z0 + z1) / 2]]) for (const h of hfAt(x, z)) if (h <= y1 + 0.3 && h > top) top = h;
   return top > -Infinity && y1 <= top + 0.1;
@@ -205,7 +210,9 @@ function extra({ boxes }) {
         if (z0 < c0) nx.push([xa, xb, y0, y1, z0, c0]); if (z1 > c1) nx.push([xa, xb, y0, y1, c1, z1]); if (y1 > b1) nx.push([xa, xb, b1, y1, Math.max(z0, c0), Math.min(z1, c1)]); }
       out = nx; }
     return out; };
-  for (const b of BOXES) for (const [x0, x1, y0, y1, z0, z1] of carve(b)) { if (underfoot(x0, x1, y1, z0, z1)) continue; box(y1 - y0 < 2.4 ? 'screen' : 'scene', x0, x1, y0, y1, z0, z1); }
+  for (const b of BOXES) for (const [x0, x1, y0, y1, z0, z1] of carve(b)) { if (underfoot(x0, x1, y0, y1, z0, z1)) continue; box(y1 - y0 < 2.4 ? 'screen' : 'scene', x0, x1, y0, y1, z0, z1); }
+  // q264: the walls' own boxes (from their faces): they always stop shots and sight
+  for (const b of WALLS) for (const [x0, x1, y0, y1, z0, z1] of carve(b)) box('scene', x0, x1, y0, y1, z0, z1);
   // (none left in the squad's doorways; drawn by the model, not as the game's own panes)
   for (const b of PANES) for (const [x0, x1, y0, y1, z0, z1] of carve(b)) box('glass', x0, x1, y0, y1, z0, z1, { horiz: x1 - x0 > z1 - z0, model: true });
   for (const [x0, x1, y0, y1] of FRONT.panels) box('scene', x0, x1, y0, y1, FRONT.z0, FRONT.z1);
@@ -219,6 +226,13 @@ function extra({ boxes }) {
   // in the basement the stair is closed underneath: the upper half of the flight (the east lane) and the half landing
   box('scene', 14.08, 15.37, -H, -1.4, 13.37, 17.01); box('scene', 12.88, 15.37, -H, -1.45, 16.94, 18.62);
 }
+// q264: standing height of a spot. Out of the house the ground is wherever it is (the street is 3 m under the living floor: the squad
+// and the exit stood in the air over it): the walkable surface there nearest the floor's height
+const yAt = (f, x, z) => {
+  if (inHouse(x, z) || inBase(x, z)) return f * H;
+  const s = surfaces(x, z); if (!s.length) return terrainY(z, x);
+  let best = s[0][0]; for (const [h] of s) if (Math.abs(h - f * H) < Math.abs(best - f * H)) best = h; return best;
+};
 export default {
   id: 'villa', name: 'VILLA', op: 'Operation SEA GLASS', test: true, H, DOOR_H, YARD, navR: 0.2, layers: 3, layerFloor: [-1, 0, 1], maxDrop: 1.2, tods: ['day', 'night'],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
@@ -228,7 +242,7 @@ export default {
   hint: 'Lights out: MAIN BREAKER in the basement plant room.',
   story: ['02:40. A ransom crew went over the wall of a villa on the coast road and', 'took the family and the staff. Three floors, a garage at street level, a', 'pool terrace behind. They have wired the house. Patrol is holding the street.'],
   brief: ['12 suspects hold 6 hostages over three floors. Three bombs. 14:00.', 'Ways in: front door up the garden steps, the garage door below it,', 'the service door at the side, the terrace. Shout first. Cuff everyone.'],
-  surfaces, floorRay, solidFloor, terrainY, floorAt, extra,
+  surfaces, floorRay, solidFloor, terrainY, floorAt, extra, yAt,
   indoor: (f, x, z) => f < 0 ? inBase(x, z) : inHouse(x, z), onStairs: inStair,
   inside: (x, z, y) => (inBase(x, z) && y < -0.3) || (inHouse(x, z) && y > -0.5 && y < 6.3), objective: (x, z) => inHouse(x, z) || inBase(x, z),
   roofY: (x, z) => inHouse(x, z) ? 6.4 : terrainY(z, x),
