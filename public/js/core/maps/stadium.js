@@ -177,7 +177,7 @@ function extra({ boxes, addDoor }) {
 const yAt = (f, x, z) => f > RF ? HELI.y : f * H;
 export default {
   id: 'stadium', name: 'STADIUM', op: 'Operation FINAL WHISTLE', test: true, H, DOOR_H, YARD, layers: 5, layerFloor: [0, FC, FS, RF, RF + 1], maxDrop: 3, tods: ['night', 'dusk'],
-  spawn: SPAWN, spawnY: HELI.y, fly: FLY, exit: EXIT, breaker: BREAKER, cars: [], parked: [], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
+  spawn: SPAWN, spawnYaw: Math.PI, spawnY: HELI.y, fly: FLY, exit: EXIT, breaker: BREAKER, cars: [], parked: [], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvts: HVTS, veg: null, counts: { s: 18, c: 8, b: 2 }, time: 1200, patrolMax: 16,
   stairs: [], holes: [[FS, [SHAFT.x0, SHAFT.top, SHAFT.x1, SHAFT.z1]]],
   foot: BLOCK, bombMust: BOMB_MUST, civMust: CIV_MUST, ropes: ROPES, yAt,
