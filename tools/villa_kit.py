@@ -203,6 +203,21 @@ def walk(i, W):
             if not NOTFLOOR.search(name): floorsT.append(T)
     for c in n.get('children', []): walk(c, W)
 for r in j['scenes'][0]['nodes']: walk(r, np.eye(4))
+# q266: the stairwell lined: plaster walls straight down from the living floor to the basement floor on the opening's three closed
+# sides (west, south, east; the north side is the way in, above and below). They hide the cut slab's edges
+# and the gaps round the basement's own stair room (holes he could see looking down). Game frame; they are walls (shots, walking).
+def liner(a0, a1, along, at, y0, y1, nrm):
+    if along == 'z': G = np.array([[at, y0, a0], [at, y0, a1], [at, y1, a1], [at, y1, a0]], float)
+    else: G = np.array([[a0, y0, at], [a1, y0, at], [a1, y1, at], [a0, y1, at]], float)
+    I = np.array([[0, 1, 2], [0, 2, 3]]) if np.dot(np.cross(G[1] - G[0], G[2] - G[0]), nrm) > 0 else np.array([[0, 2, 1], [0, 3, 2]])
+    NR = np.tile(np.array(nrm, float), (4, 1)); UV = np.c_[G[:, 0] + G[:, 2], G[:, 1]] * 0.5
+    mi = next(q for q, m in enumerate(j['materials']) if m.get('name') == 'Plaster')
+    parts.setdefault(mi, []).append((G, UV, I, NR, 'StairLiner')); T = G[I]; solids.append(T); wallT.append(T)
+# The south and east ones run on up to the bedroom floor's ceiling, 1.5 cm in front of the walls there (plain plaster, no windows),
+# so they also cover the gaps the cuts left at the bedroom floor's slab and at the foot of those walls.
+liner(13.5, 18.045, 'z', 12.82, -3.2, -0.005, (1, 0, 0))
+liner(12.82, 15.265, 'x', 18.045, -3.2, 6.25, (0, 0, -1))
+liner(13.6, 18.045, 'z', 15.265, -3.2, 6.25, (-1, 0, 0))
 print(len(parts), 'materials,', sum(len(I) for v in parts.values() for _, _, I, _n, _m in v), 'triangles kept')
 
 # ---- simplify: furniture, fittings and planting clustered; the building keeps its own geometry ----
