@@ -84,7 +84,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     lines.push('', 'Full list with links: breachline credits page.');
     U.prev = S.panel === 'start' || (S.panel === 'settings' && !S.menu) || ((S.panel === 'credits' || S.panel === 'tpad' || S.panel === 'privacy') && U.prev) ? 'start' : null;
     if (U.prev) { S.panel = 'credits'; placeBoard(); }   // (the test-mode pad, tpad, opens from these credits and comes back here)
-    panel.draw('CREDITS', 'Page ' + (U.page + 1) + ' of ' + pages + (DBG.on ? '   ·   build ' + DBG.build + (social.acct ? '   ·   account ' + social.acct : '') : ''), lines, [['NEXT PAGE', 'st:credits:' + (U.page + 1)], ['PRIVACY & MY DATA', 'st:privacy'], ['DEBUG: ' + (DBG.on ? 'ON' : 'OFF'), 'st:debug'], ...(DBG.on ? [['TEST MODE: ' + (!TEST.ok ? 'ENTER CODE' : TEST.off ? 'OFF' : 'ON'), 'st:tester']] : []), U.prev ? ['BACK', 'st:back'] : ['CLOSE', 'close']]);
+    panel.draw('CREDITS', 'Page ' + (U.page + 1) + ' of ' + pages + (DBG.on ? '   ·   build ' + DBG.build + (social.acct ? '   ·   account ' + social.acct : '') : ''), lines, [['NEXT PAGE', 'st:credits:' + (U.page + 1)], ['PRIVACY & MY DATA', 'st:privacy'], ['DEBUG: ' + (DBG.on ? 'ON' : 'OFF'), 'st:debug'], ...(DBG.on ? [['TEST MODE: ' + (!TEST.ok ? 'ENTER CODE' : TEST.off ? 'OFF' : 'ON'), 'st:tester']] : []), ...(DBG.on && unlock.devHave ? [['CREATOR UNLOCK: ' + (unlock.dev ? 'ON' : 'OFF'), 'st:creator']] : []), U.prev ? ['BACK', 'st:back'] : ['CLOSE', 'close']]);
   }
 
   // which edition this headset is running, on the start menu, so a developer unlock is never mistaken for the demo
@@ -319,7 +319,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     S.panel = 'tpad'; placeBoard(); panel.mesh.visible = true; if (panel.key === 'tpad' + U.tcode + msg) return;
     const g = panel.c.getContext('2d'); g.fillStyle = '#030c06'; g.fillRect(0, 0, 1024, 768); g.strokeStyle = '#a5823a'; g.lineWidth = 6; g.strokeRect(6, 6, 1012, 756);
     g.textAlign = 'center'; g.fillStyle = '#59ff8f'; g.font = 'bold 56px sans-serif'; g.fillText('TEST MODE', 512, 80);
-    g.fillStyle = '#dcc48f'; g.font = '28px sans-serif'; g.fillText(msg || 'Type the test code to see maps that are not released yet.', 512, 126);
+    g.fillStyle = '#dcc48f'; g.font = '28px sans-serif'; g.fillText(msg || 'Type the test code or the creator code to see maps that are not released yet.', 512, 126);
     g.fillStyle = '#ffd27d'; g.font = 'bold 64px monospace'; g.fillText(U.tcode.replace(/./g, '•') || '_', 512, 222);
     const B = [], key = (text, act, x, y, w, col) => B.push({ x, y, w, h: 74, text, act, col });
     ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'DEL', '0', 'CLEAR'].forEach((k, i) => key(k, k === 'DEL' ? 'st:tdel' : k === 'CLEAR' ? 'st:tclr' : 'st:tkey:' + k, 222 + (i % 3) * 200, 262 + Math.floor(i / 3) * 86, 180, k.length > 1 ? '#08160d' : '#5a4a1f'));
@@ -378,12 +378,14 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     else if (what === 'del') { U.code = U.code.slice(0, -1); showKeypad(''); }
     else if (what === 'new') { U.code = randomRoomCode(); U.created = U.code; showKeypad('New room' + (U.hostOpen ? ', open to terrorist players' : '') + ': tell your squad ' + U.code + '.'); }
     else if (what === 'back') { U.prev = null; if (U.started()) afterSet(); else U.home(); }
+    // creator unlock off: every lock, the mission chain and the test-map hiding are what everyone else sees; on: all open again
+    else if (what === 'creator') { unlock.setDevOff(unlock.dev); status(unlock.dev ? 'Creator unlock on: every mission is open, test maps included.' : 'Creator unlock off: you see what everyone else sees.'); if (S.net === 'online' && unlock.dev) sendTester(); showCredits(U.page); }
     else if (what === 'tester') { if (!TEST.ok) { U.tcode = ''; showTestPad(''); } else { TEST.setOff(!TEST.off); status(TEST.off ? 'Test mode off: you see what players see.' : 'Test mode on: maps marked TEST are in the mission list.'); showCredits(U.page); } }
     else if (what === 'tkey') { if (U.tcode.length < 12) U.tcode += arg; showTestPad(''); }
     else if (what === 'tdel') { U.tcode = U.tcode.slice(0, -1); showTestPad(''); }
     else if (what === 'tclr') { U.tcode = ''; showTestPad(''); }
     else if (what === 'tback') { U.tcode = ''; showCredits(U.page); }
-    else if (what === 'tgo') { if (U.tcode.length < 6) return showTestPad('The code has at least 6 digits.'), true; const c = U.tcode; U.tcode = ''; showTestPad('Checking...'); TEST.enter(c).then(j => { if (j.token) { status('Test mode on.'); if (S.net === 'online') sendTester(); showCredits(U.page); } else showTestPad(j.error || 'Could not check the code.'); }); }
+    else if (what === 'tgo') { if (U.tcode.length < 6) return showTestPad('The code has at least 6 digits.'), true; const c = U.tcode; U.tcode = ''; showTestPad('Checking...'); TEST.enter(c).then(j => { if (j.token) { status(j.dev ? 'Creator unlock on: every mission is open, test maps included.' : 'Test mode on.'); if (S.net === 'online') sendTester(); showCredits(U.page); } else showTestPad(j.error || 'Could not check the code.'); }); }
     else if (what === 'watch') { if (isRoomCode(U.code)) go(false, false, true); else showKeypad('The room code has six characters.'); }
     else if (what === 'join') { if (isRoomCode(U.code)) go(false, false); else showKeypad('The room code has six characters.'); }
     else if (what === 'qp') { clearTimeout(U.qpTimer); U.qpMsg = ''; U.qpStart = Date.now(); showQuick(); quickStep(); }

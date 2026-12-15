@@ -4,6 +4,7 @@
 // the demo plays, unless this device was unlocked for development with ?dev=<creator code> (checked by the Worker).
 import { STORE } from './config.js';
 import { MAPS } from '../core/level.js';
+import { TEST } from './tester.js';
 
 const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
 const skuOf = p => p && (p.itemId || p.sku || p.itemID);
@@ -16,12 +17,19 @@ const headsetId = () => { let d = get('ych_devid'); if (!d) { d = 'dev:' + [...c
 const PEND_DAYS = 14;
 
 export function makeUnlock() {
-  const U = { gate: STORE.gate === 'iap', listOk: false, owned: false, token: '', uid: '', devTok: get('bl_devtok') || '', dev: get('bl_dev') === '1', store: false, svc: null, price: '', err: '', platform: 'web', steamMe: null };
+  const U = { gate: STORE.gate === 'iap', listOk: false, owned: false, token: '', uid: '', devTok: get('bl_devtok') || '', devHave: get('bl_dev') === '1', store: false, svc: null, price: '', err: '', platform: 'web', steamMe: null };
+  // the creator unlock (every mission, test maps included) holds while this headset has it; CREDITS > DEBUG ON > CREATOR UNLOCK
+  // switches it off (bl_devoff) to see what everyone else sees, and back on
+  Object.defineProperty(U, 'dev', { get: () => U.devHave && get('bl_devoff') !== '1' });
+  U.setDevOff = off => { put('bl_devoff', off ? '1' : ''); if (!off) try { localStorage.removeItem('bl_devoff'); } catch (e) { } TEST.setOff(!!off); };
+  U.gotDev = j => { if (!j || !j.dev) return; put('bl_dev', '1'); put('bl_devtok', j.dev); U.devHave = true; U.devTok = j.dev; U.setDevOff(false); };
+  TEST.creator = () => U.dev;
+  TEST.gotDev = U.gotDev;
   U.ready = (async () => {
     const code = new URLSearchParams(location.search).get('dev');
-    if (code === 'off') { try { localStorage.removeItem('bl_dev'); localStorage.removeItem('bl_devtok'); localStorage.removeItem('bl_full'); } catch (e) { } U.dev = false; U.devTok = ''; history.replaceState(null, '', location.pathname); }   // ?dev=off: back to what a buyer sees
+    if (code === 'off') { try { localStorage.removeItem('bl_dev'); localStorage.removeItem('bl_devtok'); localStorage.removeItem('bl_full'); } catch (e) { } U.devHave = false; U.devTok = ''; history.replaceState(null, '', location.pathname); }   // ?dev=off: back to what a buyer sees
     else if (code) {
-      try { const r = await fetch('api/unlock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) }); if (r.ok) { const j = await r.json().catch(() => ({})); put('bl_dev', '1'); U.dev = true; if (j.dev) { put('bl_devtok', j.dev); U.devTok = j.dev; } } } catch (e) { }
+      try { const r = await fetch('api/unlock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) }); if (r.ok) { const j = await r.json().catch(() => ({})); U.gotDev(j); if (j.tt) TEST.take(j.tt); } } catch (e) { }
       history.replaceState(null, '', location.pathname);   // the code never stays in the address bar
     }
     // Steam (PC VR): the launcher opens the game with ?steam=<code> from /api/steam. Trade it for the account and the full-game

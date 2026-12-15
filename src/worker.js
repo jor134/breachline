@@ -78,7 +78,8 @@ export default {
       const body = await req.json().catch(() => ({})), want = env.CREATOR_CODE || '', got = typeof body.code === 'string' ? body.code : '';
       let diff = want.length === got.length && want.length > 0 ? 0 : 1; for (let i = 0; i < Math.min(want.length, got.length); i++) diff |= want.charCodeAt(i) ^ got.charCodeAt(i);
       await new Promise(r => setTimeout(r, 400));   // slows guessing
-      return diff ? json({ ok: false }, 403) : json({ ok: true, dev: await makeDevToken(env) });
+      // the creator code also brings a tester token, so test maps open in rooms too
+      return diff ? json({ ok: false }, 403) : json({ ok: true, dev: await makeDevToken(env), tt: socialSecret(env) && env.TEST_CODE ? await makeTesterToken(env) : '' });
     }
     // quest-store: accounts and friends (src/social.js). /api/me turns the full-game purchase token into a signed ticket.
     // Steam (PC VR): the launcher sends the Steam client's Web API ticket; the answer is a 5-minute code for the game page (src/social.js)
@@ -122,6 +123,8 @@ export default {
       if (!env.TEST_CODE || !social(env) || !socialSecret(env)) return json({ error: env.TEST_CODE && social(env) ? 'Test mode needs the SOCIAL_KEY secret' : 'Test mode is not set up' }, 503);   // (without a signing secret it handed out passes nothing could check)
       const ok = await social(env).fetch(new Request('https://social/internal/try', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ip: req.headers.get('cf-connecting-ip') || '' }) })).then(r => r.json()).catch(() => ({ ok: false }));
       if (!ok.ok) return json({ error: 'Too many tries today' }, 429);
+      // the CREATOR_CODE works here too: a tester token plus the creator unlock (every mission)
+      if (env.CREATOR_CODE && sameCode(String(b.code || ''), String(env.CREATOR_CODE))) return json({ token: await makeTesterToken(env), dev: await makeDevToken(env) });
       return sameCode(String(b.code || ''), String(env.TEST_CODE)) ? json({ token: await makeTesterToken(env) }) : json({ error: 'Wrong code' }, 403);
     }
     if (url.pathname === '/api/tester/check' && req.method === 'POST') { const b = await req.json().catch(() => ({})); const why = await testerWhy(env, b.token); return json({ ok: !why, why }); }
