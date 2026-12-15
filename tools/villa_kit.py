@@ -374,6 +374,17 @@ print('floors on', len(HFf), 'cells;', dropped, 'small patches dropped (counter 
 # step; after the patches above, so a counter top is gone before it can hide the floor under it)
 for c in list(HFf):
     hs = sorted(HFf[c]); HFf[c] = [h for a, h in enumerate(hs) if not (a + 1 < len(hs) and hs[a + 1] - h < 1.0)]
+# q273: the front steps up from the street (x 9..17.5, z 19.6..27.2): cells of a tread with no floor found (its foot row, round the
+# planting) fenced the steps off. Each takes the floor of the nearest cell with one along the slope (z), within a metre.
+_fill = 0
+for k in range(int((19.6 - GZ0) / F), int((27.2 - GZ0) / F)):
+    for i in range(int((9.0 - GX0) / F), int((17.5 - GX0) / F)):
+        c = k * FNX + i
+        if c in HFf: continue
+        for d in range(1, 21):
+            got = [HFf[(k + s) * FNX + i] for s in (d, -d) if 0 <= k + s < FNZ and (k + s) * FNX + i in HFf]
+            if got: HFf[c] = [min(min(g) for g in got)]; _fill += 1; break
+print(_fill, 'front-step cells given a floor')
 # collision per 5 cm cell: above each floor, whatever stands 0.3..1.75 m up blocks; up to its top (never through the floor above)
 boxes = {}; low = {}
 for c, fls in HFf.items():

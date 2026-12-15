@@ -238,8 +238,11 @@ function extra({ boxes }) {
       out = nx; }
     return out; };
   for (const b of BOXES) for (const [x0, x1, y0, y1, z0, z1] of carve(b)) { if (underfoot(x0, x1, y0, y1, z0, z1)) continue; box(y1 - y0 < 2.4 ? 'screen' : 'scene', x0, x1, y0, y1, z0, z1); }
-  // q264: the walls' own boxes (from their faces): they always stop shots and sight
-  for (const b of WALLS) for (const [x0, x1, y0, y1, z0, z1] of carve(b)) box('scene', x0, x1, y0, y1, z0, z1);
+  // q264: the walls' own boxes (from their faces): they always stop shots and sight. q273: only the house's and the basement's (in
+  // their footprints, 30 cm out): out in the garden they were the steps' risers too, and the front steps up from the street could
+  // not be climbed
+  const inFoot = (x0, x1, z0, z1) => [...HOUSE, ...BASE].some(r => x1 > r[0] - 0.3 && x0 < r[1] + 0.3 && z1 > r[2] - 0.3 && z0 < r[3] + 0.3);
+  for (const b of WALLS) for (const [x0, x1, y0, y1, z0, z1] of carve(b)) if (inFoot(x0, x1, z0, z1)) box('scene', x0, x1, y0, y1, z0, z1);
   // (none left in the squad's doorways; drawn by the model, not as the game's own panes)
   for (const b of PANES) for (const [x0, x1, y0, y1, z0, z1] of carve(b)) box('glass', x0, x1, y0, y1, z0, z1, { horiz: x1 - x0 > z1 - z0, model: true });
   for (const [x0, x1, y0, y1] of FRONT.panels) box('scene', x0, x1, y0, y1, FRONT.z0, FRONT.z1);
