@@ -221,6 +221,42 @@ export function loopVoice(name) {
   };
 }
 
+// A fire in 3D (q274: the villa's fireplace): synthesised, no recording. A 6 s loop made once: a low roar (brown noise), a soft hiss
+// that breathes, and crackles (bursts of a few sharp clicks, about nine a second, some loud pops). Its tail is crossfaded into its
+// head so it loops without a seam. Moved and set like loopVoice. Null until the audio is in.
+let fireBuf = null;
+function makeFireBuf() {
+  const sr = ctx.sampleRate, n = Math.floor(sr * 6), x = Math.floor(sr * 0.25), a = new Float32Array(n + x);
+  let br = 0, lp = 0, env = 0.5, envT = 0.5;
+  for (let i = 0; i < a.length; i++) {
+    const w = Math.random() * 2 - 1; br = (br + 0.02 * w) / 1.02; lp += (w - lp) * 0.08;
+    if (i % 2000 === 0) envT = 0.3 + Math.random() * 0.7; env += (envT - env) * 0.0004;
+    a[i] = br * 2.2 + (w - lp) * 0.035 * env;
+  }
+  for (let t = 0; t < a.length / sr; t += -Math.log(1 - Math.random()) / 9) {
+    const loud = Math.random() < 0.12 ? 0.9 : 0.15 + Math.random() * 0.35, clicks = 1 + Math.floor(Math.random() * 5);
+    for (let c = 0; c < clicks; c++) {
+      const i0 = Math.floor((t + Math.random() * 0.03) * sr), amp = loud * (0.4 + Math.random() * 0.6), dec = sr * (0.0006 + Math.random() * 0.0018);
+      for (let k = 0; k < dec * 6 && i0 + k < a.length; k++) a[i0 + k] += (Math.random() * 2 - 1) * amp * Math.exp(-k / dec);
+    }
+  }
+  const buf = ctx.createBuffer(1, n, sr), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = a[i] * 0.6;
+  for (let i = 0; i < x; i++) { const k = i / x; d[i] = (a[i] * k + a[n + i] * (1 - k)) * 0.6; }
+  return buf;
+}
+export function fireVoice() {
+  if (!ctx) return null; if (!fireBuf) fireBuf = makeFireBuf();
+  const g = ctx.createGain(), p = ctx.createPanner(), src = ctx.createBufferSource(), f = ctx.createBiquadFilter();
+  p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 1.2; p.rolloffFactor = 1.4; p.maxDistance = 40; g.gain.value = 0;
+  f.type = 'lowpass'; f.frequency.value = 9000;
+  src.buffer = fireBuf; src.loop = true; src.connect(f); f.connect(g); g.connect(p); p.connect(dry); src.start(0, Math.random() * 6);
+  return {
+    set(x, y, z, gain, muffle) { const t = ctx.currentTime; if (p.positionX) { p.positionX.setTargetAtTime(x, t, 0.03); p.positionY.setTargetAtTime(y, t, 0.03); p.positionZ.setTargetAtTime(z, t, 0.03); } else p.setPosition(x, y, z); g.gain.setTargetAtTime(gain, t, 0.15); f.frequency.setTargetAtTime(muffle ? 900 : 9000, t, 0.2); },
+    stop() { try { src.stop(); g.disconnect(); p.disconnect(); } catch (e) { } },
+  };
+}
+
 // ---- spoken lines (suspects, hostages, your own shout) through the browser's text-to-speech ----
 // Chrome-based browsers (the Quest's included) can leave the speech queue paused or stuck after the page enters VR, loses
 // focus or plays a long line, and then every later line waits silently behind it. So: unlock it on the first tap, resume a

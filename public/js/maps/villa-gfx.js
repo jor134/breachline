@@ -8,6 +8,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid, envMap, pbrMats, cheapGlass } from '../mats.js';
 import { ObfLoader } from '../store/obf.js';
 import { addScreen, screensTick, screensStop } from './screens.js';
+import { fireVoice } from '../audio.js';
 import { gfxMode } from '../store/gfxmode.js';
 import { H, FURNITURE, YARD, FRONT, POOL } from '../core/maps/villa.js';
 
@@ -160,10 +161,14 @@ export default {
     });
   },
   look(night) { for (const m of glowMats) m.emissiveIntensity = night ? 0.15 : 1; },
-  dispose() { screensStop(); },
+  dispose() { screensStop(); if (fire && fire.voice) { fire.voice.stop(); fire.voice = null; } },
   tick(dt, ctx) { screensTick(ctx && ctx.head); if (!fire) return; fire.t += dt; const t = fire.t; if (fire.mixer) fire.mixer.update(dt);
     fire.cards.forEach((m, i) => { m.scale.y = 0.85 + 0.25 * Math.sin(t * (7 + i * 2.3) + i) * Math.sin(t * 3.1 + i * 1.7); m.scale.x = 1 + 0.08 * Math.sin(t * 5 + i); m.position.y = 0.22 * m.scale.y; });
-    fire.light.intensity = 1.9 + 0.5 * Math.sin(t * 11) * Math.sin(t * 6.3) + 0.2 * Math.sin(t * 23); },
+    fire.light.intensity = 1.9 + 0.5 * Math.sin(t * 11) * Math.sin(t * 6.3) + 0.2 * Math.sin(t * 23);
+    // q274: its crackle and roar (audio.js fireVoice), from the flames; heard muffled and low from the other floors
+    if (!fire.voice) fire.voice = fireVoice();
+    const head = ctx && ctx.head && ctx.head.pos;
+    if (fire.voice && head) { const same = Math.abs(head.y - (FIRE.y + 1.2)) < 1.9; fire.voice.set(FIRE.x, FIRE.y + 0.3, FIRE.z, same ? 0.75 : 0.12, !same); } },
   scenery({ b, root, hills, hillM, ALL }) {
     // the Pitside trailer on the cinema's screen (16:9 in the middle of the wide case; its sound fills the room)
     addScreen(root, 1.334, -H + 1.725, 7.0, 2.88, Math.PI / 2, { sound: 8, bezel: 0 });
