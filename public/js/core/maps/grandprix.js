@@ -140,7 +140,7 @@ function extra({ boxes }) {
   box('gpwall', YARD.x0 - W.t, YARD.x0, 0, W.h, W.z0, W.z); box('gpwall', YARD.x1, YARD.x1 + W.t, 0, W.h, W.z0, W.z);
 }
 export default {
-  id: 'grandprix', name: 'GRAND PRIX', op: 'Operation CHEQUERED FLAG', H, DOOR_H, YARD, layers: 2, layerFloor: [0, 1], tods: ['day', 'night'],
+  id: 'grandprix', name: 'GRAND PRIX', op: 'Operation CHEQUERED FLAG', intro: 'media/intro_grandprix.mp4', H, DOOR_H, YARD, layers: 2, layerFloor: [0, 1], tods: ['day', 'night'],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvt: HVT, veg: null, counts: { s: 14, c: 7, b: 3 }, time: 900, patrolMax: 26,
   stairs: [{ ...STAIR, yb: 0, n: 1 }], foot: FOOT, race: true, bombMust: FAR_BOMB,
