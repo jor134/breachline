@@ -120,6 +120,8 @@ export default {
       // warmed to orange and added to what is behind (its own pale yellow read as cardboard).
       // Without the file: the crossed flame cards drawn here, flickering
       { const g = new THREE.Group(); g.position.set(FIRE.x, FIRE.y, FIRE.z); const cards = []; let mixer = null;
+        // (q272: kept out of the draw-call merge, merge.js: baked into place, the animated flames stood still)
+        g.userData.noMerge = true;
         if (flames && flames.scene) {
           const f = flames.scene; f.rotation.y = Math.PI / 2; f.updateMatrixWorld(true);
           const bb = new THREE.Box3().setFromObject(f), sz = bb.getSize(new THREE.Vector3()), k = Math.min(FIRE.d * 0.85 / Math.max(sz.z, 1e-3), FIRE.w * 0.9 / Math.max(sz.x, 1e-3), 0.55 / Math.max(sz.y, 1e-3));
