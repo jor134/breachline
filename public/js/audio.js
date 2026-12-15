@@ -257,6 +257,26 @@ export function fireVoice() {
   };
 }
 
+// A <video>'s sound in 3D (q275: the theatre screens' Pitside trailer): from where its screen hangs, fading with distance, and
+// muffled (low-passed, quieter) when a wall or floor is between it and you, so it is heard from outside the room instead of cutting
+// in. The element itself plays at full volume; this sets the level. Made once per element (the browser allows one source each).
+export function mediaVoice(el) {
+  if (!ctx || !el) return null;
+  let src; try { src = ctx.createMediaElementSource(el); } catch (e) { return null; }
+  const f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createPanner();
+  f.type = 'lowpass'; f.frequency.value = 12000; g.gain.value = 0;
+  p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 2.5; p.rolloffFactor = 1.0; p.maxDistance = 60;
+  src.connect(f); f.connect(g); g.connect(p); p.connect(dry);
+  return {
+    set(x, y, z, gain) {
+      const t = ctx.currentTime, hid = !!(occluder && occluder(x, y, z));
+      if (p.positionX) { p.positionX.setTargetAtTime(x, t, 0.1); p.positionY.setTargetAtTime(y, t, 0.1); p.positionZ.setTargetAtTime(z, t, 0.1); } else p.setPosition(x, y, z);
+      g.gain.setTargetAtTime(gain * (hid ? 0.45 : 1), t, 0.35); f.frequency.setTargetAtTime(hid ? 700 : 12000, t, 0.3);
+    },
+    stop() { try { src.disconnect(); g.disconnect(); p.disconnect(); } catch (e) { } },
+  };
+}
+
 // ---- spoken lines (suspects, hostages, your own shout) through the browser's text-to-speech ----
 // Chrome-based browsers (the Quest's included) can leave the speech queue paused or stuck after the page enters VR, loses
 // focus or plays a long line, and then every later line waits silently behind it. So: unlock it on the first tap, resume a

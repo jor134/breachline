@@ -1592,6 +1592,9 @@ function readVR() {
     h.in.trig = b[0] ? b[0].value : 0; h.in.grip = b[1] ? b[1].value : 0; h.in.stick = b[3] && b[3].pressed ? 1 : 0; h.in.a = b[4] && b[4].pressed ? 1 : 0; h.in.b = b[5] && b[5].pressed ? 1 : 0;
     h.in.thumb = [3, 4, 5].some(k => b[k] && (b[k].touched || b[k].pressed)) ? 1 : 0; h.in.trigT = b[0] && (b[0].touched || b[0].value > 0.05) ? 1 : 0;   // capacitive touch: a resting thumb or finger
     h.in.sx = a.length >= 4 ? a[2] : (a[0] || 0); h.in.sy = a.length >= 4 ? a[3] : (a[1] || 0);
+    // q275: is the thumb on the stick (its capacitive touch; 1 on controllers that don't report it). Walking needs it, so a stick
+    // that rests off centre, or reads late as it springs back, can't keep you walking once the thumb is off it
+    h.in.stickT = !b[3] ? 1 : b[3].touched || b[3].pressed || Math.hypot(h.in.sx, h.in.sy) > 0.85 ? 1 : 0;
     // Steam: HTC Vive wands have a touchpad and no thumbstick or A/B. The pad moves (left) and snap-turns (right) only while the
     // thumb is on it; clicking it gives B at the top, A at the bottom and the stick click in the middle
     if (!b[4] && b[2] && a.length < 4) {
@@ -1616,7 +1619,7 @@ function moveVR(dt) {
     if (Math.abs(R.sx) > 0.6 && !snapLatch) { snapLatch = true; headWorld(); const bx = head.pos.x, bz = head.pos.z; rig.rotation.y -= Math.sign(R.sx) * Math.PI / 6; headWorld(); rig.position.x += bx - head.pos.x; rig.position.z += bz - head.pos.z; }
     else if (Math.abs(R.sx) < 0.3) snapLatch = false;
     // q263: a round dead zone of 0.25 (was 0.15 on each axis): a stick that rests a little off centre no longer walks on after it's let go
-    const lm = Math.hypot(L.sx, L.sy), dz = lm > 0.25 ? L.sy : 0, dx = lm > 0.25 ? L.sx : 0;
+    const lm = L.stickT === 0 ? 0 : Math.hypot(L.sx, L.sy), dz = lm > 0.25 ? L.sy : 0, dx = lm > 0.25 ? L.sx : 0;
     if ((dx || dz) && !S.rope) { const sp = (Math.hypot(dx, dz) > 0.92 ? 3.4 : 2.3) * legMul() * (dragging() ? 0.5 : 1) * dt, s = Math.sin(head.yaw), c = Math.cos(head.yaw); rig.position.x += (-s * -dz + c * dx) * sp; rig.position.z += (-c * -dz - s * dx) * sp; }
   }
 }
@@ -2194,7 +2197,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q274';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q275';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
