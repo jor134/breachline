@@ -168,7 +168,7 @@ const loadScr = (() => {
   const bt = new THREE.TextureLoader().load('img/splash.jpg'); bt.colorSpace = THREE.SRGBColorSpace;
   const ban = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 0.76), new THREE.MeshBasicMaterial({ map: bt, ...top, opacity: 0 })); ban.position.set(0, 0.12, -1.3); ban.renderOrder = 1e6 + 1; g.add(ban);
   // q278: the intro film, 16:9 over the line of text (which moves down and shrinks)
-  const vid = document.createElement('video'); vid.muted = true; vid.playsInline = true; vid.preload = 'auto'; vid.crossOrigin = 'anonymous';
+  const vid = document.createElement('video'); vid.muted = true; vid.setAttribute('playsinline', ''); vid.playsInline = true; vid.preload = 'auto'; vid.crossOrigin = 'anonymous';
   const vt = new THREE.VideoTexture(vid); vt.colorSpace = THREE.SRGBColorSpace;
   const film = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.9), new THREE.MeshBasicMaterial({ map: vt, ...top, opacity: 0 })); film.position.set(0, 0.1, -1.3); film.renderOrder = 1e6 + 1; film.visible = false; g.add(film);
   // q279: fixed in the room, not on your face: it hangs in the play space (the rig) where you were looking when it came up, so you can
@@ -185,7 +185,8 @@ function loadScreen(dt = 0.016) {
   const on = holding(); if (!on) { if (loading.intro && !loading.intro.done) { loading.intro.done = true; loadScr.vid.pause(); } loadScr.film(false, dt); return loadScr.set(false); } loadScr.banner(!!M.training, dt);
   if (introOn()) {
     const I = loading.intro, v = loadScr.vid, now = performance.now();
-    if (!I.t0) { I.t0 = now; v.src = M.intro; v.currentTime = 0; v.play().catch(() => { I.done = true; }); v.onended = () => { I.done = true; }; v.onerror = () => { I.done = true; }; }
+    // q281: with its own sound (the terminal's film has it): played aloud, or muted if the browser won't allow sound yet
+    if (!I.t0) { I.t0 = now; v.src = M.intro; v.currentTime = 0; v.muted = false; v.volume = 0.8; v.play().catch(() => { v.muted = true; v.play().catch(() => { I.done = true; }); }); v.onended = () => { I.done = true; }; v.onerror = () => { I.done = true; }; }
     const skip = now - I.t0 > 1000 && (hands.some(h => h.in.trig > 0.5) || I.key);
     if (skip || now - I.t0 > 12000) { I.done = true; v.pause(); }
     loadScr.film(!I.done, dt);
@@ -2224,7 +2225,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q280';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q281';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

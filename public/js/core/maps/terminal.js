@@ -244,7 +244,7 @@ function extra({ boxes, addDoor }) {
 }
 
 export default {
-  id: 'terminal', name: 'TERMINAL', op: 'Operation IRON TIDE', H, DOOR_H, YARD, layers: 5, layerFloor: [0, 2, 3, 4, 5],
+  id: 'terminal', name: 'TERMINAL', op: 'Operation IRON TIDE', intro: 'media/intro_terminal.mp4', H, DOOR_H, YARD, layers: 5, layerFloor: [0, 2, 3, 4, 5],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: [] }, pads: PADS, hvt: HVT, veg: null, counts: { s: 14, c: 8, b: 3, padCivs: 2 }, time: 900, patrolMax: 32,
   stairs: [{ ...TSTAIR, yb: DECK, n: 3 }],
