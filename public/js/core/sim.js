@@ -279,7 +279,10 @@ export class Sim {
     const p = this.players.get(id), n = this.npcs.find(q => q.id === nid); if (!p || p.down || !n || this.phase !== 'active' || p.team === 'tango' || n.held) return;
     if ((n.st === 's' || n.st === 'k' || n.st === 'y' || n.st === 'i') && this.near(p, n.x, n.y, n.z, 1.9)) { n.st = n.st === 'i' ? 'j' : 'u'; n.fake = false; this.ev({ e: 'cuff', n: n.id, p: id }); }
   }
-  setRole(id, r) { const p = this.players.get(id); if (p && (r === null || ROLES.includes(r)) && (this.phase !== 'active' || this.M.training)) p.role = r; }
+  // q276: a player who joins (or rejoins after the headset dropped its connection) during a mission has no role yet, and his pick was
+  // refused because the mission was running: his headset still showed the Assault's shotgun, but its shots did nothing. A first pick
+  // is taken at any time; changing an existing role still waits for the lobby.
+  setRole(id, r) { const p = this.players.get(id); if (p && (r === null || ROLES.includes(r)) && (this.phase !== 'active' || this.M.training || (p.role == null && r !== null))) p.role = r; }
   // the Medic's bag: patches up another officer, even one who has used his own med kit (MEDIC_BAG a mission)
   medheal(id, tid) {
     const p = this.players.get(id), q = this.players.get(tid); if (!p || !q || p === q || p.role !== 'medic' || p.down || q.down || p.team !== q.team || this.phase !== 'active') return;

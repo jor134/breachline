@@ -33,6 +33,7 @@ export function loadMocap(url = 'models/anim/rifle.json') {
 // a pose: one quaternion per role, the hips offset and the two feet (all in leg lengths)
 export function makePose() { const n = 18; return { q: Array.from({ length: n }, () => new THREE.Quaternion()), hips: new THREE.Vector3(), feet: [new THREE.Vector3(), new THREE.Vector3()], w: 0 }; }
 const _tmp = makePose(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
+const _fw = new THREE.Vector3(), _UP = new THREE.Vector3(0, 1, 0);
 
 // sample a clip at time t (seconds; loops wrap) into pose P
 function sample(c, t, P) {
@@ -87,13 +88,25 @@ export function locomote(S, P, dt, lx, lz, crouch = 0, idle = 'idle', legLen = 0
   begin(P);
   const wMove = S.mv;
   for (const [gi, gw] of gaits) for (const [di, dw] of [[i0, 1 - wd], [i1, wd]]) {
-    const w = gw * dw * wMove; if (w < 0.01) continue; const c = C[sets[gi] + '_' + DIRS[di][0]]; sample(c, S.u * c.dur, _tmp);
+    const w = gw * dw * wMove; if (w < 0.01) continue; const c = C[sets[gi] + '_' + DIRS[di][0]]; sample(c, S.u * c.dur, _tmp); unblade(c, _tmp);
     // a slow walk takes shorter steps: the feet travel only as far as the ground passes
     _tmp.feet[0].x *= stride; _tmp.feet[0].z *= stride; _tmp.feet[1].x *= stride; _tmp.feet[1].z *= stride;
     add(P, _tmp, w);
   }
-  if (wMove < 0.99) { const c = C[low ? 'crouch' : idle] || C.idle; sample(c, S.t % c.dur, _tmp); add(P, _tmp, 1 - wMove); }
-  end(P); P.stride = stride; return P;
+  if (wMove < 0.99) { const c = C[low ? 'crouch' : idle] || C.idle; sample(c, S.t % c.dur, _tmp); unblade(c, _tmp); add(P, _tmp, 1 - wMove); }
+  end(P);
+  // q276: the rifle pack walks with the body bladed (hips turned about 40 degrees to the right of the way he goes, feet one behind
+  // the other). Worn by the game's upright, square-on characters that read as a slanted, crab-like walk. The whole pose is turned
+  // back so the hips face the way the character faces (the knees and feet with them).
+  const hq = P.q[MOCAP.R.hips]; _fw.set(0, 0, 1).applyQuaternion(hq); const yaw = Math.atan2(_fw.x, _fw.z);
+  _qa.setFromAxisAngle(_UP, -yaw); for (const q of P.q) q.premultiply(_qa);
+  P.stride = stride; return P;
+}
+// a looping movement clip's feet, centred under the hips: the bladed stance puts one foot ahead of the other all through the cycle
+// (each clip's own average place of each foot, found once, is taken off)
+function unblade(c, P) {
+  if (!c.fm) { const n = c.n, m = [0, 0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) { m[k * 2] += c.f[i * 6 + k * 3] / n; m[k * 2 + 1] += c.f[i * 6 + k * 3 + 2] / n; } c.fm = m; }
+  for (let k = 0; k < 2; k++) { P.feet[k].x -= c.fm[k * 2]; P.feet[k].z -= c.fm[k * 2 + 1]; }
 }
 
 // a death, played through once: name from MOCAP clips (die_front, die_back, die_right, die_head_front, die_head_back, die_crouch)

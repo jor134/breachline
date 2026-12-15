@@ -249,6 +249,24 @@ def liner(a0, a1, along, at, y0, y1, nrm):
 liner(13.5, 18.045, 'z', 12.82, -3.2, -0.005, (1, 0, 0))
 liner(12.82, 15.265, 'x', 18.045, -3.2, 6.25, (0, 0, -1))
 liner(13.6, 18.045, 'z', 15.265, -3.2, 6.25, (-1, 0, 0))
+# q276: the upstand under the landing's glass rail (x 9.81..14.08, z 13.64..13.82, y 3.09..3.42): the cut at x 12.81 left wedge-shaped
+# slots in both its faces (light showed through beside the top of the stair); each face covered again, 3 mm proud
+liner(9.81, 14.08, 'x', 13.823, 3.09, 3.42, (0, 0, 1))
+liner(11.25, 14.08, 'x', 13.637, 3.2, 3.42, (0, 0, -1))
+# and the 14 cm slot left open between the landing's floor (to z 13.5) and the upstand, over the top of the stair (seen from the hall
+# below, the feet of anyone on the landing showed through): floored with the stair's stone (a threshold strip at the foot of the
+# upstand), its underside plastered
+def flat(x0, x1, z0, z1, y, up, mat):
+    G = np.array([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], float); n = (0, 1 if up else -1, 0)
+    I = np.array([[0, 1, 2], [0, 2, 3]]) if np.dot(np.cross(G[1] - G[0], G[2] - G[0]), n) > 0 else np.array([[0, 2, 1], [0, 3, 2]])
+    NR = np.tile(np.array(n, float), (4, 1)); UV = np.c_[G[:, 0], G[:, 2]] * 0.5
+    mi = next(q for q, m in enumerate(j['materials']) if m.get('name') == mat)
+    # the texture laid as on the floor beside it: its UVs fitted (as a plane) to that floor's corners within a metre and a half
+    V = [(g, u) for g2, uv2, _i, _n, _m in parts.get(mi, []) for g, u in zip(g2, uv2) if abs(g[1] - y) < 0.02 and x0 - 1.5 < g[0] < x1 + 1.5 and z0 - 1.5 < g[2] < z1 + 1.5]
+    if len(V) >= 3: A = np.array([[g[0], g[2], 1] for g, _u in V]); Bm = np.array([u for _g, u in V]); C = np.linalg.lstsq(A, Bm, rcond=None)[0]; UV = np.c_[G[:, 0], G[:, 2], np.ones(4)] @ C
+    parts.setdefault(mi, []).append((G, UV, I, NR, 'StairLiner'))
+flat(12.8, 14.08, 13.49, 13.65, 3.2, True, 'TilesTravertine')
+flat(12.8, 14.08, 13.49, 13.65, 3.09, False, 'Plaster')
 print(len(parts), 'materials,', sum(len(I) for v in parts.values() for _, _, I, _n, _m in v), 'triangles kept')
 
 # ---- simplify: furniture, fittings and planting clustered; the building keeps its own geometry ----
