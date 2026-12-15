@@ -255,10 +255,11 @@ export class Room {
     const accts = [...this.host.sim.players.values()].filter(p => !p.bot).map(p => this.acct.get(p.id) || '');
     this.social('/internal/kh', { map: r.map, ms: r.ms, names: r.names, accts }).then(res => { if (res && res.ok) this.bcast({ t: 'kh', map: r.map, ms: r.ms, rank: res.rank, best: res.best, top: res.top }); });
   }
-  // the mission chain (q232): a mission cleared with a B or better (not PvP, not KILL HOUSE, one of the game's own released ones)
+  // the mission chain (q232): a mission finished (q265: any grade; was a B or better; not PvP, not KILL HOUSE, one of the game's own
+  // released ones)
   // goes on the account of every SWAT player in the room, once per report
   progPost() {
-    const r = this.host.sim.report; if (!r || r.pvp || r.kh || r === this.progDone || !STORE.passGrades.includes(r.grade)) return; this.progDone = r;
+    const r = this.host.sim.report; if (!r || r === this.progDone || !STORE.passes(r)) return; this.progDone = r;
     const m = MAPS[r.map]; if (!m || m.test || !STORE.order.includes(r.map)) return;
     const accts = [...this.host.sim.players.values()].filter(p => !p.bot && p.team !== 'tango').map(p => this.acct.get(p.id)).filter(Boolean);
     if (accts.length) this.social('/internal/prog', { map: r.map, accts });

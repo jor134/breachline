@@ -120,7 +120,8 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     U.buyWhy = why; U.buyFrom = from; S.panel = 'buy'; placeBoard(); panel.mesh.visible = true;
     // a mission the player owns but has not opened yet: clear the one before it with a B or better (q231)
     if (why.startsWith('prog:')) { const id = why.slice(5), prev = unlock.needs(id), chain = STORE.order.filter(m => MAPS[m] && !MAPS[m].test);
-      return panel.draw('MISSION LOCKED', mapName(id), ['Clear ' + mapName(prev) + ' as SWAT with a grade of B or better', 'to open this mission.', '', 'The missions open one after another:', ...chain.map((m, i) => '   ' + (i + 1) + '. ' + mapName(m) + (unlock.mapOk(m) ? '' : '   (locked)')), '', 'Join a friend\'s room to play any mission with them.'], [['OK', 'st:nobuy']]); }
+      const sk = unlock.canSkip(prev), tries = unlock.fails[prev] || 0;
+      return panel.draw('MISSION LOCKED', mapName(id), ['Finish ' + mapName(prev) + ' as SWAT (any grade) to open this mission.', sk ? 'Stuck? You can skip it and open this one now.' : 'Stuck? After ' + STORE.skipAfter + ' tries you can skip it (' + Math.min(tries, STORE.skipAfter) + ' so far).', '', 'The missions open one after another:', ...chain.map((m, i) => '   ' + (i + 1) + '. ' + mapName(m) + (unlock.mapOk(m) ? '' : '   (locked)')), '', 'Join a friend\'s room to play any mission with them.'], [...(sk ? [['SKIP ' + mapName(prev).toUpperCase(), 'st:skip:' + prev]] : []), ['OK', 'st:nobuy']]); }
     if (U.bought) return panel.draw('FULL GAME UNLOCKED', 'Thank you!', ['Every mission, online co-op and PvP, and the map editor', 'are yours on this account, on every headset.'], [['CONTINUE', 'st:nobuy']]);
     const what = { editor: 'The map editor is part of the full game.', map: 'This mission is part of the full game.', swat: 'Leading this mission as SWAT is part of the full game.', swatmid: 'Your friend is on a full-game mission: join again when' }[why] || '';
     const what2 = { swat: 'You are on the terrorist side for it.', swatmid: 'they are back in the lobby, and play it as a terrorist.' }[why];
@@ -407,6 +408,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
       if (Date.now() - (U.rsArm || 0) < 4000) { U.rsArm = 0; const r = unlock.restore(); U.rsNo = r === 'meta-no'; if (r === true) { U.bought = true; sendPass(); } showBuy(U.buyWhy, U.buyFrom); }
       else { U.rsArm = Date.now(); U.rsNo = false; showBuy(U.buyWhy, U.buyFrom); setTimeout(() => { if (S.panel === 'buy' && U.rsArm && Date.now() - U.rsArm >= 4000) { U.rsArm = 0; showBuy(U.buyWhy, U.buyFrom); } }, 4100); }
     }
+    else if (what === 'skip') { unlock.skip(arg); S.panel = null; back2(); }
     else if (what === 'nobuy') { U.rsArm = 0; U.rsNo = false; U.bought = false; U.buyErr = ''; if (U.buyFrom === 'start') U.home(); else if (U.buyFrom === 'rooms') showRoom1(); else { S.panel = null; back2(); } }
     else if (what === 'friend') { if (!unlock.full()) return showBuy('editor', 'board'), true; U.fcode = ''; showFriendPad(''); }
     else if (what === 'fkey') { if (U.fcode.length < 8) U.fcode += arg; showFriendPad(''); }

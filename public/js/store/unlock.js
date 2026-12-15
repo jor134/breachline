@@ -93,9 +93,16 @@ export function makeUnlock() {
   // the account's list from the server (q232: the room records it, so it is the one that counts when signed in); kept here too
   U.setProg = list => { U.prog = new Set(list.filter(id => typeof id === 'string')); put('bl_prog', JSON.stringify([...U.prog])); };
   U.earn = id => { if (!STORE.order.includes(id) || U.prog.has(id)) return false; U.prog.add(id); put('bl_prog', JSON.stringify([...U.prog])); return true; };
+  // q265: the skip. Runs as SWAT on a chained mission that didn't finish are counted on this headset; after STORE.skipAfter of them
+  // the locked panel offers to open the next one anyway, and a skipped mission counts as cleared for the chain (on this headset)
+  const loadJ = (k, d) => { try { return JSON.parse(get(k) || '') || d; } catch (e) { return d; } };
+  U.fails = loadJ('bl_fails', {}); U.skips = new Set(loadJ('bl_skips', []));
+  U.fail = id => { if (!STORE.order.includes(id) || U.prog.has(id)) return; U.fails[id] = (U.fails[id] || 0) + 1; put('bl_fails', JSON.stringify(U.fails)); };
+  U.canSkip = id => (U.fails[id] || 0) >= STORE.skipAfter;
+  U.skip = id => { U.skips.add(id); put('bl_skips', JSON.stringify([...U.skips])); };
   // the mission that must be cleared first ('' when none): the nearest released one before it in the order
   U.needs = id => { const o = STORE.order, i = o.indexOf(id); if (i <= 0 || U.dev) return '';
-    for (let k = i - 1; k >= 0; k--) { const p = o[k]; if (MAPS[p] && !MAPS[p].test) return U.prog.has(p) ? '' : p; } return ''; };
+    for (let k = i - 1; k >= 0; k--) { const p = o[k]; if (MAPS[p] && !MAPS[p].test) return U.prog.has(p) || U.skips.has(p) ? '' : p; } return ''; };
   // leading a mission (picking it on the board): owned, and the one before it cleared
   U.mapOk = id => U.ownsMap(id) && !U.needs(id);
   // Meta's purchase dialog. Resolves true once the add-on is owned.

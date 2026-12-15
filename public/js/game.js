@@ -1092,7 +1092,7 @@ function showFeedback() {
   S.panel = 'fb'; panel.mesh.visible = true; const F = S.fb || (S.fb = { topic: 'idea', text: '', status: '' });
   const words = F.text ? F.text.split(/\s+/) : [], lines = []; let cur = '';
   for (const w of words) { if ((cur + ' ' + w).trim().length > 58) { lines.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); } if (cur) lines.push(cur);
-  panel.draw('FEEDBACK & IDEAS', 'Tell us anything: bugs, ideas for new features, maps you want to play', ['We read every one. Please leave out personal details.', 'Topic: ' + FB_NAME[F.topic],
+  panel.draw('FEEDBACK & IDEAS', 'Tell us anything: bugs, ideas for new features, maps you want to play', ['We read every one. Please leave out personal details.', 'Sent without your name, so we can\'t answer it here. Want a reply?', 'Ask on our Discord: JOIN THE DISCORD on the news board.', 'Topic: ' + FB_NAME[F.topic],
     ...(lines.length ? ['Your message (' + F.text.length + '/500):', ...lines.slice(0, 6).map(l => '  ' + l), ...(lines.length > 6 ? ['  ...'] : [])] : ['Your message: nothing yet. Pick TYPE A MESSAGE.']), ...(F.status ? ['', F.status] : [])],
     [['TOPIC: ' + FB_NAME[F.topic], 'fb:topic'], [F.text ? 'TYPE AGAIN' : 'TYPE A MESSAGE', 'fb:type'], ['SEND', 'fb:send'], ['BACK', 'fb:back']]);
 }
@@ -1288,11 +1288,14 @@ function onMsg2(m) {
   else if (m.t === 's') applySnap(m);
   else if (m.t === 'kh') { S.khRank = m; S.khTop[m.map] = m.top || []; if (S.panel === 'end') showEndPanel(); }
 }
-// the mission chain (q231): a B or better as SWAT opens the next mission, for everyone in the squad (each on their own headset).
-// Returns the mission it opened, if any.
+// the mission chain (q231): a finished run as SWAT (q265: any grade; was a B or better) opens the next mission, for everyone in the
+// squad (each on their own headset); a run that didn't finish counts towards the skip (store/unlock.js). Returns the mission it
+// opened, if any.
 function chainReport(R) {
   const id = R.map || M.id, U = storeUI.unlock;
-  if (R.pvp || R.kh || !S.me || S.me.team === 'tango' || S.watch || !STORE.passGrades.includes(R.grade) || !U || !U.earn(id)) return '';
+  if (R.pvp || R.kh || !S.me || S.me.team === 'tango' || S.watch || !U) return '';
+  if (!STORE.passes(R)) { U.fail(id); return ''; }
+  if (!U.earn(id)) return '';
   const o = STORE.order, nx = o.slice(o.indexOf(id) + 1).find(k => MAPS[k] && !MAPS[k].test) || '';
   if (nx) sayAt(head.pos.x + head.fwd.x * 1.5, head.pos.y + 0.3, head.pos.z + head.fwd.z * 1.5, 'UNLOCKED: ' + MAPS[nx].name, '#7dffa0');
   return nx;
@@ -2191,7 +2194,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q264';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q265';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
