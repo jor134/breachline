@@ -225,7 +225,7 @@ function extra({ boxes }) {
 }
 const yAt = (f) => f * H;
 export default {
-  id: 'winery', name: 'WINERY', op: 'Operation VENDIMIA', test: true, H, DOOR_H, YARD, layers: 2, layerFloor: [0, 1], maxDrop: 1.2, tods: ['dusk', 'night'],
+  id: 'winery', name: 'WINERY', op: 'Operation VENDIMIA', intro: 'media/intro_winery.mp4', test: true, H, DOOR_H, YARD, layers: 2, layerFloor: [0, 1], maxDrop: 1.2, tods: ['dusk', 'night'],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvts: HVTS, veg: null, counts: { s: 18, c: 8, b: 3 }, time: 1200, patrolMax: 16,
   stairs: STAIRS.map(s => ({ ...s, yb: 0, n: 1 })), foot: FOOT, bombMust: BOMB_MUST, civMust: CIV_MUST, yAt,

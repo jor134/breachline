@@ -138,7 +138,7 @@ function solidFloor(x, y, z) {
 }
 export default {
   // q278: the villa's first take; it comes last in the mission chain now, tagged EARLY BUILD on the board
-  id: 'mansion', name: 'MANSION', op: 'Operation GILDED CAGE (EARLY BUILD)', early: true, H, DOOR_H, YARD, layers: 3, layerFloor: [-1, 0, 1],
+  id: 'mansion', name: 'MANSION', op: 'Operation GILDED CAGE (EARLY BUILD)', intro: 'media/intro_mansion.mp4', early: true, H, DOOR_H, YARD, layers: 3, layerFloor: [-1, 0, 1],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [CAR], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, veg: VEG, counts: { s: 9, c: 5, b: 2 }, time: 720,
   stairs: [{ ...STAIR, yb: -H, n: 2 }], foot: FOOT,
