@@ -239,7 +239,7 @@ function extra({ boxes, addDoor }) {
 }
 const yAt = (f, x, z) => f > RF ? HELI.y : f * H;
 export default {
-  id: 'casino', name: 'CASINO TOWER', op: 'Operation HIGH ROLLER', H, DOOR_H, YARD, layers: 6, layerFloor: [0, 1, 2, FS, RF, RF + 1], maxDrop: 3, tods: ['dusk', 'night'],
+  id: 'casino', name: 'CASINO TOWER', op: 'Operation HIGH ROLLER', intro: 'media/intro_casino.mp4', H, DOOR_H, YARD, layers: 6, layerFloor: [0, 1, 2, FS, RF, RF + 1], maxDrop: 3, tods: ['dusk', 'night'],
   spawn: SPAWN, spawnY: HELI.y, fly: FLY, exit: EXIT, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvts: HVTS, veg: null, counts: { s: 22, c: 10, b: 2 }, time: 1320, patrolMax: 18,
   stairs: [], holes: [[1, [SHAFT.x0, SHAFT.z0, SHAFT.x1, SHAFT.z1]], [2, [SHAFT.x0, SHAFT.z0, SHAFT.x1, SHAFT.z1]]],
