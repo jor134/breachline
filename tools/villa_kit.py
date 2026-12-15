@@ -177,6 +177,10 @@ def walk(i, W):
                 # q262: the stub of the model's plaster wall left standing in the library's back room (x 17.2..17.5, z 17.0..17.3):
                 # the footprint's edge rule kept it, but the game's own wall stands behind it
                 gone |= (c[:, 0] > 16.9 / K) & (c[:, 0] < 17.7 / K) & (c[:, 2] > 16.5 / K) & (c[:, 2] < 19.5 / K) & (c[:, 1] < -0.25) & (c[:, 1] > -3.4)
+                # q267: and every face with a corner inside that back room (x 15.5..17.5, z 16.5..19.5, under the living floor): the
+                # middle rule left shards of big faces standing in it, and their walls blocked the way to the hostage
+                inr = (T0[:, :, 0] > 15.55 / K) & (T0[:, :, 0] < 17.45 / K) & (T0[:, :, 2] > 16.55 / K) & (T0[:, :, 2] < 19.45 / K) & (T0[:, :, 1] < -0.25) & (T0[:, :, 1] > -3.4)
+                gone |= inr.any(axis=1)
                 if j['materials'][p.get('material', 0)].get('name', '') == 'Concrete048': b = POOLCUT; gone |= (c[:, 0] > b[0]) & (c[:, 0] < b[1]) & (c[:, 2] > b[2]) & (c[:, 2] < b[3]) & (c[:, 1] > b[4]) & (c[:, 1] < b[5])
                 if name.startswith(STRIP[0]): b = STRIP[1]; gone |= (c[:, 0] > b[0]) & (c[:, 0] < b[1]) & (c[:, 2] > b[2]) & (c[:, 2] < b[3]) & (c[:, 1] > b[4]) & (c[:, 1] < b[5])
                 I = I[~gone]
@@ -203,6 +207,14 @@ def walk(i, W):
             if not NOTFLOOR.search(name): floorsT.append(T)
     for c in n.get('children', []): walk(c, W)
 for r in j['scenes'][0]['nodes']: walk(r, np.eye(4))
+# q267: the pool's pair of sunbeds copied up onto the bedroom floor's big terrace (its west end, x 5.2..8.0, z 1.9..3.9, floor 3.2)
+SUNMOVE = np.array([6.6 - 20.26, 3.2, 2.9 + 0.9])
+for mi, lst in list(parts.items()):
+    for G, UV, I, NR, name in list(lst):
+        if not name.startswith('sunbed'): continue
+        G2 = G + SUNMOVE; parts[mi].append((G2, UV, I, NR, name + '_up')); T = G2[I]
+        if not NOSOLID.search(name): solids.append(T)
+        if not NOTFLOOR.search(name): floorsT.append(T)
 # q266: the stairwell lined: plaster walls straight down from the living floor to the basement floor on the opening's three closed
 # sides (west, south, east; the north side is the way in, above and below). They hide the cut slab's edges
 # and the gaps round the basement's own stair room (holes he could see looking down). Game frame; they are walls (shots, walking).

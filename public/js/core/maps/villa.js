@@ -56,7 +56,7 @@ export const OPENINGS = [
   // (q251: the service and terrace doors the width of both panes, glass, like every way in; the glass door in the kitchen's east
   // wall locked for good)
   [0, 10.75, 18.27, 12.15, 18.27, 'door', 'ext'], [0, 20.02, 16.62, 21.7, 16.62, 'door', 'ext'], [0, 19.95, 6.2, 21.28, 6.2, 'door', 'ext'],
-  [0, 22.38, 8.98, 22.38, 9.43, 'door', 'sealed'],
+  // (q267: the locked door that stood in the skinny window on the east side is gone, his call: it is just a window again)
   [0, 15.56, 13.54, 16.56, 13.54, 'door'],
   // bedroom floor: the bedrooms off the landing, the balcony door (q227: the south bedroom's glass door is a window again)
   [1, 10.87, 12.35, 11.87, 12.35, 'door'], [1, 12.06, 12.35, 13.06, 12.35, 'door'], [1, 8.54, 12.41, 8.54, 13.41, 'door'], [1, 12.11, 6.34, 13.51, 6.34, 'door', 'ext'],
@@ -103,7 +103,12 @@ const F = [
   [0, 18.76, 6.84, 19.46, 8.14, 0.98, 'ptable3', '+x'],
   [0, 18.76, 9.62, 19.46, 11.52, 1.9, 'shelf', '+x'],
   [0, 21.16, 10.36, 21.96, 11.76, 0.91, 'pframechair', '-x'],
-  [0, 21.27, 13.16, 21.92, 14.56, 0.92, 'counter', '-x'],   // (q251: was a 1.9 m cabinet)
+  [0, 21.27, 13.16, 21.92, 14.56, 0.92, 'counter', '-x'],
+  // q267: an office and library behind the fireplace (x 14.1..18.3, z 6.3..12.1): bookcases along its east wall and the back of the
+  // chimney, a desk facing the window with its chair, two armchairs
+  [0, 17.86, 7.0, 18.26, 9.1, 2.1, 'shelf', '-x'], [0, 17.86, 9.3, 18.26, 11.4, 2.1, 'shelf', '-x'], [0, 14.14, 7.4, 14.54, 10.4, 2.1, 'shelf', '+x'],
+  [0, 16.0, 8.4, 17.0, 9.0, 0.76, 'table'], [0, 16.2, 9.15, 16.8, 9.75, 0.92, 'pframechair', '-z'],
+  [0, 15.6, 10.8, 16.4, 11.6, 1.02, 'parmchair', '-z'], [0, 16.8, 10.8, 17.6, 11.6, 1.02, 'parmchair', '-z'],   // (q251: was a 1.9 m cabinet)
   [1, 2.57, 7.26, 4.57, 9.26, 0.6, 'bed', '+x'],
   [1, 7.54, 7.26, 9.54, 9.26, 0.6, 'bed', '+x'],
   [1, 15.82, 7.4, 17.92, 9.4, 0.6, 'bed', '-x'],
@@ -111,10 +116,11 @@ const F = [
   [1, 21.53, 9.6, 22.08, 11.4, 1.9, 'cabinet', '-x'],
   [1, 21.53, 13.16, 22.08, 14.56, 0.65, 'ptable1', '-x'],
   // q251: the ensuite off the middle bedroom: a vanity, a toilet, a walk-in shower
-  [1, 7.88, 10.72, 8.38, 11.62, 0.86, 'vanity', '+x'], [1, 8.55, 11.6, 9.0, 12.16, 0.8, 'toilet', '-z'], [1, 9.62, 11.12, 10.62, 12.18, 2.1, 'shower', '-z'],
-  // q264: an ensuite in the open room off the east bedroom (beside the stairwell): the shower and the toilet on its south wall, the vanity
-  // on its west wall
-  [1, 15.5, 15.8, 16.5, 16.8, 2.1, 'shower', '-z'], [1, 16.72, 16.24, 17.17, 16.8, 0.8, 'toilet', '-z'], [1, 15.5, 15.0, 16.0, 15.7, 0.86, 'vanity', '+x'],
+  [1, 7.88, 10.72, 8.38, 11.62, 0.86, 'vanity', '+x'], [1, 9.03, 11.68, 9.48, 12.24, 0.8, 'toilet', '-z'], [1, 9.62, 11.12, 10.62, 12.18, 2.1, 'shower', '-z'],
+  // q264: an ensuite in the open room off the east bedroom (beside the stairwell)
+  // q267 (his layout): the shower in the closet off it (x 15.5..16.5, z 12.4..14.55, open on its east side), the toilet on the west
+  // wall where the shower and the basin were, the basin on the east wall beside the window
+  [1, 15.52, 12.42, 16.48, 13.4, 2.1, 'shower', '+z'], [1, 15.5, 15.85, 16.06, 16.3, 0.8, 'toilet', '+x'], [1, 18.73, 13.95, 19.23, 14.85, 0.86, 'vanity', '-x'],
 ];
 export const FURNITURE = F;
 // the sliding glass doors the squad uses (q227: a door the width of both panes made no sense): [floor, door x0, door x1 (the fixed
@@ -155,6 +161,23 @@ function surfaces(x, z) {
   for (const h of hfAt(x, z)) { if (h > 4.8) continue; const l = layerOfH(h), o = out.find(s => s[1] === l); if (o) { if (h > o[0]) o[0] = h; } else out.push([h, l]); }
   return out;
 }
+// q267: the slabs under walls and window walls. A wall's cells have no walkable height (the slab's faces stop at it), so sight and
+// shots crossed the living floor (over the basement) and the bedroom floor there: the suspects downstairs and upstairs were seen
+// (and shouted at) through them. A cell over the basement or in the house with no floor near 0 / 3.2 m takes that slab when a
+// cell within half a metre has it (the stairwell's own cells excepted), for rays only, never for walking.
+const SLAB = new Uint8Array(HG.nx * HG.nz);
+{
+  const near = (hs, L) => hs.some(h => Math.abs(h - L) < 0.2);
+  for (let k = 0; k < HG.nz; k++) for (let i = 0; i < HG.nx; i++) {
+    const x = HG.x0 + (i + 0.5) * HG.c, z = HG.z0 + (k + 0.5) * HG.c; if (inStair(x, z)) continue;
+    const hs = PAL[ROWS[k][i]];
+    [[0, inBase(x, z) || inHouse(x, z), 1], [H, inHouse(x, z), 2]].forEach(([L, ok, bit]) => {
+      if (!ok || near(hs, L)) return;
+      let found = false; for (let dk = -2; dk <= 2 && !found; dk++) for (let di = -2; di <= 2 && !found; di++) { const kk = k + dk, ii = i + di; if (kk >= 0 && ii >= 0 && kk < HG.nz && ii < HG.nx && near(PAL[ROWS[kk][ii]], L)) found = true; }
+      if (found) SLAB[k * HG.nx + i] |= bit;
+    });
+  }
+}
 // Floors, stairs and ground for bullets, sight and thrown objects: along the ray in quarter-metre steps, the first height it crosses
 // over the cell it is in, or the first cell where it is below the lowest one (under the ground).
 function floorRay(ox, oy, oz, dx, dy, dz, best) {
@@ -162,9 +185,13 @@ function floorRay(ox, oy, oz, dx, dy, dz, best) {
   let ta = 0, ya = oy;
   while (ta < tMax) {
     const tb = Math.min(tMax, ta + dt), yb = oy + dy * tb, tm = (ta + tb) / 2, hs = hfAt(ox + dx * tm, oz + dz * tm);
+    { const i = Math.floor((ox + dx * tm - HG.x0) / HG.c), k = Math.floor((oz + dz * tm - HG.z0) / HG.c), sb = i >= 0 && k >= 0 && i < HG.nx && k < HG.nz ? SLAB[k * HG.nx + i] : 0;
+      if (sb) for (const [L, bit] of [[0, 1], [H, 2]]) if ((sb & bit) && (ya - L) * (yb - L) <= 0 && ya !== yb) { const t = (L - oy) / dy; if (t > 1e-6) return Math.min(best, t); } }
     if (hs.length) {
       let hit = Infinity;
-      for (const h of hs) if ((ya - h) * (yb - h) <= 0 && ya !== yb) { const t = (h - oy) / dy; if (t > 1e-6 && t < hit) hit = t; }
+      // (q267: with 10 cm to spare: where two cells' floors differ by a few centimetres, a steep ray crossed one cell's just over the
+      // other's and slipped through the slab)
+      for (const h of hs) if (ya !== yb && (dy < 0 ? ya >= h - 0.1 && yb <= h : ya <= h + 0.1 && yb >= h)) { const t = Math.max(ta, (h - oy) / dy); if (t > 1e-6 && t < hit) hit = t; }
       if (hit < Infinity) return Math.min(best, hit);
       if (oy + dy * tm < hs[0] - 0.05 && tm > 1e-3) return Math.min(best, ta);
     }

@@ -151,6 +151,8 @@ export default {
   scenery({ b, root, hills, hillM, ALL }) {
     // the Pitside trailer on the cinema's screen (16:9 in the middle of the wide case; its sound fills the room)
     addScreen(root, 1.334, -H + 1.725, 7.0, 2.88, Math.PI / 2, { sound: 8, bezel: 0 });
+    // q267: and on a TV over the living room's fireplace (on the chimney's face, x 13.37), silent
+    addScreen(root, 13.35, 1.78, 8.85, 1.2, -Math.PI / 2);
     const flat = (m, x0, x1, z0, z1, y, s = 0.2) => b(m).quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 1, 0], s);
     // beside and over the front door, where the model's own leaf was
     for (const [x0, x1, y0, y1] of FRONT.panels) b('walnut').box(x0, x1, y0, y1, FRONT.z0, FRONT.z1);
