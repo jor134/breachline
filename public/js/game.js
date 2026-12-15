@@ -12,7 +12,7 @@ import { MOCAP } from './mocap.js';
 // the news bulletin on the welcome menu
 import { newsItems, LINKS } from './store/news.js';
 import { CHARS, charReady, charsIdle, setCivMap } from './chars.js';
-import { voiceState, initAudio, setListener, setAmbience, setOccluder, sfx, setMusic } from './audio.js';
+import { voiceState, initAudio, setListener, setAmbience, setOccluder, sfx, setMusic, duckMusic } from './audio.js';
 import { makeWeather } from './weather.js';
 import { loadVegetation } from './veg.js';
 import { resolveCircle, rayStatic, ledgeNear, solidAt, MAP_IDS, MAPS, MISSION_IDS, registerMap } from './core/level.js';
@@ -154,9 +154,12 @@ const loading = { gen: 0, t0: 0, wait: null, sent: 0 };
 // facility is still loading (q213: it stuttered badly until everything was in; at most 45 s, in case something never arrives)
 // q224: the game's banner (the splash) stays at least 3 s the first time, even if the training room is ready sooner
 const holding = () => !!S.mode && !S.watch && (M.training ? (loading.gen !== mapGen && performance.now() - loading.t0 < 45000) || (!!loading.splash && performance.now() - loading.splash < 3000)
-  : S.phase === 'active' && (!!loading.wait || loading.gen !== mapGen || introOn()));
+  || introOn() : S.phase === 'active' && (!!loading.wait || loading.gen !== mapGen || introOn()));
 // q278: a map's intro film (M.intro: the villa's van arriving), played on the loading screen as its mission starts. The start waits
 // for it (this headset tells the room it is ready only once it has ended), at most 12 s; any trigger (or a key) skips it after 1 s
+// q290: the film only starts once the map has fully loaded (models, shaders, textures) and the film itself has buffered, so nothing
+// loads under it and it plays smoothly; the map is ready the moment it ends. The game's opening film (media/intro_game.mp4, the
+// montage with the titles) plays the same way over the training room's first load, with the theme ducked under it
 const introOn = () => !!loading.intro && loading.intro.gen === mapGen && !loading.intro.done;
 // the screen itself: a dark sphere round your head with a line of text, drawn over everything (VR and flat alike)
 const loadScr = (() => {
@@ -182,15 +185,21 @@ const loadScr = (() => {
 })();
 function loadScreen(dt = 0.016) {
   if (S.mode && M.training && !loading.splash) loading.splash = performance.now();
-  const on = holding(); if (!on) { if (loading.intro && !loading.intro.done) { loading.intro.done = true; loadScr.vid.pause(); } loadScr.film(false, dt); return loadScr.set(false); } loadScr.banner(!!M.training, dt);
+  const on = holding(); if (!on) { if (loading.intro && !loading.intro.done && S.mode) { loading.intro.done = true; loadScr.vid.pause(); if (loading.intro.game) duckMusic(false); } loadScr.film(false, dt); return loadScr.set(false); } loadScr.banner(!!M.training, dt);
   if (introOn()) {
-    const I = loading.intro, v = loadScr.vid, now = performance.now();
-    // q281: with its own sound (the terminal's film has it): played aloud, or muted if the browser won't allow sound yet
-    if (!I.t0) { I.t0 = now; v.src = M.intro; v.currentTime = 0; v.muted = false; v.volume = 0.8; v.play().catch(() => { v.muted = true; v.play().catch(() => { I.done = true; }); }); v.onended = () => { I.done = true; }; v.onerror = () => { I.done = true; }; }
-    const skip = now - I.t0 > 1000 && (hands.some(h => h.in.trig > 0.5) || I.key);
-    if (skip || now - I.t0 > 12000) { I.done = true; v.pause(); }
-    loadScr.film(!I.done, dt);
-    if (!I.done) return loadScr.set(true, (M.op || M.name || '').toUpperCase(), loading.gen === mapGen ? 'TRIGGER: SKIP' : 'Loading the map' + '.'.repeat(1 + Math.floor(now / 500) % 3));
+    const I = loading.intro, v = loadScr.vid, now = performance.now(), dots = '.'.repeat(1 + Math.floor(now / 500) % 3);
+    if (!I.ready) { I.ready = now; v.src = I.src; v.preload = 'auto'; v.load(); v.onerror = () => { I.done = true; }; }
+    // waits: the map still loading, the film not buffered (readyState 4: it can play through), or the half second after both
+    const loaded = loading.gen === mapGen, buffered = v.readyState >= 4 || now - I.ready > 20000;
+    if (!I.t0 && loaded && buffered) { if (!I.settle) I.settle = now; else if (now - I.settle > 500) {
+      // q281: with its own sound: played aloud, or muted if the browser won't allow sound yet
+      I.t0 = now; v.currentTime = 0; v.muted = false; v.volume = 0.8; if (I.game) duckMusic(true);
+      v.play().catch(() => { v.muted = true; v.play().catch(() => { I.done = true; }); }); v.onended = () => { I.done = true; }; } }
+    if (I.t0) { const skip = now - I.t0 > 1000 && (hands.some(h => h.in.trig > 0.5) || I.key);
+      if (skip || now - I.t0 > ((v.duration || 15) + 2) * 1000) { I.done = true; v.pause(); } }
+    if (I.done && I.game) duckMusic(false);
+    if (I.t0 && !I.done) loadScr.banner(false, dt); loadScr.film(!!I.t0 && !I.done, dt);
+    if (!I.done) return loadScr.set(true, I.game ? '' : (M.op || M.name || '').toUpperCase(), I.t0 ? 'TRIGGER: SKIP' : (loaded ? 'Starting' : 'Loading the map') + dots);
   } else loadScr.film(false, dt);
   const w = loading.wait, mine = loading.gen === mapGen, dots = '.'.repeat(1 + Math.floor(performance.now() / 500) % 3);
   loadScr.set(true, 'LOADING ' + (M.name || '').toUpperCase(), !mine ? 'Loading the map' + dots : w ? 'Waiting for the squad  ' + w[0] + ' / ' + w[1] + dots : 'Starting' + dots);
@@ -206,8 +215,10 @@ function loadMap(id, tod, force) {
   tech.setMap(M, M.H || 3.2, extras);
   buildTargets();
   if (ready) { S.doorTrap = level.doors.map(() => 0); S.doorOpen = level.doors.map(() => false); S.doorLocked = level.doors.map(() => false); S.deskCam = null; S.deskPick = null; for (const h of hands) h.hold = null; placeMapProps(); applyLook(); }
-  applyGfx(world, renderer); for (const t of [2000, 4000, 12000]) setTimeout(() => { if (gen === mapGen) applyGfx(world, renderer); }, t);   // glass that arrives with the map's models
-  renderer.shadowMap.needsUpdate = true; prewarm(gen); setTimeout(() => prewarm(gen), 4000); setTimeout(() => prewarm(gen), 12000);   // again once the models have arrived
+  // q290: the timed refreshes wait while a film plays (they compile shaders, which made it stutter)
+  const later = (f, t) => setTimeout(function go() { if (gen !== mapGen) return; if (introOn() && loading.intro.t0) return setTimeout(go, 500); f(); }, t);
+  applyGfx(world, renderer); for (const t of [2000, 4000, 12000]) later(() => applyGfx(world, renderer), t);   // glass that arrives with the map's models
+  renderer.shadowMap.needsUpdate = true; prewarm(gen); later(() => prewarm(gen), 4000); later(() => prewarm(gen), 12000);   // again once the models have arrived
   const jobs = [];
   if (!Q.get('lite')) {   // ?lite=1 skips the heavy models (used by the automated tests)
     const keep = m => { if (!m || gen !== mapGen) { if (m) scene.remove(m); return; } if (m.isMesh) m.castShadow = m.receiveShadow = true; extras.push(m); renderer.shadowMap.needsUpdate = true; };
@@ -218,7 +229,9 @@ function loadMap(id, tod, force) {
   }
   // the map counts as loaded once its models, the people's models, their glass and every shader and texture are on the GPU
   loading.gen = 0; loading.t0 = performance.now();
-  loading.intro = M.intro && !M.training ? { gen, t0: 0, done: false } : null;
+  // the opening film plays once per session, over the training room's first load
+  loading.intro = M.intro && !M.training ? { gen, src: M.intro, t0: 0, done: false } : M.training && !loading.opened ? { gen, src: 'media/intro_game.mp4', game: true, t0: 0, done: false } : null;
+  if (M.training) loading.opened = true;
   Promise.allSettled(jobs).then(() => charsIdle()).then(() => { if (gen !== mapGen) return; applyGfx(world, renderer); renderer.shadowMap.needsUpdate = true; return warmAll(gen); })
     .catch(e => console.warn('loading', e)).then(() => { if (gen !== mapGen) return; loading.gen = gen; console.info('[BL] map loaded in', ((performance.now() - loading.t0) / 1000).toFixed(1), 's'); });
 }
@@ -2233,10 +2246,10 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q289';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q290';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
 setTimeout(checkBuild, 3000);
-window.__bl = { TEST, chainReport, rig, ragEvent, dragPins, downPt, fbAct, toggleMenu, buttSwing, buttPoint, grab, pinRing, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
+window.__bl = { loading, loadScr, introOn, TEST, chainReport, rig, ragEvent, dragPins, downPt, fbAct, toggleMenu, buttSwing, buttPoint, grab, pinRing, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
 if (Q.get('auto')) { connect(true); begin(Q.get('auto') === 'touch' ? 'desktop' : Q.get('auto')); if (Q.get('auto') === 'touch') initTouch(); }
