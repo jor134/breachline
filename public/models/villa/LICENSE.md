@@ -19,3 +19,9 @@ Changes: pieces separated and turned to face forward, textures reduced; stretche
 
 Changes: its parts joined into one piece in metres, the drawn edge lines and a stray floor square removed, textures reduced;
 stretched in the game to fit its place in the spa.
+
+**fire.blx**: built by tools/fire_extract.py from
+- "Fireplace Animated" by tamminen (Sketchfab): https://sketchfab.com/3d-models/fireplace-animated-1719cc7af35048259146ca50e90dc8c3 (CC BY 4.0)
+
+Changes: only the flame cards (its 'fire' material) and their animation kept, the fireplace, room and textures removed; scaled and
+turned in the game to sit in the villa's fireplace.

@@ -94,7 +94,9 @@ export default {
   skipWall: w => w.f >= 0,
   load() {
     const get = url => new Promise(res => new ObfLoader().load(url, g => res(g.scene), undefined, () => res(null)));
-    return Promise.all(['models/villa/house.glb', 'models/villa/furn.glb', 'models/villa/tub.glb'].map(get)).then(([house, furn, tub]) => {
+    // (q271: and the fireplace's flames, with their animation: models/villa/fire.blx, tools/fire_extract.py)
+    const getG = url => new Promise(res => new ObfLoader().load(url, g => res(g), undefined, () => res(null)));
+    return Promise.all([...['models/villa/house.glb', 'models/villa/furn.glb', 'models/villa/tub.glb'].map(get), getG('models/villa/fire.glb')]).then(([house, furn, tub, flames]) => {
       // the spa's hot tub joins the furniture pack's pieces (placed and stretched the same way)
       const t = tub && tub.getObjectByName('tub'); if (furn && t) furn.add(t);
       glowMats = []; const root = new THREE.Group();
@@ -113,13 +115,25 @@ export default {
         if (m.isMeshStandardMaterial) { const c = cheapOf(m); o.userData.full = m; o.userData.cheap = c; if (gfxMode() !== 'quality') o.material = c; if (c.emissive.getHex()) glowMats.push(c); } });
       if (house) root.add(house);
       if (furn) root.add(placeFurniture(furn));
-      // the fire: crossed flame cards in the glass box, flickering (tick), and its light
-      { const tx = flameTex(), fm = new THREE.MeshBasicMaterial({ map: tx, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-        const g = new THREE.Group(); g.position.set(FIRE.x, FIRE.y, FIRE.z); const cards = [];
-        for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(FIRE.d * (i ? 0.8 : 1), 0.45), fm); m.position.y = 0.22; m.rotation.y = Math.PI / 2 + (i - 1) * 0.5; m.position.z = (i - 1) * 0.12; m.renderOrder = 6; g.add(m); cards.push(m); }
+      // the fire in the glass box, and its flickering light (tick). q271: the flames are "Fireplace Animated" (tamminen, CC BY 4.0):
+      // its flame cards and their animation, turned so its width runs along the box (z), fitted to the box and stood on the hearth,
+      // warmed to orange and added to what is behind (its own pale yellow read as cardboard).
+      // Without the file: the crossed flame cards drawn here, flickering
+      { const g = new THREE.Group(); g.position.set(FIRE.x, FIRE.y, FIRE.z); const cards = []; let mixer = null;
+        if (flames && flames.scene) {
+          const f = flames.scene; f.rotation.y = Math.PI / 2; f.updateMatrixWorld(true);
+          const bb = new THREE.Box3().setFromObject(f), sz = bb.getSize(new THREE.Vector3()), k = Math.min(FIRE.d * 0.85 / Math.max(sz.z, 1e-3), FIRE.w * 0.9 / Math.max(sz.x, 1e-3), 0.55 / Math.max(sz.y, 1e-3));
+          f.scale.setScalar(k); f.updateMatrixWorld(true); const b2 = new THREE.Box3().setFromObject(f), c = b2.getCenter(new THREE.Vector3());
+          f.position.set(-c.x, -b2.min.y + 0.03, -c.z);
+          f.traverse(o => { if (!o.isMesh) return; const m = o.material; if (m.emissive) m.emissive.setRGB(1, 0.42, 0.06); if (m.color) m.color.setRGB(1, 0.35, 0.03); m.blending = THREE.AdditiveBlending; m.depthWrite = false; m.side = THREE.DoubleSide; m.toneMapped = false; o.renderOrder = 6; o.frustumCulled = false; });
+          g.add(f); if (flames.animations && flames.animations.length) { mixer = new THREE.AnimationMixer(f); for (const a of flames.animations) mixer.clipAction(a).play(); }
+        } else {
+          const tx = flameTex(), fm = new THREE.MeshBasicMaterial({ map: tx, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+          for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(FIRE.d * (i ? 0.8 : 1), 0.45), fm); m.position.y = 0.22; m.rotation.y = Math.PI / 2 + (i - 1) * 0.5; m.position.z = (i - 1) * 0.12; m.renderOrder = 6; g.add(m); cards.push(m); }
+        }
         const bed = new THREE.Mesh(new THREE.BoxGeometry(FIRE.w * 0.7, 0.04, FIRE.d * 0.85), new THREE.MeshBasicMaterial({ color: 0x3a1a0a })); bed.position.y = 0.02; g.add(bed);
         const light = new THREE.PointLight(0xff8a3a, 2.2, 6, 2); light.position.set(0.5, 0.5, 0); g.add(light);
-        root.add(g); fire = { cards, light, t: 0 }; }
+        root.add(g); fire = { cards, light, mixer, t: 0 }; }
       return root;
     });
   },
@@ -145,7 +159,7 @@ export default {
   },
   look(night) { for (const m of glowMats) m.emissiveIntensity = night ? 0.15 : 1; },
   dispose() { screensStop(); },
-  tick(dt, ctx) { screensTick(ctx && ctx.head); if (!fire) return; fire.t += dt; const t = fire.t;
+  tick(dt, ctx) { screensTick(ctx && ctx.head); if (!fire) return; fire.t += dt; const t = fire.t; if (fire.mixer) fire.mixer.update(dt);
     fire.cards.forEach((m, i) => { m.scale.y = 0.85 + 0.25 * Math.sin(t * (7 + i * 2.3) + i) * Math.sin(t * 3.1 + i * 1.7); m.scale.x = 1 + 0.08 * Math.sin(t * 5 + i); m.position.y = 0.22 * m.scale.y; });
     fire.light.intensity = 1.9 + 0.5 * Math.sin(t * 11) * Math.sin(t * 6.3) + 0.2 * Math.sin(t * 23); },
   scenery({ b, root, hills, hillM, ALL }) {
