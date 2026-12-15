@@ -105,9 +105,9 @@ const F = [
   [0, 18.76, 9.62, 19.46, 11.52, 1.9, 'shelf', '+x'],
   [0, 21.16, 10.36, 21.96, 11.76, 0.91, 'pframechair', '-x'],
   [0, 21.27, 13.16, 21.92, 14.56, 0.92, 'counter', '-x'],
-  // q267: an office and library behind the fireplace (x 14.1..18.3, z 6.3..12.1): bookcases along its east wall and the back of the
-  // chimney, a desk facing the window with its chair, two armchairs
-  [0, 17.86, 7.0, 18.26, 9.1, 2.1, 'shelf', '-x'], [0, 17.86, 9.3, 18.26, 11.4, 2.1, 'shelf', '-x'], [0, 14.14, 7.4, 14.54, 10.4, 2.1, 'shelf', '+x'],
+  // q267: an office and library behind the fireplace (x 14.1..18.3, z 6.3..12.1): bookcases along its east wall, a desk facing the
+  // window with its chair, two armchairs (q269: the bookcase on the back of the chimney is gone, his call: it stood out past its end)
+  [0, 17.86, 7.0, 18.26, 9.1, 2.1, 'shelf', '-x'], [0, 17.86, 9.3, 18.26, 11.4, 2.1, 'shelf', '-x'],
   [0, 16.0, 8.4, 17.0, 9.0, 0.76, 'table'], [0, 16.2, 9.15, 16.8, 9.75, 0.92, 'pframechair', '-z'],
   [0, 15.6, 10.8, 16.4, 11.6, 1.02, 'parmchair', '-z'], [0, 16.8, 10.8, 17.6, 11.6, 1.02, 'parmchair', '-z'],   // (q251: was a 1.9 m cabinet)
   [1, 2.57, 7.26, 4.57, 9.26, 0.6, 'bed', '+x'],
