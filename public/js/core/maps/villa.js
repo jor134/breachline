@@ -58,6 +58,7 @@ export const OPENINGS = [
   [0, 10.75, 18.27, 12.15, 18.27, 'door', 'ext'], [0, 20.02, 16.62, 21.7, 16.62, 'door', 'ext'], [0, 19.95, 6.2, 21.28, 6.2, 'door', 'ext'],
   // (q267: the locked door that stood in the skinny window on the east side is gone, his call: it is just a window again)
   [0, 15.56, 13.54, 16.56, 13.54, 'door'],
+  [0, 1.6, 14.5, 1.6, 15.65, 'door', 'ext'],   // q268: the tall window beside the kitchen island is a glass door out to the west terrace
   // bedroom floor: the bedrooms off the landing, the balcony door (q227: the south bedroom's glass door is a window again)
   [1, 10.87, 12.35, 11.87, 12.35, 'door'], [1, 12.06, 12.35, 13.06, 12.35, 'door'], [1, 8.54, 12.41, 8.54, 13.41, 'door'], [1, 12.11, 6.34, 13.51, 6.34, 'door', 'ext'],
 ];

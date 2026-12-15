@@ -66,7 +66,11 @@ SLABCUT = (9.15, 10.06, 9.643, 13.3, -0.45, 0.05)
 SLABCUT2 = (9.15, 10.06, 9.643, 13.3, 3.0, 3.3)   # (from 3.0: the top treads, 2.94, are floor)
 SLABCUT3 = (10.06, 11.05, 10.84, 13.3, -0.45, 0.05)
 SLABCUT4 = (10.06, 11.05, 10.0, 13.3, 3.0, 3.3)
-EXACT = [(b[0] * K, b[1] * K, b[4], b[5], b[2] * K, b[3] * K) for b in (SLABCUT, SLABCUT2, SLABCUT3, SLABCUT4)]   # game frame: x0 x1 y0 y1 z0 z1
+# game frame: x0 x1 y0 y1 z0 z1
+EXACT = [(b[0] * K, b[1] * K, b[4], b[5], b[2] * K, b[3] * K) for b in (SLABCUT, SLABCUT2, SLABCUT3, SLABCUT4)]
+# q268: the tall window beside the kitchen island (west wall, x 1.6, z 14.5..15.65) is a glass door now (villa.js OPENINGS): its pane
+# and sill below the door's head (2.14 m) cut out, the glass over it kept. Game frame; the walls' edge rule does not apply to it.
+EXACT.append((1.45, 1.8, -0.05, 2.14, 14.5, 15.65, 'all'))
 # q262: walls standing on a stairwell cut's edges are kept whole (cut, they left holes the height of the slab, the stone of the
 # wall's outer face showing through): a face that stands up (normal within ~17 degrees of level) with its middle within 20 cm
 # of one of the box's sides, in that box's frame
@@ -100,11 +104,11 @@ def outside(tri, box):   # the parts of a triangle (rows: position, normal, uv) 
 def cut_exact(G, UV, I, NR):
     T = np.concatenate([G, NR, UV], axis=1)[I]; touched = False
     for bx in EXACT:
-        P = T[:, :, :3]; lo, hi = P.min(1), P.max(1); x0, x1, y0, y1, z0, z1 = bx
+        P = T[:, :, :3]; lo, hi = P.min(1), P.max(1); x0, x1, y0, y1, z0, z1 = bx[:6]
         hit = (hi[:, 0] > x0) & (lo[:, 0] < x1) & (hi[:, 1] > y0) & (lo[:, 1] < y1) & (hi[:, 2] > z0) & (lo[:, 2] < z1)
-        hit &= ~onedge(P, [(x0, x1, z0, z1)], 0.2)
+        if len(bx) < 7: hit &= ~onedge(P, [(x0, x1, z0, z1)], 0.2)
         if not hit.any(): continue
-        touched = True; part = [t for i in np.nonzero(hit)[0] for t in outside(T[i], bx)]
+        touched = True; part = [t for i in np.nonzero(hit)[0] for t in outside(T[i], bx[:6])]
         part = [t for t in part if np.linalg.norm(np.cross(t[1, :3] - t[0, :3], t[2, :3] - t[0, :3])) > 1e-8]
         T = np.concatenate([T[~hit]] + ([np.array(part)] if part else []))
     if not touched: return G, UV, I, NR
