@@ -67,7 +67,8 @@ export class Sim {
   reset(seed) {
     this.seed = seed >>> 0; this.rnd = rng32(this.seed); const rnd = this.rnd;
     { const r = rng32(this.seed ^ 0x9e3779b9)(); this.weather = WEATHER.includes(this.wxPick) ? this.wxPick : r < 0.35 ? 'clear' : r < 0.6 ? 'rain' : r < 0.8 ? 'fog' : 'storm'; }
-    { const T = this.M.tods; this.tod = !T ? 'dusk' : T.includes(this.todPick) ? this.todPick : T[Math.min(T.length - 1, Math.floor(rng32(this.seed ^ 0x51ed)() * T.length))]; }   // (q278: the villa has three: day, sunset, night)
+    // (q278: the villa has three: day, sunset, night)
+    { const T = this.M.tods; this.tod = !T ? 'dusk' : T.includes(this.todPick) ? this.todPick : T[Math.min(T.length - 1, Math.floor(rng32(this.seed ^ 0x51ed)() * T.length))]; }
     const M = this.M, H = M.H, C = M.counts, HV = M.hvts || (M.hvt ? [M.hvt] : []), NG = HV.reduce((a, h) => a + 1 + (h.guards || []).length, 0), NS = Math.max(0, C.s - NG);   // high-value targets with their guards
     this.phase = 'lobby'; this.timer = M.time; this.t = 0; this.report = null;
     this.log = { unauth: 0, execution: 0, civHit: 0, civKilled: 0, civExecuted: 0, ff: 0, downs: 0, wrongWire: 0 }; this.extractT = 0; this.left = null;

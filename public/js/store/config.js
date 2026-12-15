@@ -5,7 +5,8 @@ export const STORE = {
   billing: 'https://quest.meta.com/billing', // Meta's Digital Goods / PaymentRequest method
   sku: 'full_game',                          // the add-on's SKU in the Developer Dashboard (durable)
   gate: 'iap',
-  demoMaps: ['training', 'villa'],   // q278: the villa (was the mansion)
+  // q278: the villa (was the mansion)
+  demoMaps: ['training', 'villa'],
   // q231: the missions open one after another, as SWAT; q265: a finished run (MISSION COMPLETE, any grade) on the one before opens
   // the next (it was a B or better), and 3 runs there that didn't finish offer to skip it (store/unlock.js). A mission not yet
   // released (still a test map) is skipped in the chain; maps not in this list (player-made, test-only) are not chained.

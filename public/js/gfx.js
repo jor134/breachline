@@ -198,7 +198,9 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
   const sc = document.createElement('canvas'); sc.width = 4; sc.height = 256; const sg = sc.getContext('2d'), gr = sg.createLinearGradient(0, 0, 0, 256);
   for (const [t, c] of env.sky) gr.addColorStop(t, c); sg.fillStyle = gr; sg.fillRect(0, 0, 4, 256);
   const skyT = new THREE.CanvasTexture(sc); skyT.colorSpace = THREE.SRGBColorSpace; const R = env.skyR || 190;
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(R, 20, 12), new THREE.MeshBasicMaterial({ map: skyT, side: THREE.BackSide, fog: false, depthWrite: false })); sky.position.set(cx, 0, cz); sky.renderOrder = -1; root.add(sky);
+  // (q278: finer, so a sunset's bands curve instead of showing the dome's facets)
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 24),
+     new THREE.MeshBasicMaterial({ map: skyT, side: THREE.BackSide, fog: false, depthWrite: false })); sky.position.set(cx, 0, cz); sky.renderOrder = -1; root.add(sky);
   const sp = []; for (let i = 0; i < 900; i++) { const u = rnd() * 6.283, v = 0.04 + rnd() * 0.96, r = Math.sqrt(1 - v * v) * (R - 8); sp.push(cx + Math.cos(u) * r, v * (R - 8), cz + Math.sin(u) * r); }
   const sgeo = new THREE.BufferGeometry(); sgeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
   const stars = new THREE.Points(sgeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.7, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.45, depthWrite: false })); stars.frustumCulled = false; root.add(stars);

@@ -154,7 +154,10 @@ const loading = { gen: 0, t0: 0, wait: null, sent: 0 };
 // facility is still loading (q213: it stuttered badly until everything was in; at most 45 s, in case something never arrives)
 // q224: the game's banner (the splash) stays at least 3 s the first time, even if the training room is ready sooner
 const holding = () => !!S.mode && !S.watch && (M.training ? (loading.gen !== mapGen && performance.now() - loading.t0 < 45000) || (!!loading.splash && performance.now() - loading.splash < 3000)
-  : S.phase === 'active' && (!!loading.wait || loading.gen !== mapGen));
+  : S.phase === 'active' && (!!loading.wait || loading.gen !== mapGen || introOn()));
+// q278: a map's intro film (M.intro: the villa's van arriving), played on the loading screen as its mission starts. The start waits
+// for it (this headset tells the room it is ready only once it has ended), at most 12 s; any trigger (or a key) skips it after 1 s
+const introOn = () => !!loading.intro && loading.intro.gen === mapGen && !loading.intro.done;
 // the screen itself: a dark sphere round your head with a line of text, drawn over everything (VR and flat alike)
 const loadScr = (() => {
   const g = new THREE.Group(), top = { transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false };
@@ -164,14 +167,27 @@ const loadScr = (() => {
   // the splash (q224): the game's banner above the line of text while the training room loads (img/splash.jpg, the store banner, 3:2)
   const bt = new THREE.TextureLoader().load('img/splash.jpg'); bt.colorSpace = THREE.SRGBColorSpace;
   const ban = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 0.76), new THREE.MeshBasicMaterial({ map: bt, ...top, opacity: 0 })); ban.position.set(0, 0.12, -1.3); ban.renderOrder = 1e6 + 1; g.add(ban);
+  // q278: the intro film, 16:9 over the line of text (which moves down and shrinks)
+  const vid = document.createElement('video'); vid.muted = true; vid.playsInline = true; vid.preload = 'auto'; vid.crossOrigin = 'anonymous';
+  const vt = new THREE.VideoTexture(vid); vt.colorSpace = THREE.SRGBColorSpace;
+  const film = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.9), new THREE.MeshBasicMaterial({ map: vt, ...top, opacity: 0 })); film.position.set(0, 0.1, -1.3); film.renderOrder = 1e6 + 1; film.visible = false; g.add(film);
   g.visible = false; camera.add(g); let last = '';
-  return { banner(on, dt) { const m = ban.material; m.opacity = on ? Math.min(1, m.opacity + dt * 1.5) : 0; ban.visible = on; pl.position.y = on ? -0.4 : 0; pl.scale.setScalar(on ? 0.7 : 1); },
+  return { vid, film(on, dt) { const m = film.material; m.opacity = on ? Math.min(1, m.opacity + dt * 2) : 0; film.visible = on; if (on) { pl.position.y = -0.5; pl.scale.setScalar(0.55); } },
+    banner(on, dt) { const m = ban.material; m.opacity = on ? Math.min(1, m.opacity + dt * 1.5) : 0; ban.visible = on; pl.position.y = on ? -0.4 : 0; pl.scale.setScalar(on ? 0.7 : 1); },
     set(on, a = '', b = '') { g.visible = on; if (!on) return; const k = a + '|' + b; if (k === last) return; last = k; const c = cv.getContext('2d');
     c.clearRect(0, 0, 1024, 256); c.textAlign = 'center'; c.fillStyle = '#e8eef5'; c.font = 'bold 72px sans-serif'; c.fillText(a, 512, 105); c.fillStyle = '#9fb3c8'; c.font = '44px sans-serif'; c.fillText(b, 512, 190); tx.needsUpdate = true; } };
 })();
 function loadScreen(dt = 0.016) {
   if (S.mode && M.training && !loading.splash) loading.splash = performance.now();
-  const on = holding(); if (!on) return loadScr.set(false); loadScr.banner(!!M.training, dt);
+  const on = holding(); if (!on) { if (loading.intro && !loading.intro.done) { loading.intro.done = true; loadScr.vid.pause(); } loadScr.film(false, dt); return loadScr.set(false); } loadScr.banner(!!M.training, dt);
+  if (introOn()) {
+    const I = loading.intro, v = loadScr.vid, now = performance.now();
+    if (!I.t0) { I.t0 = now; v.src = M.intro; v.currentTime = 0; v.play().catch(() => { I.done = true; }); v.onended = () => { I.done = true; }; v.onerror = () => { I.done = true; }; }
+    const skip = now - I.t0 > 1000 && (hands.some(h => h.in.trig > 0.5) || I.key);
+    if (skip || now - I.t0 > 12000) { I.done = true; v.pause(); }
+    loadScr.film(!I.done, dt);
+    if (!I.done) return loadScr.set(true, (M.op || M.name || '').toUpperCase(), loading.gen === mapGen ? 'TRIGGER: SKIP' : 'Loading the map' + '.'.repeat(1 + Math.floor(now / 500) % 3));
+  } else loadScr.film(false, dt);
   const w = loading.wait, mine = loading.gen === mapGen, dots = '.'.repeat(1 + Math.floor(performance.now() / 500) % 3);
   loadScr.set(true, 'LOADING ' + (M.name || '').toUpperCase(), !mine ? 'Loading the map' + dots : w ? 'Waiting for the squad  ' + w[0] + ' / ' + w[1] + dots : 'Starting' + dots);
 }
@@ -198,6 +214,7 @@ function loadMap(id, tod, force) {
   }
   // the map counts as loaded once its models, the people's models, their glass and every shader and texture are on the GPU
   loading.gen = 0; loading.t0 = performance.now();
+  loading.intro = M.intro && !M.training ? { gen, t0: 0, done: false } : null;
   Promise.allSettled(jobs).then(() => charsIdle()).then(() => { if (gen !== mapGen) return; applyGfx(world, renderer); renderer.shadowMap.needsUpdate = true; return warmAll(gen); })
     .catch(e => console.warn('loading', e)).then(() => { if (gen !== mapGen) return; loading.gen = gen; console.info('[BL] map loaded in', ((performance.now() - loading.t0) / 1000).toFixed(1), 's'); });
 }
@@ -728,7 +745,8 @@ function kitPic(g, k, x, y, s, again) {
   else if (k === 'stopwatch') { C(50, 56, 28); L(50, 56, 50, 38); L(50, 56, 62, 62); L(44, 22, 56, 22); L(50, 22, 50, 28); }
   else if (k === 'pvp') { C(32, 38, 10); L(32, 48, 32, 72); C(68, 38, 10); L(68, 48, 68, 72); g.strokeStyle = '#ff6060'; L(42, 56, 58, 56); L(52, 50, 58, 56, 52, 62); }
   else if (k === 'clear' || k === 'day') { C(50, 50, 16); for (let a = 0; a < 8; a++) { const t = a * 0.785; L(50 + Math.cos(t) * 24, 50 + Math.sin(t) * 24, 50 + Math.cos(t) * 32, 50 + Math.sin(t) * 32); } }
-  else if (k === 'dusk') { g.beginPath(); g.arc(50, 58, 20, Math.PI, 0); g.stroke(); L(18, 58, 82, 58); for (let a = 1; a < 6; a++) { const t = Math.PI + a * 0.524; L(50 + Math.cos(t) * 26, 58 + Math.sin(t) * 26, 50 + Math.cos(t) * 34, 58 + Math.sin(t) * 34); } L(30, 68, 70, 68); }   // q278: sunset, a half sun on the horizon
+  // q278: sunset, a half sun on the horizon
+  else if (k === 'dusk') { g.beginPath(); g.arc(50, 58, 20, Math.PI, 0); g.stroke(); L(18, 58, 82, 58); for (let a = 1; a < 6; a++) { const t = Math.PI + a * 0.524; L(50 + Math.cos(t) * 26, 58 + Math.sin(t) * 26, 50 + Math.cos(t) * 34, 58 + Math.sin(t) * 34); } L(30, 68, 70, 68); }
   else if (k === 'night') { g.beginPath(); g.arc(50, 50, 26, 0.8, 5.5); g.arc(60, 40, 22, 5.0, 1.3, true); g.closePath(); g.stroke(); }
   else if (k === 'rain' || k === 'storm') { g.beginPath(); g.arc(38, 40, 14, 3.1, 4.9); g.arc(56, 36, 16, 3.8, 6.0); g.arc(68, 48, 10, 4.7, 1.6); g.lineTo(30, 58); g.arc(30, 48, 10, 1.6, 3.1); g.stroke();
     if (k === 'rain') for (const xx of [34, 50, 66]) L(xx, 66, xx - 6, 82); else { g.strokeStyle = '#ffe08a'; L(54, 62, 44, 76, 56, 76, 46, 92); } }
@@ -1303,7 +1321,7 @@ function chainReport(R) {
 }
 function applySnap(m) {
   loading.wait = m.W || null;
-  if (loading.wait && loading.gen === mapGen && performance.now() - loading.sent > 1000) { loading.sent = performance.now(); net.send({ t: 'loaded' }); }
+  if (loading.wait && loading.gen === mapGen && !introOn() && performance.now() - loading.sent > 1000) { loading.sent = performance.now(); net.send({ t: 'loaded' }); }
   const prev = S.phase; S.phase = m.ph; S.timer = m.tm; S.extract = m.X || 0; if (S.mode && performance.now() - (S.startAt || 0) > 2000 && level.objective(head.pos.x, head.pos.z)) S.everInside = true; if (m.ph !== 'active') S.everInside = false; let sec = 0;
   S.hvt = ''; for (const [id, x, y, z, yaw, st, armed] of m.N) { const a = S.actors.get(id); if (a) a.target(x, y, z, yaw, st, armed); if (id > 100 && st === 'u') sec++; if (S.hvtIds.length === 1 && id === S.hvtId) S.hvt = st === 'u' || st === 'j' ? 'ARRESTED' : st === 'd' ? 'DOWN' : 'AT LARGE'; }
   if (S.hvtIds.length > 1) { const done = m.N.filter(r => S.hvtIds.includes(r[0]) && (r[5] === 'u' || r[5] === 'j' || r[5] === 'd')).length; S.hvt = done + '/' + S.hvtIds.length; }
@@ -1397,6 +1415,8 @@ addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => { if (OW.open && !S.touch) { owMove(e.movementX, e.movementY); return; } if (S.mode === 'desktop' && document.pointerLockElement === renderer.domElement) { S.yaw -= e.movementX * 0.0022; S.pitch = Math.max(-1.5, Math.min(1.5, S.pitch - e.movementY * 0.0022)); } });
 function deskKey(code) {
   const G = gunIn(hands[1]);
+  // q278: skip the intro film
+  if (loading.intro && (code === 'Space' || code === 'Enter' || code === 'Escape')) loading.intro.key = true;
   if (code === 'Space') tryClimb();
   if (code === 'Enter' && (S.phase !== 'active' || M.training)) net.send({ t: 'restart', wx: S.wxPick, tod: S.todPick, map: nextMission() });
   if (code === 'KeyO') cycleWx();
@@ -2198,7 +2218,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q278';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q279';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
