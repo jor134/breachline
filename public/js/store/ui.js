@@ -125,7 +125,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     if (U.bought) return panel.draw('FULL GAME UNLOCKED', 'Thank you!', ['Every mission, online co-op and PvP, and the map editor', 'are yours on this account, on every headset.'], [['CONTINUE', 'st:nobuy']]);
     const what = { editor: 'The map editor is part of the full game.', map: 'This mission is part of the full game.', swat: 'Leading this mission as SWAT is part of the full game.', swatmid: 'Your friend is on a full-game mission: join again when' }[why] || '';
     const what2 = { swat: 'You are on the terrorist side for it.', swatmid: 'they are back in the lobby, and play it as a terrorist.' }[why];
-    const lines = [what, ...(what2 ? [what2] : []), '', 'The demo: the mansion online, with friends and AI officers,', '   and any mission as a terrorist in someone else\'s room.', 'The full game adds:', '   the container terminal, Grand Prix, airport, casino tower,', '   stadium, club and winery to lead as SWAT, and the map editor.'];
+    const lines = [what, ...(what2 ? [what2] : []), '', 'The demo: the villa online, with friends and AI officers,', '   and any mission as a terrorist in someone else\'s room.', 'The full game adds:', '   the container terminal, Grand Prix, airport, casino tower,', '   stadium, club and winery to lead as SWAT, and the map editor.'];
     if (U.buyErr) lines.push('', /CANCEL/i.test(U.buyErr) ? 'The purchase was cancelled or is not available yet.' : 'The purchase did not go through: ' + clip(U.buyErr, 44));   // Meta answers RESULT_CANCELED both when you back out and when the item can't be sold yet
     if (unlock.platform === 'steam') { lines.push('', 'Buy You Can\'t Hide on Steam, then start it from your Steam library.'); return panel.draw('FULL GAME', 'Steam', lines, [['OK', 'st:nobuy']]); }
     if (!unlock.store) { lines.push('', 'Get You Can\'t Hide on the Meta Horizon Store to unlock it.'); return panel.draw('FULL GAME', 'Meta Horizon Store', lines, [['OK', 'st:nobuy']]); }
@@ -175,7 +175,7 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
       '   join you' + (U.hostOpen ? ', and so may other players.' : ' (other players: off).'),
       'PLAY AS TERRORIST: join a SWAT team\'s mission against them.',
       'FRIENDS: join a friend\'s game.',
-      ...(unlock.full() ? [] : ['Demo: the mansion as SWAT; any mission as a terrorist.']),
+      ...(unlock.full() ? [] : ['Demo: the villa as SWAT; any mission as a terrorist.']),
     ], [['QUICK PLAY', 'st:qp'], ['PLAY AS SWAT', 'st:mine'], ['PLAY AS TERRORIST', 'st:qm'], ['FRIENDS' + (req ? '  (' + req + ' NEW)' : n ? '  (' + n + ' ONLINE)' : ''), 'st:fl:0'], ["FRIEND'S MAP", 'st:fmain'], ['OTHER PLAYERS: ' + (U.hostOpen ? 'WELCOME' : 'OFF'), 'st:hostopen'], ['BACK', 'st:back']]);
   }
   const playMine = () => { U.code = randomRoomCode(); U.created = U.code; try { localStorage.setItem('bl_room', U.code); } catch (e) { } go(false, false); };

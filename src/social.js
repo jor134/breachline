@@ -10,6 +10,7 @@
 // players, never listed. OPEN ROOMS lists the rooms opened to other players and friends' rooms by a handle (a random token per room),
 // with the host's preset callsign, the mission and the teams; joining by handle goes through the same checks as quick play and match.
 import { cleanCallsign } from '../public/js/store/callsigns.js';
+import { STORE } from '../public/js/store/config.js';
 
 const enc = new TextEncoder();
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -109,7 +110,7 @@ export class Social {
     q.exec('CREATE TABLE IF NOT EXISTS block (a TEXT, b TEXT, PRIMARY KEY (a, b))');                 // a blocked b
     q.exec('CREATE TABLE IF NOT EXISTS tries (ip TEXT, day INTEGER, n INTEGER, PRIMARY KEY (ip, day))');   // tester-code attempts
     q.exec('CREATE TABLE IF NOT EXISTS room (code TEXT PRIMARY KEY, open INTEGER, swat INTEGER, tango INTEGER, n INTEGER, lobby INTEGER, accts TEXT, at INTEGER)');
-    // the mission the room is set for (QUICK PLAY: demo players only into the mansion)
+    // the mission the room is set for (QUICK PLAY: demo players only into a demo mission: q278 the villa)
     try { q.exec('ALTER TABLE room ADD COLUMN map TEXT'); } catch (e) { }
     // OPEN ROOMS: the handle a room is listed by (never its code)
     try { q.exec('ALTER TABLE room ADD COLUMN tok TEXT'); } catch (e) { }
@@ -312,8 +313,8 @@ export class Social {
         // a friend's room: an ordinary join (their room need not be open); a stranger's: as quick play does
         return json({ room: r.code, as: fr ? '' : 'qp' });
       }
-      if (p === '/qp') {   // QUICK PLAY: a stranger, as SWAT, into an open room in its training room with an officer's place free (a demo player: only a room set for the mansion)
-        const rooms = this.all('SELECT * FROM room WHERE open = 1 AND lobby = 1 AND swat >= 1 AND swat < 4 AND n < 8 AND at > ?' + (b.demo ? " AND map = 'mansion'" : '') + ' ORDER BY swat DESC, at DESC', now - ROOM_FRESH);
+      if (p === '/qp') {   // QUICK PLAY: a stranger, as SWAT, into an open room in its training room with an officer's place free (a demo player: only a room set for a demo mission, q278 the villa)
+        const rooms = this.all('SELECT * FROM room WHERE open = 1 AND lobby = 1 AND swat >= 1 AND swat < 4 AND n < 8 AND at > ?' + (b.demo ? ' AND map IN (' + STORE.demoMaps.filter(m => m !== 'training').map(m => "'" + m + "'").join(',') + ')' : '') + ' ORDER BY swat DESC, at DESC', now - ROOM_FRESH);
         for (const r of rooms) {
           const accts = JSON.parse(r.accts || '[]'); if (accts.includes(me) || accts.some(a => this.blocked(me, a))) continue;
           this.sql.exec('UPDATE room SET n = n + 1, swat = swat + 1 WHERE code = ?', r.code);   // hold the place until the room reports again

@@ -12,7 +12,9 @@ import winery from './maps/winery.js';
 import bank from './maps/bank.js';
 import villa from './maps/villa.js';
 import cruise from './maps/cruise.js';
-export const MAPS = { training, mansion, terminal, grandprix, airport, casino, stadium, club, winery, bank, villa, cruise };
+// q278: the villa is the first mission now (the board lists them in this order); the mansion, its first take, comes last as an
+// early build
+export const MAPS = { training, villa, terminal, grandprix, airport, casino, stadium, club, winery, bank, mansion, cruise };
 // Scheduled releases: a test map becomes part of the full game by itself at this moment (quest-store, 4 Dec 2026: the Meta holiday
 // sale). Until then it is a test map; from then on everyone (clients and the server, which share this file) treats it as released,
 // with no push needed. `test` is read live each time, so a page or room that stayed open across the moment changes over too.

@@ -62,12 +62,12 @@ export class Sim {
   // Up to four SWAT and four terrorists. Someone joining a room whose SWAT side is full comes in as a terrorist, but only before the
   // mission starts (terrorist players begin inside, at the suspects' posts).
   canJoin() { if (this.humans('swat') < Sim.TEAM_MAX) return true; return (this.M.training || this.phase !== 'active') && this.humans('tango') < Sim.TEAM_MAX; }   // (the lobby is the training room)
-  choose(m) { if (this.M.training && MISSION_IDS.includes(m.m)) this.nextMap = m.m; if (m.wx === 'random' || WEATHER.includes(m.wx)) this.wxPick = m.wx; if (m.tod === 'random' || m.tod === 'day' || m.tod === 'night') this.todPick = m.tod; if (typeof m.kh === 'boolean') this.khPick = m.kh; if (DIFFS.includes(m.df)) this.diffPick = m.df; }
+  choose(m) { if (this.M.training && MISSION_IDS.includes(m.m)) this.nextMap = m.m; if (m.wx === 'random' || WEATHER.includes(m.wx)) this.wxPick = m.wx; if (m.tod === 'random' || m.tod === 'day' || m.tod === 'dusk' || m.tod === 'night') this.todPick = m.tod; if (typeof m.kh === 'boolean') this.khPick = m.kh; if (DIFFS.includes(m.df)) this.diffPick = m.df; }
   setMap(id) { this.level = buildLevel(MAPS[id] ? id : 'mansion'); this.M = this.level.map; this.mapId = this.level.id; this.targets = null; }
   reset(seed) {
     this.seed = seed >>> 0; this.rnd = rng32(this.seed); const rnd = this.rnd;
     { const r = rng32(this.seed ^ 0x9e3779b9)(); this.weather = WEATHER.includes(this.wxPick) ? this.wxPick : r < 0.35 ? 'clear' : r < 0.6 ? 'rain' : r < 0.8 ? 'fog' : 'storm'; }
-    { const T = this.M.tods; this.tod = !T ? 'dusk' : T.includes(this.todPick) ? this.todPick : T[rng32(this.seed ^ 0x51ed)() < 0.5 ? 0 : 1]; }
+    { const T = this.M.tods; this.tod = !T ? 'dusk' : T.includes(this.todPick) ? this.todPick : T[Math.min(T.length - 1, Math.floor(rng32(this.seed ^ 0x51ed)() * T.length))]; }   // (q278: the villa has three: day, sunset, night)
     const M = this.M, H = M.H, C = M.counts, HV = M.hvts || (M.hvt ? [M.hvt] : []), NG = HV.reduce((a, h) => a + 1 + (h.guards || []).length, 0), NS = Math.max(0, C.s - NG);   // high-value targets with their guards
     this.phase = 'lobby'; this.timer = M.time; this.t = 0; this.report = null;
     this.log = { unauth: 0, execution: 0, civHit: 0, civKilled: 0, civExecuted: 0, ff: 0, downs: 0, wrongWire: 0 }; this.extractT = 0; this.left = null;
@@ -136,7 +136,7 @@ export class Sim {
     [...this.players.values()].filter(p => !p.bot && p.team !== 'tango').sort((a, c) => a.slot - c.slot).forEach((p, i) => { const [x, z] = M.spawn[i % M.spawn.length], y = M.spawnY ?? this.yAt(0, x, z); p.spawn = [x, y, z]; p.hx = x; p.hz = z; p.y = y; p.hy = y + 1.65; });
     this.spawnBots();
   }
-  start(seed, night = false, wx = this.wxPick, map = this.mapId, tod) { this.night = !!night; if (tod === 'random' || tod === 'day' || tod === 'night') this.todPick = tod; if (map !== this.mapId && MAPS[map]) this.setMap(map);   // every mission starts with the power on; night falls when someone throws the breaker
+  start(seed, night = false, wx = this.wxPick, map = this.mapId, tod) { this.night = !!night; if (tod === 'random' || tod === 'day' || tod === 'dusk' || tod === 'night') this.todPick = tod; if (map !== this.mapId && MAPS[map]) this.setMap(map);   // every mission starts with the power on; night falls when someone throws the breaker
     this.wxPick = wx === 'random' || WEATHER.includes(wx) ? wx : this.wxPick; this.diff = this.diffPick; this.reset(seed); this.phase = 'active'; this.ev({ e: 'start' });
     // nothing moves and the clock does not run until every player says the map has loaded ('loaded'), or LOAD_WAIT seconds
     // (tests set Sim.LOAD_WAIT = 0)

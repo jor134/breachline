@@ -10,7 +10,8 @@ import { ObfLoader } from '../store/obf.js';
 import { addScreen, screensTick, screensStop } from './screens.js';
 import { fireVoice } from '../audio.js';
 import { gfxMode } from '../store/gfxmode.js';
-import { H, FURNITURE, YARD, FRONT, POOL } from '../core/maps/villa.js';
+import { H, FURNITURE, YARD, FRONT, POOL, VAN } from '../core/maps/villa.js';
+import { placeVan, vanTick, vanStop } from './van.js';
 
 let tod = 'night', glowMats = [];
 // lamps [x, y, z, intensity, range]: the living room, the kitchen, the east rooms, the bedrooms, the basement hall and rooms, the
@@ -27,6 +28,12 @@ const DAY = {
   sky: [[0, '#3f78c4'], [0.3, '#84b2e4'], [0.45, '#c2d8ee'], [0.5, '#d4e0ea'], [1, '#d4e0ea']], skyR: 300, moon: [160, 140, -40],
   fog: [0xcddbe6], fogD: [0.003, 0.006], sunAt: [8, 6], sunFrom: [40, 70, 30], shadow: 40, sunCol: 0xfff0d8, sunK: 1.5, hemi: 1.4, hemiSky: 0xdde8f6, hemiGround: 0x8a8070,
   hillColor: 0x7c8a6c, lamps: LAMPS,
+};
+// q278: sunset, the sun low in the west raking the front of the house, the lamps on
+const DUSK = {
+  sky: [[0, '#24305c'], [0.24, '#4b4f86'], [0.38, '#9a7ea4'], [0.45, '#e9a28a'], [0.49, '#ffc98a'], [0.5, '#ffe0a6'], [0.53, '#7a6a5a'], [1, '#3a3430']], skyR: 300, moon: [150, 140, 200],
+  fog: [0xc29a86], fogD: [0.0025, 0.005], sunAt: [8, 6], sunFrom: [-160, 24, 45], shadow: 45, sunCol: 0xffa064, sunK: 1.25, hemi: 1.05, hemiSky: 0xb7a8d0, hemiGround: 0x6e6660,
+  hillColor: 0x4a4048, lamps: LAMPS,
 };
 const NIGHT = {
   sky: [[0, '#05070f'], [0.3, '#0e1430'], [0.45, '#1d2546'], [0.5, '#262c44'], [1, '#262c44']], skyR: 300, moon: [-120, 110, 160],
@@ -73,9 +80,9 @@ function flameTex() {
 let fire = null;
 export default {
   merge: 'byName',
-  get env() { return tod === 'night' ? NIGHT : DAY; },
-  envs: { day: DAY, night: NIGHT },
-  setTod(t) { tod = t === 'day' ? 'day' : 'night'; },
+  get env() { return tod === 'night' ? NIGHT : tod === 'dusk' ? DUSK : DAY; },
+  envs: { day: DAY, dusk: DUSK, night: NIGHT },
+  setTod(t) { tod = t === 'day' || t === 'dusk' ? t : 'night'; },
   // the pack's pieces draw nothing of the game's own (placeFurniture puts the model there); their collision is the map's box
   furn: { psofa3: none, pdesk: none, ptable1: none, ptable2: none, ptable3: none, parmchair: none, pframechair: none, pcorner: none, ptub: none,
     // the cinema's screen on the wall the sofas face: a thin dark case, the picture lit
@@ -137,7 +144,8 @@ export default {
         const bed = new THREE.Mesh(new THREE.BoxGeometry(FIRE.w * 0.7, 0.04, FIRE.d * 0.85), new THREE.MeshBasicMaterial({ color: 0x3a1a0a })); bed.position.y = 0.02; g.add(bed);
         const light = new THREE.PointLight(0xff8a3a, 2.2, 6, 2); light.position.set(0.5, 0.5, 0); g.add(light);
         root.add(g); fire = { cards, light, mixer, t: 0 }; }
-      return root;
+      // q278: the squad's van on the verge by the street, its light bar flashing
+      return placeVan(root, VAN).then(() => root);
     });
   },
   noCast: ['asphalt', 'roadline', 'lawn', 'cliff'],
@@ -161,8 +169,8 @@ export default {
     });
   },
   look(night) { for (const m of glowMats) m.emissiveIntensity = night ? 0.15 : 1; },
-  dispose() { screensStop(); if (fire && fire.voice) { fire.voice.stop(); fire.voice = null; } },
-  tick(dt, ctx) { screensTick(ctx && ctx.head); if (!fire) return; fire.t += dt; const t = fire.t; if (fire.mixer) fire.mixer.update(dt);
+  dispose() { screensStop(); vanStop(); if (fire && fire.voice) { fire.voice.stop(); fire.voice = null; } },
+  tick(dt, ctx) { screensTick(ctx && ctx.head); if (!fire) return; fire.t += dt; const t = fire.t; vanTick(t); if (fire.mixer) fire.mixer.update(dt);
     fire.cards.forEach((m, i) => { m.scale.y = 0.85 + 0.25 * Math.sin(t * (7 + i * 2.3) + i) * Math.sin(t * 3.1 + i * 1.7); m.scale.x = 1 + 0.08 * Math.sin(t * 5 + i); m.position.y = 0.22 * m.scale.y; });
     fire.light.intensity = 1.9 + 0.5 * Math.sin(t * 11) * Math.sin(t * 6.3) + 0.2 * Math.sin(t * 23);
     // q274: its crackle and roar (audio.js fireVoice), from the flames; heard muffled and low from the other floors

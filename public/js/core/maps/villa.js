@@ -27,6 +27,8 @@ export const STAIR = { x0: 12.88, x1: 15.4, z0: 13.3, z1: 18.62 };
 export const BREAKER = { x: 1.12, y: -H + 1.4, z: 1.0 };
 export const SPAWN = [[3.1, 35.3], [4.8, 35.3], [6.4, 35.3], [8.1, 35.3]];   // on the street, beside the exit box (on the house's side)
 export const EXIT = { x0: 1.4, x1: 9.8, z0: 36.7, z1: 42 };
+// q278: the squad's van, pulled off the road onto the verge west of the exit, nose east (js/maps/van.js draws it)
+export const VAN = { x: -4.6, z: 39, y: -3.14, yaw: Math.PI / 2 };
 
 // [floor, name, x0, z0, x1, z1, floor finish]: the basement
 export const ROOMS = [
@@ -252,6 +254,7 @@ function extra({ boxes }) {
   // q251: the fireplace's chimney breast (the model's thin shell let people walk through it)
   box('scene', 13.35, 14.15, 0, 3.1, 8.0, 12.25);
   for (const c of PARKED) { const b = carBox(c); box('pcar', b.x0, b.x1, c.y, c.y + b.h, b.z0, b.z1); }
+  box('scene', VAN.x - 2.9, VAN.x + 2.9, VAN.y, VAN.y + 2.6, VAN.z - 1.05, VAN.z + 1.05);   // the van
   for (const [x0, x1, y0, y1, z0, z1] of FENCE) box('fence', x0, x1, y0, y1, z0, z1);
   // in the basement the stair is closed underneath: the upper half of the flight (the east lane) and the half landing
   box('scene', 14.08, 15.37, -H, -1.4, 13.37, 17.01); box('scene', 12.88, 15.37, -H, -1.45, 16.94, 18.62);
@@ -264,7 +267,7 @@ const yAt = (f, x, z) => {
   let best = s[0][0]; for (const [h] of s) if (Math.abs(h - f * H) < Math.abs(best - f * H)) best = h; return best;
 };
 export default {
-  id: 'villa', name: 'VILLA', op: 'Operation SEA GLASS', test: true, H, DOOR_H, YARD, navR: 0.2, layers: 3, layerFloor: [-1, 0, 1], maxDrop: 1.2, tods: ['day', 'night'],
+  id: 'villa', name: 'VILLA', op: 'Operation SEA GLASS', H, DOOR_H, YARD, navR: 0.2, layers: 3, layerFloor: [-1, 0, 1], maxDrop: 1.2, tods: ['day', 'dusk', 'night'],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, veg: VEG, counts: { s: 12, c: 6, b: 3 }, time: 840,
   holes: [[0, [STAIR.x0 - 0.28, STAIR.z0, STAIR.x1, 18.9]]], foot: { x0: 1, x1: 24, z0: -3, z1: 21.42 },

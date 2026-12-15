@@ -71,9 +71,9 @@ const CORE = [
     'The top left shows the timer and objectives. M opens the menu (weather, restart, end mission, home). Press M now.'),
     done: c => c.S.menu || c.S.tmenu },
   { id: 'board', title: 'THE MISSION BOARD', mark: 'board', text: T3(
-    'Walk to the big board in the lobby. MISSION picks the map, WEATHER and TIME set the mood, TEAM picks SWAT or terrorist (PvP). I have set the MANSION, clear, daytime for you. Point at START MISSION and pull the trigger.',
-    'In the training facility the mission board is the row of buttons across the top: MAP, WEATHER, TIME and TEAM (SWAT or terrorist for PvP). I have set the MANSION, clear, daytime for you. Tap START MISSION.',
-    'Walk to the big board in the lobby. MAP, WEATHER, TIME and TEAM are set with O and the board buttons; I have set the MANSION, clear, daytime for you. Press ENTER (or click START MISSION) to go.'),
+    'Walk to the big board in the lobby. MISSION picks the map, WEATHER and TIME set the mood, TEAM picks SWAT or terrorist (PvP). I have set the VILLA, clear, daytime for you. Point at START MISSION and pull the trigger.',
+    'In the training facility the mission board is the row of buttons across the top: MAP, WEATHER, TIME and TEAM (SWAT or terrorist for PvP). I have set the VILLA, clear, daytime for you. Tap START MISSION.',
+    'Walk to the big board in the lobby. MAP, WEATHER, TIME and TEAM are set with O and the board buttons; I have set the VILLA, clear, daytime for you. Press ENTER (or click START MISSION) to go.'),
     enter: c => c.pickFirstMission(), done: c => !c.M().training },
   // part two: a real mission
   { id: 'brief', title: 'YOUR FIRST MISSION', info: true, mission: true, text: T3(
@@ -140,7 +140,7 @@ export function createTutorial(ctx) {
     S: ctx.S, M: ctx.M, sent, get reloads() { return reloads; }, get defused() { return defused; }, base: {},
     near: ([x, z], r) => Math.hypot(ctx.head.pos.x - x, ctx.head.pos.z - z) < r, turned: () => turnAcc,
     holding: k => ctx.holding(k), hits: () => ctx.hits(), houseRuns: () => houseRuns, botsUp: () => ctx.botsUp(), door: k => ctx.M().doorsOf ? ctx.M().doorsOf[k] : -1,
-    pickFirstMission: () => ctx.pickMission('mansion', 'clear', 'day'),
+    pickFirstMission: () => ctx.pickMission('villa', 'clear', 'day'),
   };
   function snapshot() { return { hits: ctx.hits(), light: ctx.S.light, tool: ctx.S.tool, defused, houseRuns, ...sent }; }
   function begin(k) {
@@ -170,7 +170,7 @@ export function createTutorial(ctx) {
   function view() {
     if (menu) return { title: 'TUTORIAL', sub: 'Pick a lesson', text: plat() === 'vr' ? 'FULL TUTORIAL: the basics and a first mission. Extras: short, any order.' : 'The FULL TUTORIAL teaches the basics in about ten minutes, then takes you on a first mission. The extra lessons are short and can be done in any order.', btns: menuBtns() };
     const st = steps[i], n = steps.filter(s => !(s.vrOnly && plat() !== 'vr')).length, at = steps.slice(0, i + 1).filter(s => !(s.vrOnly && plat() !== 'vr')).length;
-    const wait = st.mission && ctx.M().training ? 'This part happens on a mission. Press START MISSION on the mission board (I picked the mansion, clear, daytime).' : null;
+    const wait = st.mission && ctx.M().training ? 'This part happens on a mission. Press START MISSION on the mission board (I picked the villa, clear, daytime).' : null;
     const btns = st.end ? [['EXTRA LESSONS', 'tut:extras'], ['DONE', 'tut:next']] : st.info ? [['NEXT', 'tut:next'], ['EXIT TUTORIAL', 'tut:exit']] : [['SKIP STEP', 'tut:skip'], ['EXIT TUTORIAL', 'tut:exit']];
     return { title: st.title, sub: (lesson ? EXTRAS[lesson].label : 'TUTORIAL') + '   ' + at + ' / ' + n + (st.info || st.end ? '' : '   (do it to go on)'), text: wait || textOf(st), btns };
   }

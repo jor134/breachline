@@ -112,7 +112,7 @@ await t('perfect run scores A', () => {
 await t('host protocol: join, start, snapshot, a 5th player joins the other side, restart after end', () => {
   const out = []; const h = new RoomHost((id, o) => out.push([id, o]));
   for (let i = 1; i <= 4; i++) assert.ok(h.join(i, 'P' + i)); assert.ok(h.join(5, 'X')); assert.equal(h.sim.players.get(5).team, 'tango', 'a fifth comes in on the terrorist side'); h.leave(5);
-  h.message(1, { t: 'start' }); assert.equal(h.sim.phase, 'active'); h.message(2, { t: 'start' }); 
+  h.message(1, { t: 'start', map: 'mansion' }); assert.equal(h.sim.phase, 'active'); h.message(2, { t: 'start' }); 
   h.message(1, { t: 'pose', h: [12, 1.65, 27, 0, 0, 0, 1], g: [1, 0] }); h.message(1, 'garbage'); h.message(1, { t: 'pose', h: [NaN] }); h.tick();
   const snap = out.at(-1)[1]; assert.equal(snap.t, 's'); assert.equal(snap.P.length, 4); assert.equal(snap.N.length, 14); assert.equal(snap.D.length, 26); assert.equal(snap.L.length, 26);
   assert.ok(JSON.stringify(snap).length < 3500, 'snapshot size ' + JSON.stringify(snap).length);
@@ -175,7 +175,7 @@ await t('downed suspects can be arrested for full marks; shooting them again is 
   const [s, p] = mkSim(2); const n = s.npcs[0]; n.st = 'i'; beside(s, p, n); aimAt(s, p, n, 0.2); assert.equal(n.st, 'd'); assert.equal(s.log.execution, 1);
 });
 await t('restart works mid-mission', () => {
-  const h = new RoomHost(() => { }); h.join(1, 'A'); h.message(1, { t: 'start' }); const seed = h.sim.seed; h.sim.timer = 100; h.message(1, { t: 'start' }); assert.equal(h.sim.timer, 100, 'start is ignored while active');
+  const h = new RoomHost(() => { }); h.join(1, 'A'); h.message(1, { t: 'start', map: 'mansion' }); const seed = h.sim.seed; h.sim.timer = 100; h.message(1, { t: 'start' }); assert.equal(h.sim.timer, 100, 'start is ignored while active');
   h.message(1, { t: 'restart' }); assert.equal(h.sim.timer, MISSION_TIME); assert.equal(h.sim.phase, 'active');
 });
 await t('wounds: hits land on a body part, limbs get flagged, one med kit clears them', () => {
@@ -271,7 +271,7 @@ await t('end mission by radio or by walking out; scored on what was done', () =>
   let [s, p] = mkSim(4); for (const o of s.npcs) o.st = o.kind === 'c' ? 'u' : o.st; for (const b of s.bombs) b.defused = true; s.npcs[0].st = 'i';
   s.endMission(1); assert.equal(s.report.result, 'MISSION COMPLETE', 'bombs and hostages done counts as complete'); assert.ok(s.report.total < 100 && s.report.lines.some(l => /unaccounted/.test(l[0])));
   [s, p] = mkSim(4); s.endMission(1); assert.equal(s.report.result, 'MISSION INCOMPLETE'); assert.ok(s.report.total <= 49);
-  const h = new RoomHost(() => { }); h.join(1, 'A'); h.message(1, { t: 'start' }); h.message(1, { t: 'end' }); assert.equal(h.sim.phase, 'ended');
+  const h = new RoomHost(() => { }); h.join(1, 'A'); h.message(1, { t: 'start', map: 'mansion' }); h.message(1, { t: 'end' }); assert.equal(h.sim.phase, 'ended');
   [s, p] = mkSim(4); for (const o of s.npcs) o.st = 'u'; put(s, p, 12, 1.65, 27); for (let i = 0; i < 15 * 8; i++) s.tick(1 / 15); assert.equal(s.phase, 'active', 'standing at the gate before going in does nothing');
   put(s, p, 12, 1.65, 12); s.tick(1 / 15); put(s, p, 12, 1.65, 27); for (let i = 0; i < 15 * 3; i++) s.tick(1 / 15); assert.equal(s.phase, 'active'); assert.ok(s.snapshot().X > 0, 'countdown shown');
   for (let i = 0; i < 15 * 3; i++) s.tick(1 / 15); assert.equal(s.phase, 'ended'); assert.ok(s.report.lines.some(l => /Walked out/.test(l[0])));
@@ -818,7 +818,7 @@ await t('villa (stretched 1.4x): every spot reachable from the street; in by the
   const up = findPath(L, 4, 12, -M.H, 4, 13, M.H, true); assert.ok(near(up, 4, 13) && up.some(([x, z]) => x > 12.88 && x < 15.4 && z > 13.3 && z < 18.62), 'basement hall to the bedrooms by the stair');
   const s = new Sim('villa'); s.addPlayer(1, 'A'); s.start(3, false, 'clear', 'villa');
   assert.equal(s.npcs.filter(n => n.kind === 's').length, 12); assert.equal(s.npcs.filter(n => n.kind === 'c').length, 6); assert.equal(s.bombs.length, 3);
-  assert.deepEqual(M.tods, ['day', 'night']); assert.ok(M.test, 'a test map');
+  assert.deepEqual(M.tods, ['day', 'dusk', 'night']); assert.ok(!M.test, 'q278: released, the first mission'); { const h = new RoomHost(() => { }); h.join(1, 'A'); h.message(1, { t: 'start' }); assert.equal(h.sim.mapId, 'villa', 'the board starts on it'); }
 });
 await t('bank: every post, hostage and the vault reachable from the street; the vault bomb runs its own clock from the moment the squad is in; the manager runs for the vault', async () => {
   const L = buildLevel('bank'), M = L.map, [sx, sz] = M.spawn[0];

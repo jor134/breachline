@@ -536,7 +536,7 @@ const marks = (() => {
 const irLamp = new THREE.PointLight(0x58ff68, 0, 34, 1.1); camera.add(irLamp);   // the goggles' own illuminator: nearby surfaces read brighter, which gives depth
 const weather = makeWeather(scene, () => level), WXS = ['random', 'clear', 'rain', 'fog', 'storm'];
 const pickTeam = () => { const t = S.me.team === 'tango' ? 'swat' : 'tango'; S.me.team = t; myBody.setTeam(t); sfx.click(); net.send({ t: 'team', team: t }); showLobbyPanel(); };
-const TODS = ['random', 'day', 'night'], cycleTod = () => { S.todPick = TODS[(TODS.indexOf(S.todPick) + 1) % TODS.length]; sfx.click(); if (M.training) net.send({ t: 'choose', tod: S.todPick }); };
+const TODS = ['random', 'day', 'dusk', 'night'], cycleTod = () => { const T = (MAPS[S.nextMap] && MAPS[S.nextMap].tods) || ['day', 'night']; do S.todPick = TODS[(TODS.indexOf(S.todPick) + 1) % TODS.length]; while (S.todPick !== 'random' && !T.includes(S.todPick)); sfx.click(); if (M.training) net.send({ t: 'choose', tod: S.todPick }); };
 const ROLE_NAME = { breacher: 'BREACHER', tech: 'TECHNICIAN', assault: 'ASSAULT', medic: 'MEDIC' };
 // role gear is on your back: reach over a shoulder to draw it
 const ROLE_INFO = { breacher: 'Breacher: sledgehammer (on your back) for doors and marked walls.', tech: 'Technician: tablet over the left shoulder, drone over the right; defuses bombs by hand.', assault: 'Assault: pump shotgun (on your back), +2 rifle mags, +1 pistol mag, body armour.', medic: 'Medic: riot shield (on your back); heals officers who used their own med kit (4 a mission).' };
@@ -706,7 +706,7 @@ const REGIONS = { na: ['NORTH AMERICA', -128, -62, 50.5, 25.5, 60, 300], sa: ['S
 const WORLD = [-180, 180, 78, -58];
 const MAPBOX = { x: 40, y: 150, w: 944, h: 357 }, geoXY = (lon, lat, v = WORLD) => [MAPBOX.x + (lon - v[0]) / (v[1] - v[0]) * MAPBOX.w, MAPBOX.y + (v[2] - lat) / (v[2] - v[3]) * MAPBOX.h];
 // mission pictures (img/maps/<id>.jpg, rendered from the game: tools/mapshots): beside the board on the options page, and in the news
-const MAP_PHOTOS = ['mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank'], PHOTO = {}, mapPhoto = id => PHOTO[id] || (PHOTO[id] = Object.assign(new Image(), { src: 'img/maps/' + id + '.jpg' }));
+const MAP_PHOTOS = ['villa', 'mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank'], PHOTO = {}, mapPhoto = id => PHOTO[id] || (PHOTO[id] = Object.assign(new Image(), { src: 'img/maps/' + id + '.jpg' }));
 const MAP_IMG = {}, mapImg = id => MAP_IMG[id] || (MAP_IMG[id] = Object.assign(new Image(), { src: id === 'world' ? 'img/worldmap.png' : 'img/map-' + id + '.png' }));
 // The gear pictures (tools/kitshots: the game's own models) and simple drawings for the rest, for the briefing window
 const KIT_FILES = ['rifle', 'pistol', 'suppressor', 'flash', 'smoke', 'sledge', 'shotgun', 'shield', 'drone'], KIT = {}, KIT_READY = { n: 0 };
@@ -728,6 +728,7 @@ function kitPic(g, k, x, y, s, again) {
   else if (k === 'stopwatch') { C(50, 56, 28); L(50, 56, 50, 38); L(50, 56, 62, 62); L(44, 22, 56, 22); L(50, 22, 50, 28); }
   else if (k === 'pvp') { C(32, 38, 10); L(32, 48, 32, 72); C(68, 38, 10); L(68, 48, 68, 72); g.strokeStyle = '#ff6060'; L(42, 56, 58, 56); L(52, 50, 58, 56, 52, 62); }
   else if (k === 'clear' || k === 'day') { C(50, 50, 16); for (let a = 0; a < 8; a++) { const t = a * 0.785; L(50 + Math.cos(t) * 24, 50 + Math.sin(t) * 24, 50 + Math.cos(t) * 32, 50 + Math.sin(t) * 32); } }
+  else if (k === 'dusk') { g.beginPath(); g.arc(50, 58, 20, Math.PI, 0); g.stroke(); L(18, 58, 82, 58); for (let a = 1; a < 6; a++) { const t = Math.PI + a * 0.524; L(50 + Math.cos(t) * 26, 58 + Math.sin(t) * 26, 50 + Math.cos(t) * 34, 58 + Math.sin(t) * 34); } L(30, 68, 70, 68); }   // q278: sunset, a half sun on the horizon
   else if (k === 'night') { g.beginPath(); g.arc(50, 50, 26, 0.8, 5.5); g.arc(60, 40, 22, 5.0, 1.3, true); g.closePath(); g.stroke(); }
   else if (k === 'rain' || k === 'storm') { g.beginPath(); g.arc(38, 40, 14, 3.1, 4.9); g.arc(56, 36, 16, 3.8, 6.0); g.arc(68, 48, 10, 4.7, 1.6); g.lineTo(30, 58); g.arc(30, 48, 10, 1.6, 3.1); g.stroke();
     if (k === 'rain') for (const xx of [34, 50, 66]) L(xx, 66, xx - 6, 82); else { g.strokeStyle = '#ffe08a'; L(54, 62, 44, 76, 56, 76, 46, 92); } }
@@ -753,7 +754,7 @@ const EVERY_KIT = [
   ['nvg', 'NIGHT VISION', 'Touch your helmet. For a power cut or a night mission.'],
 ];
 const WX_TXT = { random: 'Weather picked when the mission starts.', clear: 'Clear: suspects see you from 22 m.', rain: 'Rain: they see a fifth less and hear less.', fog: 'Fog: they see less than half as far.', storm: 'Storm: noise carries half as far.' };
-const TOD_TXT = { random: 'Day or night, picked at the start.', day: 'Daylight through the windows.', night: 'Night: dark rooms. A flashlight gives you away. Night vision helps.' };
+const TOD_TXT = { random: 'Day or night, picked at the start.', day: 'Daylight through the windows.', dusk: 'Sunset: low sun, long shadows, the lamps coming on.', night: 'Night: dark rooms. A flashlight gives you away. Night vision helps.' };
 function briefFor(nx) {
   const mis = [[S.wxPick === 'random' ? 'random' : S.wxPick, 'WEATHER: ' + S.wxPick.toUpperCase(), WX_TXT[S.wxPick] || '']];
   if (nx && nx.tods) mis.push([S.todPick === 'random' ? 'random' : S.todPick, 'TIME: ' + S.todPick.toUpperCase(), TOD_TXT[S.todPick] || '']);
@@ -901,7 +902,7 @@ class Panel {
       if (n.imgs) { const k = n.imgs.length, gap = 14, w = (W - 120 - gap * (k - 1)) / k, h = Math.min(130, w * 9 / 16);
         n.imgs.forEach((id, i) => { const x = 60 + i * (w + gap), im = mapPhoto(id), y0 = y - fs * 0.5;
           if (im.complete && im.naturalWidth) g.drawImage(im, x, y0, w, h); else { g.fillStyle = 'rgba(40,80,50,0.5)'; g.fillRect(x, y0, w, h); im.addEventListener('load', () => { this.newsKey = ''; showLobbyPanel(); }, { once: true }); }
-          g.fillStyle = 'rgba(0,0,0,0.62)'; g.fillRect(x, y0 + h - 26, w, 26); g.fillStyle = '#e8fff0'; g.font = 'bold 16px monospace'; g.textAlign = 'center'; g.fillText(((MAPS[id] && MAPS[id].name) || id).slice(0, 14), x + w / 2, y0 + h - 8); g.textAlign = 'left';
+          g.fillStyle = 'rgba(0,0,0,0.62)'; g.fillRect(x, y0 + h - 26, w, 26); g.fillStyle = '#e8fff0'; g.font = 'bold 16px monospace'; g.textAlign = 'center'; g.fillText(((MAPS[id] && MAPS[id].name) || id).slice(0, 14), x + w / 2, y0 + h - 8); if (MAPS[id] && MAPS[id].early) { g.fillStyle = '#ffd84a'; g.fillRect(x, y0, Math.min(w, 120), 20); g.fillStyle = '#111'; g.font = 'bold 13px monospace'; g.fillText('EARLY BUILD', x + Math.min(w, 120) / 2, y0 + 15); } g.textAlign = 'left';
           g.strokeStyle = TAC.hi; g.lineWidth = 2; g.strokeRect(x, y0, w, h); });
         y += 150; }
       // a news button (q221): drawn like the menu's, its place in the news canvas kept for probe()
@@ -941,7 +942,7 @@ class Panel {
     const n = ids.length, gap = 18, w = Math.min((904 - gap * (n - 1)) / n, h * 16 / 9), x0 = 512 - (n * w + (n - 1) * gap) / 2;
     ids.forEach((id, i) => { const x = x0 + i * (w + gap), im = mapPhoto(id);
       if (im.complete && im.naturalWidth) g.drawImage(im, x, y0, w, h); else { g.fillStyle = 'rgba(40,80,50,0.5)'; g.fillRect(x, y0, w, h); im.addEventListener('load', () => { this.key = ''; showLobbyPanel(); }, { once: true }); }
-      g.fillStyle = 'rgba(0,0,0,0.62)'; g.fillRect(x, y0 + h - 30, w, 30); g.fillStyle = '#e8fff0'; g.font = 'bold 18px monospace'; g.textAlign = 'center'; g.fillText(((MAPS[id] && MAPS[id].name) || id).slice(0, 18), x + w / 2, y0 + h - 9);
+      g.fillStyle = 'rgba(0,0,0,0.62)'; g.fillRect(x, y0 + h - 30, w, 30); g.fillStyle = '#e8fff0'; g.font = 'bold 18px monospace'; g.textAlign = 'center'; g.fillText(((MAPS[id] && MAPS[id].name) || id).slice(0, 18), x + w / 2, y0 + h - 9); if (MAPS[id] && MAPS[id].early) { g.fillStyle = '#ffd84a'; g.fillRect(x, y0, Math.min(w, 120), 20); g.fillStyle = '#111'; g.font = 'bold 13px monospace'; g.fillText('EARLY BUILD', x + Math.min(w, 120) / 2, y0 + 15); }
       g.strokeStyle = TAC.hi; g.lineWidth = 2; g.strokeRect(x, y0, w, h); });
   }
   // the framed mission picture beside the board: its picture, the mission's name and city under it; null hides it
@@ -2197,7 +2198,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q277';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q278';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

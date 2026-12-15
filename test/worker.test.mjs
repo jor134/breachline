@@ -68,8 +68,8 @@ a.ws.close(); await sleep(200); assert.equal(rooms.get('ABCDEF').timer, null, 'r
   const host = await j2('/ws/GATEAA?name=Host&t=' + encodeURIComponent(demo.ticket)), buyer = await j2('/ws/GATEAA?name=Buyer&t=' + encodeURIComponent(owner.ticket) + '&fp=' + encodeURIComponent(owner.pass));
   const thief = await j2('/ws/GATEAA?name=Thief&t=' + encodeURIComponent(demo.ticket) + '&fp=' + encodeURIComponent(owner.pass)); await sleep(100);
   host.ws.send(JSON.stringify({ t: 'choose', m: 'terminal' })); await sleep(100); assert.ok(host.msgs.some(m => m.t === 'locked'), 'the demo host cannot pick a full-game mission');
-  host.ws.send(JSON.stringify({ t: 'choose', m: 'mansion' })); thief.ws.send(JSON.stringify({ t: 'choose', m: 'airport' })); await sleep(100);
-  assert.equal(host.msgs.filter(m => m.t === 'locked').length, 1, 'the mansion is free'); assert.ok(thief.msgs.some(m => m.t === 'locked'), "someone else's pass does not work");
+  host.ws.send(JSON.stringify({ t: 'choose', m: 'villa' })); thief.ws.send(JSON.stringify({ t: 'choose', m: 'airport' })); await sleep(100);
+  assert.equal(host.msgs.filter(m => m.t === 'locked').length, 1, 'the villa is free (q278)'); assert.ok(thief.msgs.some(m => m.t === 'locked'), "someone else's pass does not work");
   buyer.ws.send(JSON.stringify({ t: 'choose', m: 'terminal' })); await sleep(100); assert.ok(!buyer.msgs.some(m => m.t === 'locked'), 'the buyer picks it for the room');
   for (const x of [host, buyer, thief]) x.ws.close(); await sleep(150);
   const free = await j2.call(null, '/ws/GATEBB?name=Free'); free.ws.close();
@@ -79,7 +79,7 @@ a.ws.close(); await sleep(200); assert.equal(rooms.get('ABCDEF').timer, null, 'r
 // test mode: a test map picked by a headset the room does not know as a tester is refused out loud; the token sent later counts
 { const { makeTesterToken } = await import('../src/social.js'), rm = new Map(), envT = { CREATOR_CODE: 's3cret', TEST_CODE: '123456' }; envT.ROOMS = { idFromName: n => n, get: id => rm.get(id) || rm.set(id, new Room(null, envT)).get(id) };
   const r = await worker.fetch(req('/ws/TESTAA?name=Tester'), envT), msgs = []; r.webSocket.addEventListener('message', e => msgs.push(JSON.parse(e.data))); await sleep(50);
-  r.webSocket.send(JSON.stringify({ t: 'choose', m: 'villa' })); await sleep(100); assert.ok(msgs.some(m => m.t === 'testonly'), 'told the map is test-only');
+  r.webSocket.send(JSON.stringify({ t: 'choose', m: 'cruise' })); await sleep(100); assert.ok(msgs.some(m => m.t === 'testonly'), 'told the map is test-only');
   r.webSocket.send(JSON.stringify({ t: 'tester', tt: 'tst.bad' })); await sleep(100); assert.ok(!msgs.some(m => m.t === 'testerok'), 'a bad token does nothing');
   r.webSocket.send(JSON.stringify({ t: 'tester', tt: await makeTesterToken(envT) })); await sleep(100); assert.ok(msgs.some(m => m.t === 'testerok'), 'a good one makes a tester');
   const n = msgs.filter(m => m.t === 'testonly').length; r.webSocket.send(JSON.stringify({ t: 'choose', m: 'villa' })); await sleep(100); assert.equal(msgs.filter(m => m.t === 'testonly').length, n, 'now the test map can be picked');
