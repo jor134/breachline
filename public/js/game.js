@@ -469,13 +469,21 @@ function ledgeGrab(h) {
   h.ledge = { L, y: h.pos.y }; buzz(h, 0.4, 30); hint(h.pos.x, L.y + 0.35, h.pos.z, 'PULL DOWN TO CLIMB UP');
 }
 function ledgePull() { for (const h of hands) if (h.ledge && h.active) { if (!(h.in.grip > 0.5)) h.ledge = null; else if (h.pos.y < h.ledge.y - 0.2) climbTo(h.ledge.L); } }
+// q286: the way a squad faces at the start: the map's own spawnYaw, or else toward the middle of its rooms (the club's, the winery's and
+// the casino's squads start with the building behind the -z they faced by default)
+function startYaw() {
+  if (M.spawnYaw != null) return M.spawnYaw;
+  const R = (M.rooms || []).filter(r => r[0] >= 0); if (!R.length || !M.spawn || !M.spawn.length) return 0;
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const r of R) { x0 = Math.min(x0, r[2]); x1 = Math.max(x1, r[4]); z0 = Math.min(z0, r[3]); z1 = Math.max(z1, r[5]); }
+  const [sx, sz] = M.spawn[0], dx = (x0 + x1) / 2 - sx, dz = (z0 + z1) / 2 - sz; return Math.hypot(dx, dz) < 1 ? 0 : Math.atan2(-dx, -dz);
+}
 function placeAtSpawn() {
   if (ED.on) return;   // building in the map editor: the editor keeps you where you are
-  const sp = S.spawnAt, [x, z] = sp ? [sp[0], sp[2]] : M.spawn[S.me.slot % 4], fy = sp ? sp[1] : M.spawnY ?? (M.yAt ? M.yAt(0, x, z) : 0); S.feetY = fy; ropes.reset(); S.perch = null; rig.rotation.y = M.spawnYaw || 0; S.yaw = rig.rotation.y; S.pitch = 0;   // (spawnYaw: a map can face the squad where it is going, as the cruise ship's fly-in)
+  const sp = S.spawnAt, [x, z] = sp ? [sp[0], sp[2]] : M.spawn[S.me.slot % 4], fy = sp ? sp[1] : M.spawnY ?? (M.yAt ? M.yAt(0, x, z) : 0); S.feetY = fy; ropes.reset(); S.perch = null; rig.rotation.y = startYaw(); S.yaw = rig.rotation.y; S.pitch = 0;   // (spawnYaw: a map can face the squad where it is going, as the cruise ship's fly-in)
     // terrorist players start inside
   // q279: in the headset the whole play space is turned so that the way you are looking is the mission's start direction (toward the
   // house; it was the rig alone that turned, so you faced wherever you happened to be looking, often the road)
-  if (S.mode === 'vr') { rig.rotation.y = (M.spawnYaw || 0) - new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y; S.yaw = rig.rotation.y;
+  if (S.mode === 'vr') { rig.rotation.y = startYaw() - new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ').y; S.yaw = rig.rotation.y;
     rig.position.y = fy; headWorld(); rig.position.x += x - head.pos.x; rig.position.z += z - head.pos.z; headWorld(); } else rig.position.set(x, fy, z);
 }
 
@@ -2225,7 +2233,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q285';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q286';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
