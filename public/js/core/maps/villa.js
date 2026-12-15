@@ -113,8 +113,7 @@ const F = [
   [1, 2.57, 7.26, 4.57, 9.26, 0.6, 'bed', '+x'],
   [1, 7.54, 7.26, 9.54, 9.26, 0.6, 'bed', '+x'],
   [1, 15.82, 7.4, 17.92, 9.4, 0.6, 'bed', '-x'],
-  [1, 21.23, 6.74, 22.03, 7.54, 1.02, 'parmchair', '-x'],
-  [1, 21.53, 9.6, 22.08, 11.4, 1.9, 'cabinet', '-x'],
+  // (q270: the east terrace's armchair and cabinet are gone, his call: two of the pool's sunbeds stand there now, from the kit)
   [1, 21.53, 13.16, 22.08, 14.56, 0.65, 'ptable1', '-x'],
   // q251: the ensuite off the middle bedroom: a vanity, a toilet, a walk-in shower
   [1, 7.88, 10.72, 8.38, 11.62, 0.86, 'vanity', '+x'], [1, 9.03, 11.68, 9.48, 12.24, 0.8, 'toilet', '-z'], [1, 9.62, 11.12, 10.62, 12.18, 2.1, 'shower', '-z'],

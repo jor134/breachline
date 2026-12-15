@@ -213,12 +213,27 @@ def walk(i, W):
 for r in j['scenes'][0]['nodes']: walk(r, np.eye(4))
 # q267: the pool's pair of sunbeds copied up onto the bedroom floor's big terrace (its west end, x 5.2..8.0, z 1.9..3.9, floor 3.2)
 SUNMOVE = np.array([6.6 - 20.26, 3.2, 2.9 + 0.9])
+# the middles (x, z) of the pair's two beds, from all their parts (split at the pair's middle, x 20.26)
+_bt = [np.concatenate([G[I] for G, UV, I, NR, name in lst if name.startswith('sunbed')]) for lst in parts.values() if any(e[4].startswith('sunbed') for e in lst)]
+_bt = np.concatenate(_bt); _bc = _bt.mean(1)
+BEDMID = [((lambda P: ((P[:, 0].min() + P[:, 0].max()) / 2, (P[:, 2].min() + P[:, 2].max()) / 2))(_bt[m].reshape(-1, 3))) for m in (_bc[:, 0] < 20.26, _bc[:, 0] >= 20.26)]
+print('sunbeds', BEDMID)
 for mi, lst in list(parts.items()):
     for G, UV, I, NR, name in list(lst):
         if not name.startswith('sunbed'): continue
         G2 = G + SUNMOVE; parts[mi].append((G2, UV, I, NR, name + '_up')); T = G2[I]
         if not NOSOLID.search(name): solids.append(T)
         if not NOTFLOOR.search(name): floorsT.append(T)
+        # q270: and each bed of the pair on its own, twice more, along the east terrace's railing (where an armchair and a cabinet
+        # stood, his call): the pair's west bed to (21.8, 8.4), its east one to (21.8, 10.8)
+        cx = G[I].mean(1)[:, 0]
+        for half, to in ((cx < 20.26, (21.8, 8.4)), (cx >= 20.26, (21.8, 10.8))):
+            Ih = I[half]
+            if not len(Ih): continue
+            c0 = BEDMID[0 if to[1] < 9 else 1]
+            G3 = G + np.array([to[0] - c0[0], 3.2, to[1] - c0[1]]); parts[mi].append((G3, UV, Ih, NR, name + '_east')); T = G3[Ih]
+            if not NOSOLID.search(name): solids.append(T)
+            if not NOTFLOOR.search(name): floorsT.append(T)
 # q266: the stairwell lined: plaster walls straight down from the living floor to the basement floor on the opening's three closed
 # sides (west, south, east; the north side is the way in, above and below). They hide the cut slab's edges
 # and the gaps round the basement's own stair room (holes he could see looking down). Game frame; they are walls (shots, walking).
