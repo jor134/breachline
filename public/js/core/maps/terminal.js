@@ -67,7 +67,10 @@ export const TRUCKS = [[14, 8, 1], [50, 7.5, -1], [84, 8, 1], [34, 18, 1], [70, 
 export const FLOODS = [[2, 31], [100, 31], [43, 51], [2, 66], [70, 74.6], [110, 62], [30, 31]];
 export const OPS = { x0: 4, x1: 22, z0: 62, z1: 72 };
 export const BREAKER = { x: 14.5, y: 1.4, z: 67.13 };
-export const SPAWN = [[41.2, 75], [42.4, 75], [43.6, 75], [44.8, 75]];   // beside the exit box (on the building's side), not in it
+// q294: the squad starts at the west end of the quay apron facing along it (+x), the ship on its left and the container yard on its
+// right, as the intro film ends; the SWAT van parked behind them. The exit stays at the yard gate on the far side
+export const SPAWN = [[4, 3.6], [4, 4.8], [4, 6.0], [4, 7.2]];
+export const VAN = { x: -1.3, z: 5.4, y: 0, yaw: Math.PI / 2 };
 export const EXIT = { x0: 38, x1: 48, z0: 76.6, z1: 84 };
 
 export const ROOMS = [   // [floor, name, x0, z0, x1, z1, floor finish]
@@ -239,13 +242,14 @@ function extra({ boxes, addDoor }) {
   for (const t of TRUCKS) box('truck', t.x, t.x + 16.5, 0, t.load ? 4.0 : 3.1, t.z, t.z + 2.5, { truck: t.c });
   for (const [fx, fz] of FLOODS) box('pole', fx - 0.35, fx + 0.35, 0, 24, fz - 0.35, fz + 0.35);
   box('fence', LAND.x0, EXIT.x0, 0, 2.6, 76, 76.08); box('fence', EXIT.x1, LAND.x1, 0, 2.6, 76, 76.08);
+  box('scene', VAN.x - 2.9, VAN.x + 2.9, 0, 2.6, VAN.z - 1.05, VAN.z + 1.05);
   box('fence', -5.6, -5.52, 0, 2.6, 0, 76); box('fence', 115.52, 115.6, 0, 2.6, 0, 76);
   box('furn', 37.4, 38, 0, 1.2, 75.6, 76.6, { sub: 'booth' }); box('furn', 48, 50.4, 0, 2.6, 74.2, 76, { sub: 'guard' });
 }
 
 export default {
   id: 'terminal', name: 'TERMINAL', op: 'Operation IRON TIDE', intro: 'media/intro_terminal.mp4', H, DOOR_H, YARD, layers: 5, layerFloor: [0, 2, 3, 4, 5],
-  spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
+  spawn: SPAWN, spawnYaw: -Math.PI / 2, exit: EXIT, breaker: BREAKER, cars: [], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: [] }, pads: PADS, hvt: HVT, veg: null, counts: { s: 14, c: 8, b: 3, padCivs: 2 }, time: 900, patrolMax: 32,
   stairs: [{ ...TSTAIR, yb: DECK, n: 3 }],
   lobby: { x: 48.6, y: 1.5, z: 78.6, tx: 43, tz: 80 },

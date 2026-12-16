@@ -4,7 +4,8 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid } from '../mats.js';
 import { ObfLoader } from '../store/obf.js';
 import { TRUCK, makeTruck, truckAt } from '../truck.js';
-import { STACKS, PADS, CL, CH, CW, HULL, GANGWAYS, DECK_CRANES, DC_Z, H as MH, LAND, RTG, TRUCKS, FLOODS, OPS, EXIT, ROOMS } from '../core/maps/terminal.js';
+import { STACKS, PADS, CL, CH, CW, HULL, GANGWAYS, DECK_CRANES, DC_Z, H as MH, LAND, RTG, TRUCKS, FLOODS, OPS, EXIT, ROOMS, VAN } from '../core/maps/terminal.js';
+import { placeVan, vanTick, vanStop } from './van.js';
 
 // Container skins: one photo atlas (models/props/containers.jpg, built by tools/container_tex.py), eight colours in rows of 256 px.
 // Each row: long side (u 0..0.625), door end (0.625..0.75), roof (0.75..1). All containers share one material, so one draw call.
@@ -16,6 +17,7 @@ let skyline = null;
 
 const tspot = t => ({ x0: t.x, z0: t.z, along: 'x', cabEnd: t.d });
 const CABS = [0x2a4f8a, 0xb8bcc2, 0x8a1f1f, 0xe8e8e6, 0x1d1f24, 0x3f5e3a];
+let vt = 0;
 export default {
   // the trucks' tractors and chassis (js/truck.js), once the model has loaded
   merge: true,   // its loaded models are all still: small pieces sharing a material merged (merge.js, game.js)
@@ -46,9 +48,12 @@ export default {
           o.material = mats.get(k); o.castShadow = true; o.receiveShadow = true; });
         for (const [cx, za, zb] of RTG) { const r = rtg.clone(); r.position.set(cx, 0, (za + zb) / 2 + 0.5); g.add(r); }
       }
-      return g;
+      return placeVan(g, VAN).then(() => g);
     });
   },
+  // the van's light bar flashing
+  tick(dt) { vt += dt; vanTick(vt); },
+  dispose() { vanStop(); },
   env: {
     sky: [[0, '#151d33'], [0.25, '#2c3656'], [0.42, '#6f5a6e'], [0.48, '#d98a52'], [0.505, '#f2b26a'], [0.53, '#3d3533'], [1, '#1d1b1a']], skyR: 440, moon: [120, 110, 150],
     fog: [0x4a4250], fogD: [0.0042, 0.009], sunAt: [55, 25], sunFrom: [-55, 26, -95], shadow: 78, sunCol: 0xffb27a, sunK: 1.15, hillColor: 0x221d26,
