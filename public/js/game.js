@@ -193,10 +193,12 @@ function loadScreen(dt = 0.016) {
     const loaded = loading.gen === mapGen, buffered = v.readyState >= 4 || now - I.ready > 20000;
     if (!I.t0 && loaded && buffered) { if (!I.settle) I.settle = now; else if (now - I.settle > 500) {
       // q281: with its own sound: played aloud, or muted if the browser won't allow sound yet
-      I.t0 = now; v.currentTime = 0; v.muted = false; v.volume = 0.8; if (I.game) duckMusic(true);
+      I.t0 = now; v.currentTime = 0; v.muted = false; v.volume = 0.8; if (I.game) { I.ducked = true; duckMusic(true); }
       v.play().catch(() => { v.muted = true; v.play().catch(() => { I.done = true; }); }); v.onended = () => { I.done = true; }; } }
     if (I.t0) { const skip = now - I.t0 > 1000 && (hands.some(h => h.in.trig > 0.5) || I.key);
       if (skip || now - I.t0 > ((v.duration || 15) + 2) * 1000) { I.done = true; v.pause(); } }
+    // the game's film: the theme comes back up for the gameplay part in the middle (no film sound there), and ducks again after it
+    if (I.game && I.t0 && !I.done) { const d = !(v.currentTime > I.lift[0] && v.currentTime < I.lift[1]); if (d !== I.ducked) { I.ducked = d; duckMusic(d); } }
     if (I.done && I.game) duckMusic(false);
     if (I.t0 && !I.done) loadScr.banner(false, dt); loadScr.film(!!I.t0 && !I.done, dt);
     if (!I.done) return loadScr.set(true, I.game ? '' : (M.op || M.name || '').toUpperCase(), I.t0 ? 'TRIGGER: SKIP' : (loaded ? 'Starting' : 'Loading the map') + dots);
@@ -230,7 +232,7 @@ function loadMap(id, tod, force) {
   // the map counts as loaded once its models, the people's models, their glass and every shader and texture are on the GPU
   loading.gen = 0; loading.t0 = performance.now();
   // the opening film plays once per session, over the training room's first load
-  loading.intro = M.intro && !M.training ? { gen, src: M.intro, t0: 0, done: false } : M.training && !loading.opened ? { gen, src: 'media/intro_game.mp4', game: true, t0: 0, done: false } : null;
+  loading.intro = M.intro && !M.training ? { gen, src: M.intro, t0: 0, done: false } : M.training && !loading.opened ? { gen, src: 'media/intro_game.mp4', game: true, lift: [10.3, 19.2], t0: 0, done: false } : null;
   if (M.training) loading.opened = true;
   Promise.allSettled(jobs).then(() => charsIdle()).then(() => { if (gen !== mapGen) return; applyGfx(world, renderer); renderer.shadowMap.needsUpdate = true; return warmAll(gen); })
     .catch(e => console.warn('loading', e)).then(() => { if (gen !== mapGen) return; loading.gen = gen; console.info('[BL] map loaded in', ((performance.now() - loading.t0) / 1000).toFixed(1), 's'); });
@@ -2246,7 +2248,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q290';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q291';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
