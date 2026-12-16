@@ -37,8 +37,11 @@ def simplify(P, I, target):
     if target >= len(I): return P, I, np.arange(len(P))
     with tempfile.TemporaryDirectory() as t:
         fi, fo = os.path.join(t, 'i.bin'), os.path.join(t, 'o.bin')
-        with open(fi, 'wb') as f: f.write(struct.pack('<ii', len(P), len(I))); f.write(P.astype(np.float64).tobytes()); f.write(I.astype(np.int32).tobytes())
-        subprocess.run([QEM, fi, fo, str(target), 'keep'], check=True, stderr=subprocess.DEVNULL)
+        # (q301) the seams locked, as tools/lod_glb.py does: a point split in two (two texture islands meeting) keeps both copies, so
+        # the seam cannot open into a crack. Unlocked, the new squad model came out with holes all over
+        key = np.round(P * 1e5).astype(np.int64); _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True); lock = (cnt[inv.reshape(-1)] > 1).astype(np.uint8)
+        with open(fi, 'wb') as f: f.write(struct.pack('<ii', len(P), len(I))); f.write(P.astype(np.float64).tobytes()); f.write(I.astype(np.int32).tobytes()); f.write(lock.tobytes())
+        subprocess.run([QEM, fi, fo, str(target), 'keep', 'lock'], check=True, stderr=subprocess.DEVNULL)
         o = open(fo, 'rb').read(); mv, mt = struct.unpack('<ii', o[:8]); q = 8
         NP = np.frombuffer(o, np.float64, mv * 3, q).reshape(mv, 3); q += mv * 24; NI = np.frombuffer(o, np.int32, mt * 3, q).reshape(mt, 3); q += mt * 12; orig = np.frombuffer(o, np.int32, mv, q)
         return NP, NI, orig

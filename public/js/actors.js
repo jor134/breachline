@@ -692,7 +692,12 @@ export class Body {
       sk.hipsOff.set(P.hips.x * L, P.hips.y * L, P.hips.z * L);
       sk.solve(W); return;
     }
-    if (Gt.dead && !o.down && fall <= 0) Gt.dead = null;
+    // q301: up again after a revive: every bone back to its rest turn first. The standing pose sets only the bones it moves; the hips
+    // (and any other bone it leaves alone) kept the turn the death clip and the ragdoll gave them, so a revived officer walked with
+    // his hips twisted
+    if (Gt.dead && !o.down && fall <= 0) { Gt.dead = null; sk.bones.forEach((b, i) => b.quaternion.copy(sk.rq[i])); }
+    // and again once a ragdoll still blending him back has let go
+    if (sk.rag) this.ragWas = true; else if (this.ragWas) { this.ragWas = false; sk.bones.forEach((b, i) => b.quaternion.copy(sk.rq[i])); }
     if (Number.isFinite(feetY) && !o.down) Gt.floorY = feetY;
     const buckle = Math.min(1, fe / 0.25) * (1 - tip), drop = Math.max(o.down ? 0 : Math.max(0, Math.min(0.85, e.y - (this.detailed ? 0 : 0.12) - (headPos.y - feetY))), buckle * 0.55) * (1 - tip);   // others: a little slack, so a short player does not stand bent-kneed
     this.gaitFeet(dt, drop, feetY, o); sk.hipsOff.set(Gt.hipX, -drop - Gt.hipDrop, 0);

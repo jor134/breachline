@@ -7,7 +7,7 @@
 #    of the face, z >= 0.115, that stays below the mount, top <= 1.735);
 #  - materials named for rig_glb.py's detail table: body, headgear, night_vis_goggles, eyes.
 #   usage: python3 tools/swat2_prep.py in.glb out.glb
-#   then: KEEP='{"body": 0.8, "headgear": 1.0, "night_vis_goggles": 0.35, "eyes": 1.0}' python3 tools/rig_glb.py out.glb public/models/chars/swat.glb 0.5 1024
+#   then: KEEP='{"body": 0.8, "headgear": 1.0, "night_vis_goggles": 0.4, "eyes": 1.0}' python3 tools/rig_glb.py out.glb public/models/chars/swat.glb 0.5 1024
 #   (the head gear kept whole: simplified, the balaclava's eye opening went jagged), then tools/lod_glb.py on it
 import sys, io, json, struct
 import numpy as np
