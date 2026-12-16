@@ -10,6 +10,8 @@ from PIL import Image
 src, dst = sys.argv[1], sys.argv[2]; RATIO = float(sys.argv[3]) if len(sys.argv) > 3 else 0.35; TEX = int(sys.argv[4]) if len(sys.argv) > 4 else 512
 QEM = os.environ.get('QEM', '/tmp/qem')
 KEEP_MORE = { 'face': 1.0, 'mask': 1.0, 'gloves': 1.0, 'uniform': 1.0, 'patch': 1.0, 'helmet': 0.7, 'night_vis_goggles': 0.85, 'eyes': 0.3 }   # fractions of triangles kept where detail shows (or thin pieces would break up)
+# (q299) the table can be overridden per model: KEEP='{"body": 0.8, "night_vis_goggles": 0.35}' python3 tools/rig_glb.py ...
+KEEP_MORE.update(json.loads(os.environ.get('KEEP', '{}')))
 CT = {5126: np.float32, 5125: np.uint32, 5123: np.uint16, 5121: np.uint8}
 NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 d = open(src, 'rb').read(); L = struct.unpack('<I', d[12:16])[0]; j = json.loads(d[20:20 + L]); b0 = 20 + L + 8

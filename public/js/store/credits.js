@@ -2,7 +2,7 @@
 // and a note that the work was changed. Keep this in step with the LICENSE.md in each public/models folder.
 const BY = 'CC BY 4.0', CHG = "modified for You Can't Hide";
 export const CREDITS = [
-  { use: 'SWAT officers', title: 'S.W.A.T. Operator', by: 'Mateusz Woliński', lic: BY, url: 'https://sketchfab.com/3d-models/swat-operator-9e82fabf26194896b5ad4a364d864eab', chg: CHG },
+  { use: 'SWAT officers', title: 'Realistic Swat police officer 3d model', by: 'BlenderMaster', lic: BY, url: 'https://sketchfab.com/3d-models/realistic-swat-police-officer-3d-model-1d942be40a0d431789387524e8d62272', chg: CHG },
   { use: 'Suspect', title: 'terrorist', by: 'DJMaesen', lic: BY, url: 'https://sketchfab.com/3d-models/terrorist-ccce1abd9086451da3bed9ec30c82c37', chg: CHG },
   { use: 'Suspect', title: 'Terrorist 4', by: 'Upgrade titan camera man', lic: BY, url: 'https://sketchfab.com/3d-models/terrorist-4-5c7aa149588f418eacb72adc9beea1ec', chg: CHG },
   { use: 'High-value target', title: 'Business Man', by: 'qsardor', lic: BY, url: 'https://sketchfab.com/3d-models/business-man-71abfba65139471dabac10ffeb5bf2bb', chg: CHG },
