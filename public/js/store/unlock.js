@@ -25,6 +25,9 @@ export function makeUnlock() {
   U.gotDev = j => { if (!j || !j.dev) return; put('bl_dev', '1'); put('bl_devtok', j.dev); U.devHave = true; U.devTok = j.dev; U.setDevOff(false); };
   TEST.creator = () => U.dev;
   TEST.gotDev = U.gotDev;
+  // (q298) the creator unlock on and no tester pass on this headset: fetch one with the creator token, now and when it is switched on
+  const passUp = () => { if (U.dev && U.devTok && !TEST.ok) TEST.ready.then(() => { if (!TEST.ok) TEST.fromDev(U.devTok); }); };
+  passUp(); const setOff0 = U.setDevOff; U.setDevOff = off => { setOff0(off); if (!off) passUp(); };
   U.ready = (async () => {
     const code = new URLSearchParams(location.search).get('dev');
     if (code === 'off') { try { localStorage.removeItem('bl_dev'); localStorage.removeItem('bl_devtok'); localStorage.removeItem('bl_full'); } catch (e) { } U.devHave = false; U.devTok = ''; history.replaceState(null, '', location.pathname); }   // ?dev=off: back to what a buyer sees

@@ -121,6 +121,8 @@ export default {
     if (url.pathname === '/api/tester' && req.method === 'POST') {
       if (!env.NO_DELAY) await new Promise(r => setTimeout(r, 600)); const b = await req.json().catch(() => ({}));
       if (!env.TEST_CODE || !social(env) || !socialSecret(env)) return json({ error: env.TEST_CODE && social(env) ? 'Test mode needs the SOCIAL_KEY secret' : 'Test mode is not set up' }, 503);   // (without a signing secret it handed out passes nothing could check)
+      // q298: a creator token (a headset unlocked with the creator code) gets a tester pass without the code or a try
+      if (b.dev && await readDevToken(env, String(b.dev))) return json({ token: await makeTesterToken(env), dev: String(b.dev) });
       const ok = await social(env).fetch(new Request('https://social/internal/try', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ip: req.headers.get('cf-connecting-ip') || '' }) })).then(r => r.json()).catch(() => ({ ok: false }));
       if (!ok.ok) return json({ error: 'Too many tries today' }, 429);
       // the CREATOR_CODE works here too: a tester token plus the creator unlock (every mission)

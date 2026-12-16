@@ -23,4 +23,7 @@ TEST.gotDev = () => { };
 TEST.enter = code => post('api/tester', { code }).then(j => { if (j.token) TEST.take(j.token); if (j.dev) TEST.gotDev(j); return j; });
 // the room refused the token: ask the Worker about it again; if it is no good, drop it (type the code again) and say why
 TEST.recheck = () => TEST.token ? post('api/tester/check', { token: TEST.token }).then(j => { if (j.ok === false) { TEST.token = ''; TEST.ok = false; put('ych_tester', ''); } return j; }) : Promise.resolve({ ok: false, why: 'no token on this headset' });
+// q298: a headset with the creator unlock gets its tester pass from its creator token (no code to type again): unlocked by the old
+// ?dev= link it had no pass, so the test maps stayed shut with the creator unlock on
+TEST.fromDev = tok => post('api/tester', { dev: tok }).then(j => { if (j.token) TEST.take(j.token); return j; });
 TEST.leave = () => { TEST.token = ''; TEST.ok = false; put('ych_tester', ''); };
