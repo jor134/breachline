@@ -27,9 +27,9 @@ let musicBuf = null, musicLoading = false, musicSrc = null, musicGain = null, mu
 // the theme is fetched as soon as the page loads (q224), so it is ready to play with the splash banner instead of arriving partway
 // through the training room's loading
 const musicBytes = fetch(MUSIC.url).then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error('music ' + r.status))).catch(e => { console.warn('music not fetched', e); return null; });
-// q290: the theme ducks under the game's opening film (its own sound stays on top), then comes back up
+// q292: the game's opening film carries the theme in its own sound, so the live theme goes quiet while it plays, then comes back up
 let musicDuck = 1;
-export function duckMusic(on) { musicDuck = on ? 0.45 : 1; if (ctx && musicGain) musicGain.gain.setTargetAtTime(MUSIC.gain * musicDuck, ctx.currentTime, 0.6); }
+export function duckMusic(on) { musicDuck = on ? 0 : 1; if (ctx && musicGain) musicGain.gain.setTargetAtTime(MUSIC.gain * musicDuck, ctx.currentTime, 0.6); }
 export function setMusic(on) {
   musicWant = !!on; if (!ctx) return;
   if (on && !musicBuf) { if (!musicLoading) { musicLoading = true; musicBytes.then(b => b || fetch(MUSIC.url).then(r => r.arrayBuffer())).then(b => ctx.decodeAudioData(unpackBlx(b.slice(0)))).then(buf => { musicBuf = buf; if (musicWant) setMusic(true); }).catch(e => console.warn('music not loaded', e)); } return; }
