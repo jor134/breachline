@@ -13,8 +13,8 @@ const r2 = v => Math.round(v * 100) / 100;
 export const PARTS = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'];   // wound bits 1,2,4,8,16,32
 export const WEATHER = ['clear', 'rain', 'fog', 'storm'];
 const SIGHT = { clear: 1, rain: 0.8, fog: 0.4, storm: 0.7 }, HEAR = { clear: 1, rain: 0.7, fog: 1, storm: 0.5 };   // weather hides you and covers noise
-// SWAT roles (picked in the lobby; AI officers take the ones nobody picked): the Breacher, the Technician (security cameras,
-// the drone, the door cam, instant defuse), Assault (extra mags, body armour, the less-lethal shotgun) and the Medic (heals
+// SWAT roles (picked in the lobby; AI officers take the ones nobody picked): the Breacher (the ram, the door cam since q295), the
+// Technician (security cameras, the drone, instant defuse), Assault (extra mags, body armour, the less-lethal shotgun) and the Medic (heals
 // officers who have used their own med kit, carries the riot shield)
 export const ROLES = ['breacher', 'tech', 'assault', 'medic'];
 // 83.4 -> '1:23.4'
@@ -774,7 +774,7 @@ export class Sim {
     const nx = -(2 * (x * z + y * w)), nz = -(1 - 2 * (x * x + y * y)), nl = Math.hypot(nx, nz), tx = fx - p.hx, tz = fz - p.hz, tl = Math.hypot(tx, tz);
     return nl > 0.2 && tl > 0.01 && (nx * tx + nz * tz) / (nl * tl) > Math.cos(65 * Math.PI / 180);
   }
-  // The Breacher's sledgehammer: any door that is not a lift or a padlocked container comes off its hinges (and stays off), a breach
+  // The Breacher's ram (the sledgehammer before q295; still 'smash'): any door that is not a lift or a padlocked container comes off its hinges (and stays off), a breach
   // window bursts. Loud.
   smash(id, did) {
     const p = this.players.get(id), d = this.level.doors[did]; if (!p || p.down || p.role !== 'breacher' || p.team === 'tango' || !d || this.doorOpen[did] || this.phase !== 'active' || !this.near(p, d.cx, d.y, d.cz, 2.4) || this.t - (p.lastSm || -9) < 0.6) return;
