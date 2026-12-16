@@ -185,6 +185,8 @@ const loadScr = (() => {
 })();
 function loadScreen(dt = 0.016) {
   if (S.mode && M.training && !loading.splash) loading.splash = performance.now();
+  // q296: the theme comes back once the opening film is over, however it ended (it ended on its own and the theme stayed silent)
+  { const I = loading.intro; if (I && I.game && I.done && !I.undone) { I.undone = true; duckMusic(false); } }
   const on = holding(); if (!on) { if (loading.intro && !loading.intro.done && S.mode) { loading.intro.done = true; loadScr.vid.pause(); if (loading.intro.game) duckMusic(false); } loadScr.film(false, dt); return loadScr.set(false); } loadScr.banner(!!M.training, dt);
   if (introOn()) {
     const I = loading.intro, v = loadScr.vid, now = performance.now(), dots = '.'.repeat(1 + Math.floor(now / 500) % 3);
@@ -401,7 +403,8 @@ const ramBoth = h => sledgeIn(h) && hands[1 - h.i].sledgeSup && hands[1 - h.i].a
 // ram, the Medic's riot shield, Assault's shotgun, the Technician's drone. Not on terrorists. SLING: [x, y, z, turn x, y, z] in the
 // vest's frame (from the head: +z his back, +x his right)
 const ROLE_GEAR = { breacher: 'sledge', assault: 'shotgun', medic: 'shield', tech: 'drone' };
-const SLING = { sledge: [0.12, -0.86, 0.34, Math.PI / 2, 0, 0.55], shotgun: [-0.1, -0.74, 0.2, Math.PI / 2, 0, -0.45], shield: [0, -0.56, 0.2, 0, 0, 0], drone: [0, -0.48, 0.32, Math.PI / 2, 0, 0] };
+// (q296: 10-15 cm further out: the shield and the ram went into the body's back)
+const SLING = { sledge: [0.12, -0.86, 0.48, Math.PI / 2, 0, 0.55], shotgun: [-0.1, -0.74, 0.32, Math.PI / 2, 0, -0.45], shield: [0, -0.56, 0.33, 0, 0, 0], drone: [0, -0.48, 0.38, Math.PI / 2, 0, 0] };
 function slungGear(o, role) {
   const k = role && o.team !== 'tango' ? ROLE_GEAR[role] || null : null; if (o.gearK === k) return; o.gearK = k;
   if (o.gearG) { if (o.gearG.parent) o.gearG.parent.remove(o.gearG); o.gearG = null; } if (!k) return;
@@ -2279,7 +2282,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q295';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q296';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

@@ -249,6 +249,11 @@ def liner(a0, a1, along, at, y0, y1, nrm):
 liner(13.5, 18.045, 'z', 12.82, -3.2, -0.005, (1, 0, 0))
 liner(12.82, 15.265, 'x', 18.045, -3.2, 6.25, (0, 0, -1))
 liner(13.6, 18.045, 'z', 15.265, -3.2, 6.25, (-1, 0, 0))
+# q296: in the basement the east one now starts at the stair room's north wall (z 13.5), not 10 cm short of it: the slot between them
+# showed into the space behind it (between it and the room's east wall at x 15.5). And the strip between the west one and the room's
+# west wall (x 12.5..12.82) is capped where it meets the way in
+liner(13.5, 13.6, 'z', 15.265, -3.2, -0.005, (-1, 0, 0))
+liner(12.5, 12.82, 'x', 13.5, -3.2, -0.005, (0, 0, -1))
 # q276: the upstand under the landing's glass rail (x 9.81..14.08, z 13.64..13.82, y 3.09..3.42): the cut at x 12.81 left wedge-shaped
 # slots in both its faces (light showed through beside the top of the stair); each face covered again, 3 mm proud
 liner(9.81, 14.08, 'x', 13.823, 3.09, 3.42, (0, 0, 1))

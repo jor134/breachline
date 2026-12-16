@@ -189,6 +189,9 @@ function floorRay(ox, oy, oz, dx, dy, dz, best) {
     const tb = Math.min(tMax, ta + dt), yb = oy + dy * tb, tm = (ta + tb) / 2, hs = hfAt(ox + dx * tm, oz + dz * tm);
     { const i = Math.floor((ox + dx * tm - HG.x0) / HG.c), k = Math.floor((oz + dz * tm - HG.z0) / HG.c), sb = i >= 0 && k >= 0 && i < HG.nx && k < HG.nz ? SLAB[k * HG.nx + i] : 0;
       if (sb) for (const [L, bit] of [[0, 1], [H, 2]]) if ((sb & bit) && (ya - L) * (yb - L) <= 0 && ya !== yb) { const t = (L - oy) / dy; if (t > 1e-6) return Math.min(best, t); } }
+    // q296: the stair is solid to shots and sight: open risers let an officer below see (and shoot at, and stay stuck shooting at)
+    // someone on the flight above through the gaps. Under each tread, 0.6 m deep, counts as stair
+    if (hs.length && inStair(ox + dx * tm, oz + dz * tm)) { const y = oy + dy * tm; for (const h of hs) if (y < h - 0.02 && y > h - 0.6 && tm > 0.3) return Math.min(best, ta); }
     if (hs.length) {
       let hit = Infinity;
       // (q267: with 10 cm to spare: where two cells' floors differ by a few centimetres, a steep ray crossed one cell's just over the

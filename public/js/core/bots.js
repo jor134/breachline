@@ -80,7 +80,14 @@ export const BotMixin = {
     // q240: an officer walking into him: he steps back out of the way (the player can't walk through him), off walls and doors
     for (const h of humans) { if (h.down || h.team !== 'swat' || Math.abs(h.y - p.y) > 1) continue; let dx = b.x - h.hx, dz = b.z - h.hz; const d = Math.hypot(dx, dz); if (d >= GIVE) continue;
       if (d < 0.05) { dx = -Math.sin(b.yaw); dz = -Math.cos(b.yaw); } else { dx /= d; dz /= d; } const s = Math.min(GIVE - d, 2.4 * dt);
-      [b.x, b.z] = resolveCircle(this.level, this.doorOpen, b.x + dx * s, b.z + dz * s, 0.25, p.y); }   // on a rope: nothing else until off it b.st = b.task ? { move: 2, door: 3, defuse: 4, detain: 5, revive: 6 }[b.task.k] : b.base === 'hold' ? 1 : 0;
+      [b.x, b.z] = resolveCircle(this.level, this.doorOpen, b.x + dx * s, b.z + dz * s, 0.25, p.y); }
+    // (q296: this status line had slipped into the end of a comment and never ran)
+    b.st = b.task ? { move: 2, door: 3, defuse: 4, detain: 5, revive: 6 }[b.task.k] : b.base === 'hold' ? 1 : 0;
+    // q296: and off each other: standing, two closer than 0.75 m each step half the way apart (they stood in one spot); walking, see
+    // the follow below
+    if (!b.path) for (const o of bots) { if (o === p || o.down) continue; const ob = o.bot; let dx = b.x - ob.x, dz = b.z - ob.z; const d = Math.hypot(dx, dz); if (d >= 0.75 || Math.abs(ob.y - b.y) > 1) continue;
+      if (d < 0.01) { dx = Math.sin(k * 2.4); dz = Math.cos(k * 2.4); } else { dx /= d; dz /= d; } const s = Math.min((0.75 - d) / 2, 1.6 * dt);
+      [b.x, b.z] = resolveCircle(this.level, this.doorOpen, b.x + dx * s, b.z + dz * s, 0.25, p.y); }
     // 1. threats come first: shoot a suspect who is shooting or about to execute; challenge an armed one who is not
     const foe = this.botFoe(p);
     if (foe) { b.st = 7; this.botFight(p, foe, dt); return; }
@@ -99,7 +106,10 @@ export const BotMixin = {
     const lead = auto ? (k === 0 ? null : bots[0]) : (this.players.get(b.lead) && !this.players.get(b.lead).down ? this.players.get(b.lead) : humans.find(h => !h.down) || humans[0]);
     if (!lead || lead === p) { this.botLook(p, dt); return; }
     const lx = lead.bot ? lead.bot.x : lead.hx, lz = lead.bot ? lead.bot.z : lead.hz, ly = lead.bot ? lead.bot.y : lead.y, d = Math.hypot(lx - b.x, lz - b.z), gap = 1.8 + (k - (auto ? 1 : 0)) * 0.9;
-    if (d > gap + 0.6 || Math.abs(ly - b.y) > 1.2) { if (!b.path || (b.repath -= dt) <= 0 || Math.hypot(b.pt[0] - lx, b.pt[1] - lz) > 1.5) { b.repath = 1; b.pt = [lx, lz]; this.botPath(p, lx, lz, ly); } this.botWalk(p, dt, d > 7 ? 3.4 : 2.4, gap); }
+    if (d > gap + 0.6 || Math.abs(ly - b.y) > 1.2) { if (!b.path || (b.repath -= dt) <= 0 || Math.hypot(b.pt[0] - lx, b.pt[1] - lz) > 1.5) { b.repath = 1; b.pt = [lx, lz]; this.botPath(p, lx, lz, ly); }
+      // q296: walking, a bot with one ahead of him in the order within 0.8 m waits a moment instead of walking into him
+      const crowd = bots.some((o, j) => j < k && !o.down && Math.hypot(o.bot.x - b.x, o.bot.z - b.z) < 0.8 && Math.abs(o.bot.y - b.y) < 1);
+      if (crowd) b.spd = 0; else this.botWalk(p, dt, d > 7 ? 3.4 : 2.4, gap); }
     else { b.path = null; b.spd = 0; this.botLook(p, dt); }
   },
   // Who to shoot (or challenge): the nearest visible suspect in a firefight or holding a hostage at gunpoint, or a terrorist player.
