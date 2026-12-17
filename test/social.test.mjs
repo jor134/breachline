@@ -98,7 +98,9 @@ qa.ws.close(); qo.ws.close(); await sleep(80);
 const { MAPS, registerMap } = await import('../public/js/core/level.js'); registerMap({ ...MAPS.mansion, id: 'tstmap', name: 'TEST MAP', test: true });
 assert.equal((await post('/api/tester', { code: '111' })).error, 'Wrong code');
 const tk = (await post('/api/tester', { code: '246813579024' })).token; assert.ok(/^tst\./.test(tk));
-assert.equal((await post('/api/tester/check', { token: tk })).ok, true); assert.equal((await post('/api/tester/check', { token: tk.slice(0, -1) + (tk.endsWith('a') ? 'b' : 'a') })).ok, false);
+assert.equal((await post('/api/tester/check', { token: tk })).ok, true);
+// q302: the test code and a good pass both bring the creator unlock; a bad pass brings nothing
+{ const j = await post('/api/tester', { code: '246813579024' }); assert.ok(j.dev && j.token); assert.ok((await post('/api/tester/check', { token: tk })).dev); assert.ok(!(await post('/api/tester/check', { token: tk + 'x' })).dev); } assert.equal((await post('/api/tester/check', { token: tk.slice(0, -1) + (tk.endsWith('a') ? 'b' : 'a') })).ok, false);
 const plain = await join('/ws/TESTRM?name=WOLF-40'); plain.ws.send(JSON.stringify({ t: 'choose', m: 'tstmap' })); await sleep(120);
 assert.notEqual(rooms.get('TESTRM').host.sim.nextMap, 'tstmap', 'a player who is not a tester cannot pick a test map');
 const tst = await join('/ws/TESTRM?name=VIPER-27&tt=' + encodeURIComponent(tk)); tst.ws.send(JSON.stringify({ t: 'choose', m: 'tstmap' })); await sleep(120);

@@ -127,9 +127,11 @@ export default {
       if (!ok.ok) return json({ error: 'Too many tries today' }, 429);
       // the CREATOR_CODE works here too: a tester token plus the creator unlock (every mission)
       if (env.CREATOR_CODE && sameCode(String(b.code || ''), String(env.CREATOR_CODE))) return json({ token: await makeTesterToken(env), dev: await makeDevToken(env) });
-      return sameCode(String(b.code || ''), String(env.TEST_CODE)) ? json({ token: await makeTesterToken(env) }) : json({ error: 'Wrong code' }, 403);
+      // q302: the TEST_CODE brings the creator unlock too (every mission, the mission order and the test maps, no debug mode needed)
+      return sameCode(String(b.code || ''), String(env.TEST_CODE)) ? json({ token: await makeTesterToken(env), dev: await makeDevToken(env) }) : json({ error: 'Wrong code' }, 403);
     }
-    if (url.pathname === '/api/tester/check' && req.method === 'POST') { const b = await req.json().catch(() => ({})); const why = await testerWhy(env, b.token); return json({ ok: !why, why }); }
+    // q302: a headset that typed the test code before q302 has a tester pass but no creator unlock: a good pass brings it (no code to type again)
+    if (url.pathname === '/api/tester/check' && req.method === 'POST') { const b = await req.json().catch(() => ({})); const why = await testerWhy(env, b.token); return json({ ok: !why, why, dev: why ? '' : await makeDevToken(env) }); }
     const sm = url.pathname.match(/^\/api\/social\/([a-z]+)$/);
     if (sm) {
       if (req.method !== 'POST' || !SOCIAL_API.includes(sm[1]) || !social(env)) return json({ error: 'Not found' }, 404);

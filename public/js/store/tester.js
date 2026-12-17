@@ -16,10 +16,12 @@ TEST.wsParam = () => TEST.token && TEST.on() ? '&tt=' + encodeURIComponent(TEST.
 TEST.setOff = off => { TEST.off = !!off; put('ych_testoff', off ? '1' : ''); };
 const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({ error: 'Offline' }));
 // is the saved token still good?
-TEST.ready = TEST.token ? post('api/tester/check', { token: TEST.token }).then(j => { TEST.ok = !!j.ok; if (j.ok === false) { TEST.token = ''; put('ych_tester', ''); } return TEST.ok; }) : Promise.resolve(false);
+// q302: a good pass also brings the creator unlock to a headset that has never had it (TEST.oldPass: unlock.js picks it up)
+TEST.ready = TEST.token ? post('api/tester/check', { token: TEST.token }).then(j => { TEST.ok = !!j.ok; if (j.ok === false) { TEST.token = ''; put('ych_tester', ''); } if (j.ok && j.dev) TEST.oldPass(j); return TEST.ok; }) : Promise.resolve(false);
 TEST.take = t => { TEST.token = t; TEST.ok = true; TEST.setOff(false); put('ych_tester', t); };
 // the pad takes the TEST_CODE or the CREATOR_CODE; the creator code also brings the creator unlock (j.dev)
 TEST.gotDev = () => { };
+TEST.oldPass = () => { };
 TEST.enter = code => post('api/tester', { code }).then(j => { if (j.token) TEST.take(j.token); if (j.dev) TEST.gotDev(j); return j; });
 // the room refused the token: ask the Worker about it again; if it is no good, drop it (type the code again) and say why
 TEST.recheck = () => TEST.token ? post('api/tester/check', { token: TEST.token }).then(j => { if (j.ok === false) { TEST.token = ''; TEST.ok = false; put('ych_tester', ''); } return j; }) : Promise.resolve({ ok: false, why: 'no token on this headset' });

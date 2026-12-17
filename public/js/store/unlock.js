@@ -25,6 +25,8 @@ export function makeUnlock() {
   U.gotDev = j => { if (!j || !j.dev) return; put('bl_dev', '1'); put('bl_devtok', j.dev); U.devHave = true; U.devTok = j.dev; U.setDevOff(false); };
   TEST.creator = () => U.dev;
   TEST.gotDev = U.gotDev;
+  // q302: only the first time, so a Creator Unlock switched off in debug stays off
+  TEST.oldPass = j => { if (!U.devHave) U.gotDev(j); };
   // (q298) the creator unlock on and no tester pass on this headset: fetch one with the creator token, now and when it is switched on
   const passUp = () => { if (U.dev && U.devTok && !TEST.ok) TEST.ready.then(() => { if (!TEST.ok) TEST.fromDev(U.devTok); }); };
   passUp(); const setOff0 = U.setDevOff; U.setDevOff = off => { setOff0(off); if (!off) passUp(); };
