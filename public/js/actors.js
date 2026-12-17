@@ -827,6 +827,8 @@ export class Body {
   limb(m, p, q) { const d = _v.copy(q).sub(p), len = Math.max(0.01, d.length()); m.position.copy(p).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(UPY, d.multiplyScalar(1 / len)); m.scale.set(1, len, 1); }
 }
 
+// (q305) the role gear another player can hold, in the order game.js sends it
+const PROP_KEYS = ['sledge', 'shield', 'shotgun', 'drone'];
 export class Officer {   // another player
   constructor(name, tag) {
     this.g = new THREE.Group();
@@ -840,17 +842,17 @@ export class Officer {   // another player
   // instead of hopping (and the legs see a steady speed to step to). Each pose carries the time its sender took it (ts, their clock,
   // ms): poses are placed on that timeline, not on when they happened to arrive, so network jitter and the sender's 20 Hz against
   // the room's 15 Hz no longer show as stutter. A repeat of the same pose is skipped. (Poses without ts fall back to arrival time.)
-  set(h, l, r, items, down, ts) {
+  set(h, l, r, items, down, ts, pp = null) {
     if (!h) return; const now = performance.now() / 1000, sm = this.smp || (this.smp = []); let t = now;
     if (Number.isFinite(ts)) {
-      const last = sm[sm.length - 1]; if (last && last.ts === ts) { last.items = items; last.down = !!down; return; }
+      const last = sm[sm.length - 1]; if (last && last.ts === ts) { last.items = items; last.down = !!down; last.pp = pp; return; }
       const off = now - ts / 1000;   // arrival minus sending: the delay, plus the clocks' difference
       if (this.off == null || Math.abs(off - this.off) > 2) { this.off = off; sm.length = 0; }   // first pose, or the sender restarted
       else this.off = off < this.off ? off : this.off + (off - this.off) * 0.01;   // the quickest arrival, creeping up if the link slows
       t = ts / 1000 + this.off;
       if (last && t <= last.t) return;
     }
-    sm.push({ t, ts, h: h.slice(), l: l ? l.slice() : null, r: r ? r.slice() : null, items, down: !!down }); while (sm.length > 10) sm.shift();
+    sm.push({ t, ts, h: h.slice(), l: l ? l.slice() : null, r: r ? r.slice() : null, items, down: !!down, pp }); while (sm.length > 10) sm.shift();
     if (sm.length === 1) this.tick(0, now);
   }
   tick(dt, now = performance.now() / 1000) {
@@ -866,6 +868,11 @@ export class Officer {   // another player
     const hands = [0, 1].map(i => { const g = this.items[i], A = i ? a.r : a.l, B = i ? b.r : b.l, X = B || A; g.visible = !!X; if (!X) return null; const o = this.hp[i], P = A && B ? A : X;
       o.pos.set(lp(P[0], X[0]), lp(P[1], X[1]), lp(P[2], X[2])); o.quat.set(P[3], P[4], P[5], P[6]).slerp(_q.set(X[3], X[4], X[5], X[6]), k); g.position.copy(o.pos); g.quaternion.copy(o.quat);
       g.userData.items.forEach((m, j) => { if (m) m.visible = j === (b.items ? b.items[i] : 0); });
+      // (q305) the role gear in this hand (ram, shield, shotgun, drone), placed against the hand as the holder sees it
+      { const pp = b.pp && b.pp[0] === i ? b.pp : null, P = g.userData.props || (g.userData.props = {}), k = pp ? PROP_KEYS[pp[1]] : null;
+        if (k && !P[k] && Officer.prop) { P[k] = Officer.prop(k); g.add(P[k]); }
+        for (const n in P) P[n].visible = n === k;
+        if (k && P[k]) { P[k].position.set(pp[2], pp[3], pp[4]); P[k].quaternion.set(pp[5], pp[6], pp[7], pp[8]).normalize(); } }
       // level of detail: performance mode keeps teammates on the light guns; quality mode swaps in the detailed one up close (2.5 m in, 3.5 m out)
       for (const m of g.userData.items) if (m && m.visible && m.userData.detail) { const d = o.pos.distanceTo(GUN_LOD.eye), on = GUN_LOD.quality && (m.userData.hi ? d < GUN_LOD.far : d < GUN_LOD.near); if (on !== !!m.userData.hi) m.userData.detail(on); }
       return o; });

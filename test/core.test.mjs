@@ -986,3 +986,14 @@ await t('q240 difficulty: health, crossfire, revives, Expert bonus; an AI office
   assert.ok(d > 0.5, 'bot stepped away: ' + d.toFixed(2));
 });
 console.log(n + ' tests passed');
+
+// q305: the role gear in a hand rides on the pose to the others (snapshot P[11]); bad shapes and a downed holder send nothing
+{
+  const s = new Sim(); s.addPlayer(1, 'T'); s.start(3); const h = [1, 1.65, 8, 0, 0, 0, 1], pp = [1, 0, 0, -0.02, 0.01, -0.12, 0.12, 0.7, 0.7];
+  const P11 = () => s.snapshot().P.find(r => r[0] === 1)[11];
+  s.pose(1, { h, pp }); assert.deepEqual(P11(), pp);
+  for (const bad of [[2, 0, 0, 0, 0, 0, 0, 0, 1], [0, 4, 0, 0, 0, 0, 0, 0, 1], [0, 1.5, 0, 0, 0, 0, 0, 0, 1], [0, 0, 3, 0, 0, 0, 0, 0, 1], [0, 0, 0], 'x']) { s.pose(1, { h, pp: bad }); assert.equal(P11(), null, JSON.stringify(bad)); }
+  s.pose(1, { h }); assert.equal(P11(), null);
+  s.players.get(1).down = true; s.pose(1, { h, pp }); assert.equal(P11(), null);
+  console.log('held gear relay ok');
+}
