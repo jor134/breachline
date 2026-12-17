@@ -3,6 +3,7 @@
 # its own texture coordinates and skin weights) to a near and a far version, all materials' colour maps packed into one atlas so
 # each version is a single draw, the skeleton and its bind pose kept as they were. Written as an obfuscated .blx (tools/obf_glb.py).
 #   usage: python3 tools/crowd_people.py in.glb out.blx [near_tris=7000] [far_tris=2200] [atlas_px=512]
+#   (q303) built with near 5500, far 1200; the samba dancer from her Mixamo FBX (tools/fbx_char.py), the rest from public/models/civ
 #   (build the simplifier first: gcc -O2 -o /tmp/qem tools/qem.c -lm)
 import sys, os, io, json, struct, subprocess, tempfile, math
 import numpy as np
@@ -12,18 +13,31 @@ sys.path.insert(0, HERE)
 from civ_to_obj import acc
 from obf_glb import pack
 QEM = os.environ.get('QEM', '/tmp/qem')
+# a mesh with more open edges than this per triangle is cards (q303)
+CARDS = float(os.environ.get('CARDS', '0.15'))
 
 
-def simplify(P, I, target):
+def simplify(P, I, target, cards=False, locked=True):
     if target >= len(I):
         return I, np.arange(len(P))
     with tempfile.TemporaryDirectory() as t:
         fi, fo = os.path.join(t, 'i.bin'), os.path.join(t, 'o.bin')
+        # (q303) locked, as tools/lod_glb.py and rig_glb.py do: seam points (one point split in two for two texture islands) and,
+        # on meshes of loose pieces (cards), the points on an open edge. Unlocked, the seams opened into holes, the shirt sank
+        # behind the jacket and curly hair broke into shards
+        key = np.round(P * 1e5).astype(np.int64); _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+        lock = (cnt[inv.reshape(-1)] > 1).astype(np.uint8)
+        wi = inv.reshape(-1)[I]; e = np.sort(np.concatenate([wi[:, [0, 1]], wi[:, [1, 2]], wi[:, [2, 0]]]), axis=1)
+        ue, ec = np.unique(e, axis=0, return_counts=True); op = np.zeros(cnt.shape[0], bool); op[ue[ec == 1].ravel()] = True
+        # open edges only on card meshes: on the clothes (hems, collars) it kept far too many triangles
+        if cards: lock |= op[inv.reshape(-1)].astype(np.uint8)
+        if not locked: lock[:] = 0
         with open(fi, 'wb') as f:
             f.write(struct.pack('<ii', len(P), len(I)))
             f.write(P.astype(np.float64).tobytes())
             f.write(I.astype(np.int32).tobytes())
-        subprocess.run([QEM, fi, fo, str(target), 'keep'], check=True, stderr=subprocess.DEVNULL)
+            f.write(lock.tobytes())
+        subprocess.run([QEM, fi, fo, str(target), 'keep', 'lock'], check=True, stderr=subprocess.DEVNULL)
         o = open(fo, 'rb').read()
         mv, mt = struct.unpack('<ii', o[:8])
         q = 8 + mv * 24
@@ -64,7 +78,12 @@ def main(src, dst, near=7000, far=2200, px=512):
             mask = m.get('alphaMode') in ('MASK', 'BLEND')
             if img is not None and not mask:
                 img.putalpha(255)
-            prims.append(dict(P=P, I=I, N=N, T=T, J=J, W=W, img=img, col=col, tk=tk))
+            # cards: a mesh made of many small loose pieces (curly hair, beards, lashes), told by how many of its edges are open
+            key = np.round(P * 1e5).astype(np.int64); _, wv = np.unique(key, axis=0, return_inverse=True); wi = wv.reshape(-1)[I]
+            e = np.sort(np.concatenate([wi[:, [0, 1]], wi[:, [1, 2]], wi[:, [2, 0]]]), axis=1); _, ec = np.unique(e, axis=0, return_counts=True)
+            fr = float((ec == 1).sum()) / max(1, len(I)); cards = fr > CARDS
+            print('  open edges per triangle', len(I), round(fr, 2), 'cards' if cards else '', file=sys.stderr)
+            prims.append(dict(P=P, I=I, N=N, T=T, J=J, W=W, img=img, col=col, tk=tk, cards=cards))
     # hidden layers out first (tools/cull_hidden.c): body under clothes, scalp under solid hair, the mouth's inside. Pieces are
     # connected shells (points at the same place count as joined); a covering triangle counts if its texture is opaque there.
     allP = np.concatenate([p['P'] for p in prims])
@@ -183,7 +202,9 @@ def main(src, dst, near=7000, far=2200, px=512):
         base = 0
         for p in prims:
             want = max(40, int(budget * len(p['I']) / tot))
-            NI, orig = simplify(p['P'], p['I'], want)
+            # (q303) only the near version is locked: locked, the far one kept two to three times its triangles, and a hundred of
+            # them past 6 m would cost the frame rate more than the cracks they fix
+            NI, orig = simplify(p['P'], p['I'], want, p.get('cards', False), name == 'near')
             ci = p['cell']
             ox, oy = (ci % g) * cpx / px, (ci // g) * cpx / px
             uv = p['T'][orig]
