@@ -7,7 +7,7 @@ re-centred, materials converted from specular-glossiness to metal-roughness, tex
 
 **crowd/*.blx** (q208) — the club's and the winery's dancers, built by tools/crowd_people.py (simplified, one texture atlas per
 person, skeleton kept); their dances in ../anim/dances.json, baked by tools/dance_bake.py. People:
-- "Belly Dance" by zhuoyi0904 (https://sketchfab.com/zhuoyi0904) — https://sketchfab.com/3d-models/belly-dance-3a3ff40c0fa04554954d89a8febbaa9d — CC BY 4.0
+- "Belly Dance" by zhuoyi0904 (https://sketchfab.com/zhuoyi0904) — https://sketchfab.com/3d-models/belly-dance-3a3ff40c0fa04554954d89a8febbaa9d — CC BY 4.0 (her dance only; her model was taken out in q304)
 - "Dancing girl" by wk1978 (https://sketchfab.com/wk1978) — https://sketchfab.com/3d-models/dancing-girl-735d6e8ce4944aa89a394d749d5ab6dd — CC BY 4.0 (the DJ)
 - "Samba Dancing" by reizibarrientos (https://sketchfab.com/reizibarrientos) — https://sketchfab.com/3d-models/samba-dancing-47fa81811674452995e2d9cc189ff2ed — CC BY 4.0
 - five of Michael Constantine's civilians (see ../civ/LICENSE.md), CC BY 4.0

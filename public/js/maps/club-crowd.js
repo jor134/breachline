@@ -1,5 +1,6 @@
-// The club's dancers and its DJ, also the winery terrace's crowd (q208). Ten people (models/club/crowd/*.blx, tools/crowd_people.py:
-// the belly dancer, the samba dancer, five of the hostages and three Mixamo dancers) and eight dances (models/anim/dances.json,
+// The club's dancers and its DJ, also the winery terrace's crowd (q208). Nine people (models/club/crowd/*.blx, tools/crowd_people.py:
+// the samba dancer, five of the hostages and three Mixamo dancers; the belly dancer's model was taken out in q304 because she read
+// as a child, her dance stays) and eight dances (models/anim/dances.json,
 // tools/dance_bake.py). Any person can dance any dance: each mission run every person is given three of the eight at random, and
 // every dancer one person, one of that person's dances, a point in it and a speed, so no two runs look alike.
 // How a hundred people dance on the headset: each person is one instanced mesh (a near and a far version, one draw each), and the
@@ -13,7 +14,7 @@ import { envMap, pbrMats } from '../mats.js';
 import { Skin } from '../chars.js';
 import { DANCERS, DJ, STAGE, H } from '../core/maps/club.js';
 
-const PEOPLE = ['belly_dancer', 'samba_dancer', 'male_civ_v1', 'female_civ_v1', 'male_civ_v2', 'female_civ_v4', 'male_civ_v5', 'new_dancer_1', 'new_dancer_2', 'new_dancer_3'];
+const PEOPLE = ['samba_dancer', 'male_civ_v1', 'female_civ_v1', 'male_civ_v2', 'female_civ_v4', 'male_civ_v5', 'new_dancer_1', 'new_dancer_2', 'new_dancer_3'];
 const DANCES = ['belly', 'samba', 'dj', 'new1', 'new2', 'new3', 'gina', 'tifa'], PER = 3, FPS = 30, MAXF = 300, NEAR = 6, SRC_FPS = 15;
 
 let danceData = null;
