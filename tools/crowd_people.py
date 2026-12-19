@@ -4,6 +4,7 @@
 # each version is a single draw, the skeleton and its bind pose kept as they were. Written as an obfuscated .blx (tools/obf_glb.py).
 #   usage: python3 tools/crowd_people.py in.glb out.blx [near_tris=7000] [far_tris=2200] [atlas_px=512]
 #   (q303) built with near 5500, far 1200; the samba dancer from her Mixamo FBX (tools/fbx_char.py), the rest from public/models/civ
+#   (q306) the DJ (only one of her, drawn close): python3 tools/crowd_people.py dj.glb dj.blx 30000 1200 1024, from her FBX
 #   (build the simplifier first: gcc -O2 -o /tmp/qem tools/qem.c -lm)
 import sys, os, io, json, struct, subprocess, tempfile, math
 import numpy as np
@@ -109,10 +110,16 @@ def main(src, dst, near=7000, far=2200, px=512):
         comps.append(comp)
         if p['img'] is not None:
             A = np.asarray(p['img'])[:, :, 3]
-            uv = np.mod(p['T'][p['I']].mean(1), 1.0)
-            ix = np.clip((uv[:, 0] * A.shape[1]).astype(int), 0, A.shape[1] - 1)
-            iy = np.clip((uv[:, 1] * A.shape[0]).astype(int), 0, A.shape[0] - 1)
-            occl.append(A[iy, ix] >= 200)
+            # (q306) opaque at its centre and at all three corners: a triangle half over a see-through cut-out (the DJ's bare
+            # shoulders) used to count as covering and took the skin under it away
+            ok = np.ones(len(p['I']), bool)
+            for uv in [p['T'][p['I']].mean(1)] + [p['T'][p['I'][:, k]] for k in range(3)]:
+                uv = np.mod(uv, 1.0)
+                ix = np.clip((uv[:, 0] * A.shape[1]).astype(int), 0, A.shape[1] - 1)
+                iy = np.clip((uv[:, 1] * A.shape[0]).astype(int), 0, A.shape[0] - 1)
+                ok &= A[iy, ix] >= 200
+            # (q306) hair made of loose pieces (cards) has gaps: it never counts as covering, so the scalp under it stays
+            occl.append(ok & (not p.get('cards')))
         else:
             occl.append(np.ones(len(p['I']), bool))
     T9 = np.concatenate(tris).astype(np.float32)
@@ -123,7 +130,7 @@ def main(src, dst, near=7000, far=2200, px=512):
             f.write(T9.tobytes())
             f.write(np.concatenate(comps).astype(np.int32).tobytes())
             f.write(np.concatenate(occl).astype(np.uint8).tobytes())
-            f.write(struct.pack('<f', 0.025 * unit))
+            f.write(struct.pack('<f', float(os.environ.get('CULL_GAP', '0.025')) * unit))
         subprocess.run([os.environ.get('CULL', '/tmp/cull'), fi, fo], check=True, stderr=subprocess.DEVNULL)
         hidden = np.frombuffer(open(fo, 'rb').read(), np.uint8).astype(bool)
     at = 0
