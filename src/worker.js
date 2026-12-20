@@ -21,9 +21,12 @@ const SOCIAL_API = ['hello', 'accept', 'decline', 'remove', 'block', 'join', 'ma
 
 // play stats: tell the friends server a signed-in player opened the game today (never holds up sign-in if it fails)
 // (answers with the missions the account has cleared for the chain, q232)
-async function seen(env, acct, full, plat, chk, claim) {
-  if (!social(env)) return [];
-  try { const j = await social(env).fetch(new Request('https://social/internal/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ acct, full, plat, chk, claim }) })).then(r => r.json()); return Array.isArray(j.prog) ? j.prog : []; } catch (e) { return []; }
+// q308: `ask` is a headset claim that only stands on the player's word (a restore, or a purchase the game closed during): the
+// friends server keeps it only for an account that already had a claim recorded (before q308), and then `full` holds; otherwise
+// the account is recorded with `base` (what it has without the claim) and refused comes back true
+async function seen(env, acct, full, plat, chk, claim, ask = '', base = full) {
+  if (!social(env)) return { prog: [], refused: !!ask };
+  try { const j = await social(env).fetch(new Request('https://social/internal/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ acct, full, plat, chk, claim, ask, base }) })).then(r => r.json()); return { prog: Array.isArray(j.prog) ? j.prog : [], refused: !!j.refused }; } catch (e) { return { prog: [], refused: !!ask }; }
 }
 export default {
   async fetch(req, env) {
@@ -99,7 +102,7 @@ export default {
       if (b0.steam) {
         const sc = await readSteamCode(env, b0.steam), st = sc && await ticketFor(env, sc.acct);
         if (!st) return json({ error: 'Steam sign-in expired: restart the game from Steam' }, 403);
-        const prog = await seen(env, st.acct, sc.full, 'steam', sc.full ? 'yes' : 'no', sc.full);
+        const { prog } = await seen(env, st.acct, sc.full, 'steam', sc.full ? 'yes' : 'no', sc.full);
         return json({ ticket: st.ticket, acct: st.acct.slice(0, 6), full: sc.full, check: 'steam', pass: sc.full ? await makePass(env, st.acct) : '', prog });
       }
       const b = b0, t = await makeTicket(env, b.token);
@@ -111,11 +114,16 @@ export default {
       // q235: only when the headset gave no usable Meta user id (the store app's "5"): with a valid id Meta's answer decides alone,
       // and a headset's claim (its own store's word, a restore) is ignored even when Meta could not be reached
       const trustHeadset = owns === 'no user id' && b.plat === 'quest' && !!b.owned && typeof b.token === 'string' && b.token.length > 8;
-      const full = owns === 'yes' || owns === 'dev' || trustHeadset || freeNow();
+      const base = owns === 'yes' || owns === 'dev' || freeNow();
+      let full = base || trustHeadset;
       // (q234: b.claim says when that purchase is the headset's own claim, a restore or a purchase the game closed during; logged apart)
       const ck = ['pending', 'restore'].includes(b.claim) ? b.claim : '';
-      const prog = await seen(env, t.acct, full, owns === 'dev' ? 'dev' : b.plat === 'quest' ? 'quest' : 'web', trustHeadset ? 'headset' + (ck ? ' ' + ck : '') + ' (' + owns + ')' : owns, !!b.owned);   // owns: what Meta's check said; b.owned: what the headset's own store says
-      return json({ ticket: t.ticket, acct: t.acct.slice(0, 6), full, check: owns, pass: full ? await makePass(env, t.acct) : '', prog });
+      // q308: those two rest on the player's word alone: no new ones are believed (an account that claimed before keeps it)
+      const ask = trustHeadset && !base && ck ? ck : '';
+      // owns: what Meta's check said; b.owned: what the headset's own store says
+      const { prog, refused } = await seen(env, t.acct, full, owns === 'dev' ? 'dev' : b.plat === 'quest' ? 'quest' : 'web', trustHeadset ? 'headset' + (ck ? ' ' + ck : '') + ' (' + owns + ')' : owns, !!b.owned, ask, base);
+      if (refused) full = base;
+      return json({ ticket: t.ticket, acct: t.acct.slice(0, 6), full, check: owns, refused: refused ? ck : '', pass: full ? await makePass(env, t.acct) : '', prog });
     }
     // quest-store: test mode. /api/tester takes the TEST_CODE (Worker secret; 20 tries a day per address) and returns a tester token.
     if (url.pathname === '/api/tester' && req.method === 'POST') {

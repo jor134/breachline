@@ -212,4 +212,15 @@ plain.ws.close(); tst.ws.close(); await sleep(80);
   assert.deepEqual((await post('/api/me', { token: 'purchase-token-prog-00201' })).prog, ['mansion'], 'test maps are not in the chain');
   for (const c of [p1, q1, z1]) c.ws.close(); await sleep(50);
 }
+// q308: a new claim on the player's word alone (a restore, or a purchase the game closed during) is refused; the headset's own store
+// listing the purchase is still believed; an account that claimed before q308 keeps its claim
+{
+  const q = (token, owned, claim) => post('/api/me', { token, plat: 'quest', owned, claim });
+  const r1 = await q('purchase-token-rest-00301', true, 'restore'); assert.equal(r1.full, false, 'a new restore is refused'); assert.equal(r1.refused, 'restore'); assert.equal(r1.pass, '');
+  const r2 = await q('purchase-token-rest-00302', true, 'pending'); assert.equal(r2.full, false, 'a new closed-purchase claim is refused'); assert.equal(r2.refused, 'pending');
+  const r3 = await q('purchase-token-rest-00303', true, ''); assert.equal(r3.full, true, "the headset's own store is still believed"); assert.equal(r3.refused, '');
+  const r4 = await q('purchase-token-rest-00303', true, 'restore'); assert.equal(r4.full, true, 'an account with a claim already recorded keeps it');
+  const r5 = await q('purchase-token-rest-00301', true, 'restore'); assert.equal(r5.full, false, 'a refused claim stays refused');
+  console.log('claim refusal ok');
+}
 console.log('social tests passed'); process.exit(0);

@@ -185,15 +185,19 @@ export class Social {
       }
       // play stats: a signed-in player opened the game today
       if (p === '/internal/seen') {
-        const d = statDay(now), a = String(b.acct || ''), full = b.full ? 1 : 0, plat = ['quest', 'steam', 'web', 'dev'].includes(b.plat) ? b.plat : 'web';
+        const d = statDay(now), a = String(b.acct || ''), plat = ['quest', 'steam', 'web', 'dev'].includes(b.plat) ? b.plat : 'web';
         if (!/^[0-9a-f]{24}$/.test(a)) return json({ error: 'bad account' }, 400);
         this.sql.exec('INSERT OR IGNORE INTO pday (acct, d) VALUES (?, ?)', a, d);
         const o = this.one('SELECT * FROM pstat WHERE acct = ?', a);
+        // q308: a claim on the player's word alone (b.ask: a restore, or a purchase the game closed during) stands only for an
+        // account that already had a claim recorded; otherwise it is refused and the account is recorded without it
+        const refused = !!b.ask && !(o && o.claim), full = (refused ? b.base : b.full) ? 1 : 0;
+        if (refused) { b.claim = false; b.chk = 'refused ' + String(b.chk || ''); }
         if (!o) this.sql.exec('INSERT INTO pstat (acct, first, full, bought, plat) VALUES (?, ?, ?, NULL, ?)', a, d, full, plat);
         else this.sql.exec('UPDATE pstat SET full = ?, bought = ?, plat = ? WHERE acct = ?', full || o.full, full && !o.full && o.bought == null ? d : o.bought, plat, a);
         this.sql.exec('UPDATE pstat SET chk = ?, claim = ? WHERE acct = ?', String(b.chk || '').slice(0, 60), b.claim ? 1 : (o && o.claim) || 0, a);
         // (and the missions this account has opened the next one with)
-        return json({ ok: true, prog: this.all('SELECT map FROM prog WHERE acct = ?', a).map(r => r.map) });
+        return json({ ok: true, refused, prog: this.all('SELECT map FROM prog WHERE acct = ?', a).map(r => r.map) });
       }
       // play stats for /stats.html (the Worker checks the creator code first). Your own developer headsets (plat 'dev') are left out
       if (p === '/internal/stats') {

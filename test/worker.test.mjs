@@ -55,10 +55,12 @@ a.ws.close(); await sleep(200); assert.equal(rooms.get('ABCDEF').timer, null, 'r
   assert.deepEqual(calls[0].slice(1), ['111111111', 'full_game', 'OC|1766163904906396|appsecret']); assert.match(calls[0][0], /graph\.oculus\.com\/1766163904906396\/verify_entitlement$/);
   const dev = await worker.fetch({ url: 'https://x.dev/api/unlock', method: 'POST', headers: { get: () => null }, json: async () => ({ code: 's3cret' }) }, env2).then(r => JSON.parse(r.body));
   assert.ok((await me({ token: 'dev-device-4', dev: dev.dev })).full, 'the creator-code unlock also gets a pass');
-  // q234 stopgap: a headset claim (a restore, or a purchase the game closed during) is believed while Meta cannot be asked for the
-  // user (the store app reports id "5"), and not once Meta answers no for a real user
-  const claim = await me({ token: 'dev:claim-headset-5', uid: '5', plat: 'quest', owned: true, claim: 'restore' }), denied = await me({ token: 'dev:claim-headset-6', uid: '222222222', plat: 'quest', owned: true, claim: 'restore' });
-  assert.ok(claim.full && claim.pass && claim.check === 'no user id', 'a claim without a Meta user: a pass'); assert.ok(!denied.full && !denied.pass, 'Meta says no: no pass');
+  // q234 stopgap: the headset's own store listing the purchase is believed while Meta cannot be asked for the user (the store app
+  // reports id "5"), and not once Meta answers no for a real user. q308: a new restore (the player's word alone) is not believed
+  const claim = await me({ token: 'dev:claim-headset-5', uid: '5', plat: 'quest', owned: true, claim: '' }), denied = await me({ token: 'dev:claim-headset-6', uid: '222222222', plat: 'quest', owned: true, claim: 'restore' });
+  assert.ok(claim.full && claim.pass && claim.check === 'no user id', 'the headset store without a Meta user: a pass');
+  const rest = await me({ token: 'dev:claim-headset-7', uid: '5', plat: 'quest', owned: true, claim: 'restore' });
+  assert.ok(!rest.full && !rest.pass && rest.refused === 'restore', 'a new restore: refused'); assert.ok(!denied.full && !denied.pass, 'Meta says no: no pass');
   assert.ok(!(await me({ token: 'dev:claim-headset-7', uid: '5', plat: 'web', owned: true, claim: 'restore' })).full, 'only from the Quest app');
   // q235: a valid Meta user id means Meta decides, even when Meta can't be reached: the headset's word is ignored
   { const f0 = globalThis.fetch; globalThis.fetch = async (u, o) => String(u).includes('graph.oculus.com') ? { status: 500, json: async () => ({ error: { message: 'down' } }) } : f0(u, o);
