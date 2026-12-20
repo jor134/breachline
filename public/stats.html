@@ -27,6 +27,11 @@ Your own developer headsets (unlocked with the creator code) are left out. Needs
 const $ = id => document.getElementById(id), pct = (a, n) => n ? Math.round(100 * a / n) + '%' : '-';
 const tile = (big, small) => '<div class="tile"><b>' + big + '</b><span>' + small + '</span></div>';
 async function load() {
+  // q309: why the owners have the full game (only Meta-verified is a purchase Meta confirms)
+  const whyHtml = j => { if (!j.why) return ''; const L = { meta: 'Meta-verified purchase', store: "headset's own store says bought", restore: 'RESTORE pressed (before q307)', pending: 'purchase closed the game', free: 'free weekend (Dec 10-11)' };
+    const row = (w, t) => '<tr><td>' + t + '</td>' + Object.keys(L).map(k => '<td>' + (w[k] || 0) + '</td>').join('') + '</tr>';
+    return '<h2>WHY THEY HAVE THE FULL GAME</h2><table><tr><th></th>' + Object.values(L).map(t => '<th>' + t + '</th>').join('') + '</tr>' + row(j.why.owners, 'Own the full game') + row(j.why.later, 'Got it after the demo') + '</table>'
+      + '<p class="small">Only the first column is a purchase Meta has confirmed (Meta\'s check is failing for most headsets, so real buyers may sit in the headset columns). Headset claims made before q308 stand until Meta\'s check works; new restores and closed-purchase claims are refused. Your own and tester headsets (creator code or test password), left out of everything above: ' + (j.devHeadsets || 0) + '.</p>'; };
   const out = $('out'); out.textContent = 'Loading...';
   try {
     const r = await fetch('api/admin/stats', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: $('code').value, days: +$('days').value }) });
@@ -41,7 +46,7 @@ async function load() {
       + tile(pct(j.day1.back, j.day1.n), 'came back the next day (of ' + j.day1.n + ')')
       + tile(pct(j.day7.back, j.day7.n), 'came back within 7 days (of ' + j.day7.n + ')')
       + tile(j.avgDays, 'days played per player')
-      + '</div><p class="small">' + pl + '</p><p class="small">Meta ownership check, last answer per player: ' + Object.entries(j.checks || {}).map(([k, v]) => k + ' ' + v).join(' · ') + '</p>';
+      + '</div>' + whyHtml(j) + '<p class="small">' + pl + '</p><p class="small">Meta ownership check, last answer per player: ' + Object.entries(j.checks || {}).map(([k, v]) => k + ' ' + v).join(' · ') + '</p>';
     const max = Math.max(1, ...j.daily.map(d => d.active));
     h += '<h2>DAY BY DAY</h2><table><tr><th>Day</th><th>Players</th><th></th><th>New</th><th>Back next day</th><th>Back within 7 days</th><th>Bought</th></tr>';
     for (const d of j.daily.slice().reverse()) h += '<tr><td>' + d.day + '</td><td>' + d.active + '</td><td style="width:30%;text-align:left"><span class="bar" style="width:' + (100 * d.active / max) + '%"></span></td><td>' + d.new

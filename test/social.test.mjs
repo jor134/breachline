@@ -187,6 +187,8 @@ plain.ws.close(); tst.ws.close(); await sleep(80);
   Date.now = realNow;
   const mine = st;
   assert.ok(mine.players >= 3 && mine.owners >= 2, 'players and owners counted');
+  // q309: every owner has one reason; developer and tester headsets are counted apart
+  assert.equal(Object.values(mine.why.owners).reduce((a, b) => a + b, 0), mine.owners, 'one reason per owner'); assert.ok(mine.devHeadsets >= 1);
   const d0 = mine.daily.find(x => x.day === new Date(statDay(day(0)) * 86400e3).toISOString().slice(0, 10)), d1 = mine.daily.find(x => x.day === new Date(statDay(day(1)) * 86400e3).toISOString().slice(0, 10));
   assert.equal(d0.new, 3, 'three new players on day 0 (the developer headset left out)'); assert.equal(d0.active, 3);
   assert.equal(d0.backNextDay, 1, 'one came back the next day'); assert.equal(d0.backIn7, 2, 'two came back within a week');

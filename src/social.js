@@ -217,6 +217,13 @@ export class Social {
         return json({ since: ps.length ? dayName(Math.min(...ps.map(r => r.first))) : null, today: dayName(today), players: ps.length, owners: ps.filter(r => r.full).length,
           boughtLater: ps.filter(r => r.bought != null).length, day1: rate(ps.filter(r => r.first <= today - 1), 1, 1), day7: rate(ps.filter(r => r.first <= today - 7), 1, 7),
           avgDays: ps.length ? +(played / ps.length).toFixed(2) : 0, plats, daily,
+          // q309: why each owner has the full game, from what the server recorded: Meta (or Steam) said yes; a headset claim (its own
+          // store, a restore, a purchase the game closed during); otherwise the free weekend (Dec 10-11, freeNow). Your own and tester
+          // headsets (creator code or test password) are counted apart
+          why: (() => { const w = { meta: 0, store: 0, restore: 0, pending: 0, free: 0 }, wl = { ...w };
+            for (const r of ps) { if (!r.full) continue; const c = String(r.chk || ''), k = /^yes/.test(c) ? 'meta' : r.claim ? (/restore/.test(c) ? 'restore' : /pending/.test(c) ? 'pending' : 'store') : 'free'; w[k]++; if (r.bought != null) wl[k]++; }
+            return { owners: w, later: wl }; })(),
+          devHeadsets: (this.one("SELECT COUNT(*) AS n FROM pstat WHERE plat = 'dev'") || { n: 0 }).n,
           claims: ps.filter(r => r.claim).length, checks: ps.reduce((m, r) => { const k = (r.chk || 'not recorded yet') + (r.chk ? ' [' + r.plat + (r.claim ? ', owns on headset' : '') + ']' : ''); m[k] = (m[k] || 0) + 1; return m; }, {}) });
       }
       if (p === '/internal/try') {   // at most 20 tester-code attempts per network address per day
