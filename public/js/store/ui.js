@@ -129,10 +129,10 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     if (U.buyErr) lines.push('', /CANCEL/i.test(U.buyErr) ? 'The purchase was cancelled or is not available yet.' : 'The purchase did not go through: ' + clip(U.buyErr, 44));   // Meta answers RESULT_CANCELED both when you back out and when the item can't be sold yet
     if (unlock.platform === 'steam') { lines.push('', 'Buy You Can\'t Hide on Steam, then start it from your Steam library.'); return panel.draw('FULL GAME', 'Steam', lines, [['OK', 'st:nobuy']]); }
     if (!unlock.store) { lines.push('', 'Get You Can\'t Hide on the Meta Horizon Store to unlock it.'); return panel.draw('FULL GAME', 'Meta Horizon Store', lines, [['OK', 'st:nobuy']]); }
-    // q234 stopgap: RESTORE for a player whose purchase the game never heard about (Meta's store closed the game mid-purchase)
-    if (Date.now() - (U.rsArm || 0) < 4000) lines.push('', 'Already bought it? Tap Restore again to unlock it on this headset.');
-    else if (U.rsNo) lines.push('', 'Meta says this account hasn\'t bought it yet.');
-    panel.draw('FULL GAME', unlock.price ? 'One purchase, ' + unlock.price : 'One purchase', lines, [['BUY THE FULL GAME' + (unlock.price ? '  ' + unlock.price : ''), 'st:buy'], ...(unlock.full() ? [] : [['RESTORE', 'st:restore']]), ['NOT NOW', 'st:nobuy']]);
+    // q307: the q234 RESTORE button is gone (it unlocked the game on the player's word, and most who pressed it hadn't bought it);
+    // a buyer still locked out goes to Meta
+    lines.push('', 'Bought it and still locked? Contact Meta Horizon Store support.');
+    panel.draw('FULL GAME', unlock.price ? 'One purchase, ' + unlock.price : 'One purchase', lines, [['BUY THE FULL GAME' + (unlock.price ? '  ' + unlock.price : ''), 'st:buy'], ['NOT NOW', 'st:nobuy']]);
   }
   const back2 = () => { try { back.lobby(); } catch (e) { } };
   // called by game.js before it starts a mission or opens the editor: true = blocked (the purchase panel is showing instead)
@@ -406,10 +406,6 @@ export function makeStoreUI({ panel, S, voice, net, sfx, back, status, placeBoar
     else if (what === 'fwatch') { const e = U.fsel; if (!e) return showFriends(), true; U.fmsg = 'Joining as a spectator...'; showFriend1(); social.api('join', { id: e.id, watch: true }).then(j => { if (j.room) { U.fmsg = ''; U.code = j.room; go(false, false, true); } else { U.fmsg = j.error || 'Could not spectate.'; showFriend1(); } }); }
     else if (what === 'fjoin') { const e = U.fsel; if (!e) return showFriends(), true; U.fmsg = 'Joining...'; showFriend1(); social.api('join', { id: e.id }).then(j => { if (j.room && j.room === S.room && S.net === 'online') { U.fmsg = 'You are already in ' + e.call + "'s room."; showFriend1(); } else if (j.room) { U.fmsg = ''; U.code = j.room; go(false, false); } else { U.fmsg = j.error || 'Could not join.'; showFriend1(); } }); }
     else if (what === 'buy') { unlock.buy().then(ok => { if (ok) { U.bought = true; sendPass(); showBuy(U.buyWhy, U.buyFrom); } }).catch(e => { U.buyErr = String(e && e.message || e); showBuy(U.buyWhy, U.buyFrom); }); }
-    else if (what === 'restore') {
-      if (Date.now() - (U.rsArm || 0) < 4000) { U.rsArm = 0; const r = unlock.restore(); U.rsNo = r === 'meta-no'; if (r === true) { U.bought = true; sendPass(); } showBuy(U.buyWhy, U.buyFrom); }
-      else { U.rsArm = Date.now(); U.rsNo = false; showBuy(U.buyWhy, U.buyFrom); setTimeout(() => { if (S.panel === 'buy' && U.rsArm && Date.now() - U.rsArm >= 4000) { U.rsArm = 0; showBuy(U.buyWhy, U.buyFrom); } }, 4100); }
-    }
     else if (what === 'skip') { unlock.skip(arg); S.panel = null; back2(); }
     else if (what === 'nobuy') { U.rsArm = 0; U.rsNo = false; U.bought = false; U.buyErr = ''; if (U.buyFrom === 'start') U.home(); else if (U.buyFrom === 'rooms') showRoom1(); else { S.panel = null; back2(); } }
     else if (what === 'friend') { if (!unlock.full()) return showBuy('editor', 'board'), true; U.fcode = ''; showFriendPad(''); }
