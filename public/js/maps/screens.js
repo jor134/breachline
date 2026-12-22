@@ -1,5 +1,5 @@
-// Video screens: the Pitside trailer (Brecciastudio's racing app; the holiday trailer, from the studio site's
-// public/video/pitside-trailer-holiday.mp4, at 640x360 since q275) playing on the game's theatre screens and TVs (mansion,
+// Video screens: the studio's trailers in turn (q310: Danger Back's launch trailer, from the studio site's public/media/
+// danger-back-launch-wide-v2.mp4, then Pitside's holiday trailer, public/video/pitside-trailer-holiday.mp4; both 640x360) playing on the game's theatre screens and TVs (mansion,
 // villa, cruise ship, the club's big screen, the Grand Prix garages and hospitality). One <video> for the whole map, made
 // when a map adds its first screen and dropped when the map goes (screensStop, from the map's dispose).
 // Sound (q275): a screen made with { sound: radius } is heard from where it hangs, in 3D through the game's audio (audio.js
@@ -12,13 +12,17 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { mediaVoice } from '../audio.js';
 
-const SRC = '/media/pitside_trailer.mp4';
+const SRC = ['/media/danger_back_trailer.mp4', '/media/pitside_trailer.mp4'];   // played one after the other, round and round
 let video = null, tex = null, mats = [], sounds = [], tried = 0, voice = null, lastUp = 0, lastSet = 0;
 
 function ensure() {
   if (video) return;
   video = document.createElement('video');
-  video.src = SRC; video.loop = true; video.muted = true; video.playsInline = true; video.preload = 'auto';
+  // (the same <video> moves on to the next file, so its sound and the screens' texture carry on; a file that won't load is passed over)
+  const v = video; let at = 0;
+  const next = () => { if (video !== v) return; at = (at + 1) % SRC.length; tried = performance.now(); v.src = SRC[at]; v.play().catch(() => { }); };
+  v.addEventListener('ended', next); v.addEventListener('error', () => setTimeout(next, 3000));
+  video.src = SRC[0]; video.muted = true; video.playsInline = true; video.preload = 'auto';
   video.setAttribute('playsinline', ''); video.setAttribute('muted', '');
   // (a plain texture marked as a video one, so it is sized and copied like one, but only when screensTick says: a VideoTexture asks
   // for a copy on every video frame)
