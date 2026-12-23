@@ -86,7 +86,8 @@ vec3 objectTangent = vec3(tangent.xyz);
   return mt;
 }
 
-// o: another venue's crowd (the winery's terrace): { dancers: [[x, z, face, floor]], dj: { x, z, face }, djY, H }; the club's by default
+// o: another venue's crowd (the winery's terrace): { dancers: [[x, z, face, floor]], dj: { x, z, face }, djY, H, sphere }; the club's by
+// default. sphere: a THREE.Sphere round them all: not drawn at all when it is out of view (the cruise ship)
 export function makeDancers(root, o = {}) {
   const list = o.dancers || DANCERS, dj = o.dj || DJ, FH = o.H ?? H, rnd = Math.random;
   const C = { group: new THREE.Group(), people: [], ready: false, acc: 1 };
@@ -98,16 +99,16 @@ export function makeDancers(root, o = {}) {
     m4: new THREE.Matrix4().compose(p3.set(x, f ? f * FH : 0, z), q.setFromEuler(e.set(0, face, 0)), s3.setScalar(0.95 + rnd() * 0.1)) }));
   const mk = (gl, name, tex, n) => { let src = null; gl.scene.traverse(m => { if (m.isMesh && m.name === name) src = m; }); if (!src) return null;
     const geo = src.geometry.clone(); geo.setAttribute('aAnim', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4));
-    const im = new THREE.InstancedMesh(geo, crowdMat(src.material, tex), n); im.frustumCulled = false; im.castShadow = im.receiveShadow = false; im.count = 0; C.group.add(im); return im; };
+    const im = new THREE.InstancedMesh(geo, crowdMat(src.material, tex), n); im.frustumCulled = !!o.sphere; if (o.sphere) im.boundingSphere = o.sphere; im.castShadow = im.receiveShadow = false; im.count = 0; C.group.add(im); return im; };
   C.load = () => loadDances().then(clips => {
     if (!clips) return;
     const jobs = PEOPLE.map((p, pi) => { const mine_ = dancers.filter(d => d.person === pi); if (!mine_.length) return null;
       return file('models/club/crowd/' + p + '.blx').then(gl => { if (!gl) return; const B = bake(gl, clips, mine[pi]);
         C.people.push({ list: mine_, B, hi: mk(gl, 'near', B.tex, mine_.length), lo: mk(gl, 'far', B.tex, mine_.length) }); }); });
-    // the DJ: her own dance, on her booth's riser
+    // the DJ: her own dance, on her booth's riser (her far version only where you mostly see her from afar: the cruise ship)
     jobs.push(file('models/club/crowd/dj.blx').then(gl => { if (!gl) return; const B = bake(gl, clips, ['dj']);
       const d = { x: dj.x, z: dj.z, near: true, dance: 0, ph: 0, rate: 1, m4: new THREE.Matrix4().compose(p3.set(dj.x, o.djY ?? STAGE.h + 0.47, dj.z), q.setFromEuler(e.set(0, dj.face, 0)), s3.setScalar(1)) };
-      C.people.push({ list: [d], B, hi: mk(gl, 'near', B.tex, 1), lo: null, dj: true }); }));
+      C.people.push({ list: [d], B, hi: mk(gl, 'near', B.tex, 1), lo: o.sphere ? mk(gl, 'far', B.tex, 1) : null, dj: true }); }));
     return Promise.all(jobs).then(() => { C.ready = true; });
   });
   // the near and far versions re-sorted ten times a second (1 m of slack so nobody flickers between the two at the edge); the dance
@@ -116,7 +117,7 @@ export function makeDancers(root, o = {}) {
     T.value += dt; if (!C.ready || (C.acc += dt) < 0.1) return; C.acc = 0;
     for (const P of C.people) { let nh = 0, nl = 0;
       for (const d of P.list) {
-        if (P.lo && head) { const r = Math.hypot(d.x - head.x, d.z - head.z); d.near = d.near ? r < NEAR + 1 : r < NEAR; }
+        if (P.lo && head) { const r = Math.hypot(d.x - head.x, d.z - head.z); const N = P.dj ? 12 : NEAR; d.near = d.near ? r < N + 1 : r < N; }
         const im = d.near || !P.lo ? P.hi : P.lo, j = im === P.hi ? nh++ : nl++, a = im.geometry.attributes.aAnim;
         im.setMatrixAt(j, d.m4); a.setXYZW(j, P.B.starts[d.dance], P.B.rows[d.dance], d.ph, d.rate);
       }

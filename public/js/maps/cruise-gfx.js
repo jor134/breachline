@@ -1,28 +1,32 @@
 // Cruise ship scenery: the MS Locker of Davy Jones Cruises (an invented line) at night in mid-ocean. The ship is the model
 // (models/cruise, tools/cruise_kit.py, plain colours); this builds what the game plays in and around: the sea, the line's name on the
 // hull, the rooms' finishes and furniture (theatre seats and curtain, slot machines and card tables, generator sets), the rails, the
-// signs, the helicopter. Power cut (MAIN BREAKER in the engine room) darkens the public decks.
+// signs, the helicopter, the deck party (q314). Power cut (MAIN BREAKER in the engine room) darkens the public decks.
 import * as THREE from '../../vendor/three.module.min.js';
 import { sheen, tex, grid, envMap, pbrMats } from '../mats.js';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { ObfLoader } from '../store/obf.js';
-import { setRotor } from '../audio.js';
+import { setRotor, setVenueMusic, setVenueMix, venueLevel } from '../audio.js';
+import { makeDancers } from './club-crowd.js';
 import { addScreen, screensTick, screensStop } from './screens.js';
 import casinoGfx from './casino-gfx.js';   // (q248: the casino map's slot machines, with their spinning reels, and its tables)
-import { H, HELI, ROPES, FLY, YE, Y6, Y7, YP, SEA, BLOCK, inHeli } from '../core/maps/cruise.js';
+import { H, HELI, ROPES, FLY, YE, Y6, Y7, YP, SEA, BLOCK, inHeli, POOL, TRELLIS, FLOOR, DJ, PARTY, DANCERS, FURNITURE } from '../core/maps/cruise.js';
 
 let heli = null, glows = [], seaM = null, MATSREF = null;
+// the deck party (q314): its root (left out whole when you are below deck), the crowd, the lit floor, what flashes with the music
+let party = null, dancers = null, lit = null, ledMats = [], mix = { g: -1, c: -1 };
 // lamps: [x, y, z, intensity, range] — the theatre, the atrium, the casino, the engine room, the upper deck, the pool deck's well
 const LAMPS = [[11, Y6 + 5.5, 0, 14, 18], [40, Y6 + 3.0, 0, 10, 16], [74, Y6 + 3.0, 0, 9, 14], [58, Y6 + 3.0, 0, 6, 10], [24, YE + 3.0, -10, 7, 12], [36, YE + 3.0, -12, 5, 8],
-  [40, Y7 + 3.0, 10, 7, 12], [40, Y7 + 3.0, -10, 7, 12], [74, Y7 + 3.0, -5, 7, 12], [57, Y7 + 3.0, 0, 5, 10], [43, YP + 6, 0, 10, 30]];
+  [40, Y7 + 3.0, 10, 7, 12], [40, Y7 + 3.0, -10, 7, 12], [74, Y7 + 3.0, -5, 7, 12], [57, Y7 + 3.0, 0, 5, 10], [43, YP + 6, 0, 10, 30],
+  [-2, YP + 4.2, 0, 11, 17], [-3, YP + 2.2, -13.6, 5, 8], [-2.5, YP + 2.2, 13, 5, 8], [14, YP + 2.2, 0, 6, 14]];   // (the last row: the deck party)
 const NIGHT = {
   sky: [[0, '#04060d'], [0.3, '#0a1022'], [0.46, '#162040'], [0.5, '#1d2a46'], [0.52, '#0a1220'], [1, '#05080e']], skyR: 520, moon: [-120, 130, 140],
-  fog: [0x0b1220], fogD: [0.0018, 0.0042], sunAt: [43, 0], sunFrom: [-60, 90, 80], shadow: 50, sunCol: 0xcfdcff, sunK: 1.1, hemi: 1.1, hemiSky: 0xb8c8e6, hemiGround: 0x3a4652,
+  fog: [0x0b1220], fogD: [0.0018, 0.0042], sunAt: [32, 0], sunFrom: [-60, 90, 80], shadow: 56, sunCol: 0xcfdcff, sunK: 1.1, hemi: 1.1, hemiSky: 0xb8c8e6, hemiGround: 0x3a4652,
   hillColor: 0x05080d, lamps: LAMPS,
 };
 const DUSK = {
   sky: [[0, '#1b2350'], [0.28, '#3a3f7a'], [0.42, '#a0628a'], [0.475, '#f09a62'], [0.5, '#ffc98a'], [0.515, '#2a4a5c'], [1, '#0e2230']], skyR: 520, moon: [140, 120, -160],
-  fog: [0x3a3c58], fogD: [0.0016, 0.004], sunAt: [43, 0], sunFrom: [-140, 40, 60], shadow: 50, sunCol: 0xffb37a, sunK: 1.1, hemi: 1.1, hemiSky: 0xbab4da, hemiGround: 0x4a5560,
+  fog: [0x3a3c58], fogD: [0.0016, 0.004], sunAt: [32, 0], sunFrom: [-140, 40, 60], shadow: 56, sunCol: 0xffb37a, sunK: 1.1, hemi: 1.1, hemiSky: 0xbab4da, hemiGround: 0x4a5560,
   hillColor: 0x1c1726, lamps: LAMPS,
 };
 let tod = 'night';
@@ -56,6 +60,21 @@ function buildHeli(MATS) {
   g.position.set((HELI.x0 + HELI.x1) / 2, HELI.y, (HELI.z0 + HELI.z1) / 2);
   return { g, box, rotor, tail, beacon, rope: rp, idle: 0, gone: 0, home: g.position.clone() };
 }
+// bottles and glasses: the furniture leaves their places here, drawn as two instanced shapes (scenery)
+const PROPS = { bottle: [], cup: [] }, bottle = p => PROPS.bottle.push(p), cup = p => PROPS.cup.push(p);
+const ff = fn => fn[0] > 0 ? 'X' : fn[0] < 0 ? 'x' : fn[2] > 0 ? 'Z' : 'z';   // the world face letter of a piece's front
+const bambooTex = () => cvs(256, 256, (g, w, h) => { for (let i = 0; i < 12; i++) { const x = i * w / 12, gr = g.createLinearGradient(x, 0, x + w / 12, 0); gr.addColorStop(0, '#7d6232'); gr.addColorStop(0.4, '#d9b872'); gr.addColorStop(1, '#6b5228'); g.fillStyle = gr; g.fillRect(x, 0, w / 12, h); g.fillStyle = 'rgba(70,48,18,0.7)'; for (let y = (i * 53) % 90; y < h; y += 90) g.fillRect(x, y, w / 12, 4); } });
+const thatchTex = () => cvs(256, 256, (g, w, h) => { g.fillStyle = '#8f7440'; g.fillRect(0, 0, w, h); for (let i = 0; i < 1400; i++) { g.strokeStyle = ['#c9a860', '#6e5528', '#a98a4c', '#e0c480'][i % 4]; g.lineWidth = 1 + rr(); const x = rr() * w, y = rr() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rr() - 0.5) * 14, y + 24 + rr() * 30); g.stroke(); } });
+// the club's bar stools, speakers and DJ stand (models/club/kit), placed on the deck
+function placeKit(kitScene) {
+  const at = { barstool: [], speaker: [], djstand: [{ x: DJ.x + 0.35, z: DJ.z, ry: DJ.face, s: [1.2, 1, 1] }] };
+  for (const [f, x0, z0, x1, z1, h, kind] of FURNITURE) { const x = (x0 + x1) / 2, z = (z0 + z1) / 2; if (kind === 'stool') at.barstool.push({ x, z, ry: x * 5, s: [1, h / 0.71, 1] }); else if (kind === 'tspeaker') at.speaker.push({ x, z, ry: DJ.face, s: [(z1 - z0) / 1.3, h / 1.99, (x1 - x0) / 0.86] }); }
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
+  kitScene.traverse(o => { if (!o.isMesh) return; let n = o; while (n.parent && !at[n.name]) n = n.parent; const list = at[n.name]; if (!list || !party) return;
+    const mt = o.material; mt.envMap = envMap; mt.userData.env = mt.envMapIntensity = 0.35; if (!pbrMats.includes(mt)) pbrMats.push(mt); if (mt.emissiveMap && !ledMats.includes(mt)) { ledMats.push(mt); mt.userData.em = mt.emissive.clone(); }
+    const im = new THREE.InstancedMesh(o.geometry, mt, list.length); im.castShadow = false; im.receiveShadow = true;
+    list.forEach((t, i) => { e.set(0, t.ry, 0); q.setFromEuler(e); im.setMatrixAt(i, m4.compose(p.set(t.x, YP, t.z), q, s.set(...t.s))); }); im.computeBoundingSphere(); party.add(im); });
+}
 const furn = {
   tseats({ P, len, dep, h }) {   // a row of theatre seats (0.55 each): red velvet pan and back on a dark frame
     const n = Math.max(1, Math.round(len / 0.55)), cw = len / n;
@@ -75,6 +94,29 @@ const furn = {
     for (let i = 0; i < n; i++) { const a = i * len / n + 0.06, c = (i + 1) * len / n - 0.06; P('slotS', a, c, dep, dep + 0.01, 0.8, h - 0.15, 'Z'); P('slotS', a, c, -0.01, 0, 0.8, h - 0.15, 'z'); }
   },
   gtable({ P, len, dep, h }) { P('frameD', len / 2 - 0.2, len / 2 + 0.2, dep / 2 - 0.2, dep / 2 + 0.2, 0, h - 0.06); P('felt', 0, len, 0, dep, h - 0.06, h); P('frameD', 0, len, 0, dep, h - 0.1, h - 0.06); },
+  // ---- the deck party (q314) ----
+  dancer() { }, stool() { }, tspeaker() { },   // (the crowd's own, and the club's kits: load)
+  djbooth() { },   // (the club kit's DJ stand)
+  tikibar({ P, W, len, dep, h, fn }) {   // a bamboo counter under a thatched awning on four poles, bottles and glasses on it
+    P('bamboo', 0, len, 0, dep, 0, h - 0.05, 'xXzZ'); P('teak', -0.06, len + 0.06, -0.06, dep + 0.1, h - 0.05, h); P('ledW', 0.05, len - 0.05, dep, dep + 0.008, h - 0.13, h - 0.1, ff(fn));
+    for (const u of [0.05, len / 2 - 0.05, len - 0.15]) P('pole', u, u + 0.1, dep - 0.14, dep - 0.04, h, 2.32);
+    for (let k = 0; k < 4; k++) P('thatch', -0.35, len + 0.35, dep - 0.9 + k * 0.36, dep - 0.45 + k * 0.36, 2.34 - k * 0.1, 2.42 - k * 0.1);
+    for (let u = 0.35; u < len - 0.2; u += 0.62) bottle(W(u, 0.18, h)); for (let u = 0.6; u < len - 0.2; u += 1.15) cup(W(u, dep - 0.2, h)); },
+  tikiback({ P, W, len, dep, h, fn }) {   // the back bar: bamboo, three shelves of bottles, a warm strip under each
+    P('bamboo', 0, len, 0, 0.06, 0, h, 'xXzZY'); P('teak', 0, len, 0.06, dep, 0, 0.9); for (const y of [1.2, 1.55]) { P('teak', 0.05, len - 0.05, 0.06, dep - 0.2, y, y + 0.03); P('ledW', 0.08, len - 0.08, dep - 0.21, dep - 0.2, y + 0.005, y + 0.025, ff(fn)); }
+    for (const y of [0.9, 1.23, 1.58]) for (let u = 0.2; u < len - 0.15; u += 0.24 + rr() * 0.12) bottle(W(u, 0.2, y)); },
+  buffet({ P, W, len, dep, h }) {   // a long white cloth, trays of food, a glass guard over the front, a stack of plates
+    P('cloth', 0, len, 0, dep, 0.04, h); P('teal', -0.004, len + 0.004, dep, dep + 0.006, h - 0.16, h - 0.1);
+    const food = ['fRed', 'fGreen', 'fGold', 'fBrown', 'fPink'];
+    for (let i = 0, u = 0.25; u < len - 0.75; u += 0.62, i++) { P('chrome', u, u + 0.52, 0.2, 0.62, h, h + 0.05); for (let k = 0; k < 6; k++) { const a = u + 0.04 + (k % 3) * 0.155, v = 0.24 + Math.floor(k / 3) * 0.18; P(food[(i + (rr() < 0.25 ? 1 : 0)) % 5], a, a + 0.13, v, v + 0.15, h + 0.05, h + 0.08 + rr() * 0.05, 'xXzZY'); } }
+    P('glass', 0.1, len - 0.1, 0.72, 0.725, h + 0.18, h + 0.48, 'zZxX'); for (const u of [0.1, len / 2, len - 0.12]) P('chrome', u, u + 0.02, 0.715, 0.735, h, h + 0.48);
+    P('cloth', len - 0.4, len - 0.18, 0.25, 0.47, h, h + 0.16); },
+  dtable({ P, W, len, dep, h }) {   // a table for four, laid: cloth, a candle, glasses; two chairs either side
+    P('cloth', 0.1, len - 0.1, 0.45, dep - 0.45, h - 0.04, h); P('cloth', 0.12, len - 0.12, 0.47, dep - 0.47, h - 0.3, h - 0.04, 'xXzZ'); P('frameD', len / 2 - 0.05, len / 2 + 0.05, dep / 2 - 0.05, dep / 2 + 0.05, 0, h - 0.3);
+    P('glowW', len / 2 - 0.025, len / 2 + 0.025, dep / 2 - 0.025, dep / 2 + 0.025, h, h + 0.08); for (const u of [0.45, len - 0.55]) for (const v of [0.6, dep - 0.7]) cup(W(u, v, h));
+    for (const u of [0.25, len - 0.7]) for (const s of [0, 1]) { const V = (a, c) => s ? [dep - c, dep - a] : [a, c]; P('teak', u, u + 0.45, ...V(0.05, 0.45), 0.42, 0.47); P('teak', u, u + 0.45, ...V(0.05, 0.1), 0.62, 0.95);
+      for (const v of [[0.07, 0.11], [0.38, 0.42]]) for (const du of [0.02, 0.39]) P('teak', u + du, u + du + 0.04, ...V(...v), 0, v[0] < 0.1 ? 0.62 : 0.42, 'xXzZ'); } },
+  hightable({ P, W, len, dep, h }) { P('chrome', len / 2 - 0.04, len / 2 + 0.04, dep / 2 - 0.04, dep / 2 + 0.04, 0, h - 0.04); P('teak', 0, len, 0, dep, h - 0.04, h); P('chrome', 0.1, len - 0.1, 0.1, dep - 0.1, 0, 0.03); cup(W(0.2, 0.3, h)); cup(W(0.5, 0.48, h)); },
   artwall({ P, len, dep, h }) { for (let u = 0.4; u < len - 1.5; u += 3.2) P(['art1', 'art2', 'art3'][Math.round(u) % 3], u, u + 1.6, 0, dep, 0.5, h); },
 };
 export default {
@@ -90,7 +132,10 @@ export default {
         o.material = mats.get(k); if (o.material.transparent) o.renderOrder = 4; else { o.receiveShadow = true; o.castShadow = true; } o.matrixAutoUpdate = false; o.updateMatrix(); });
       res(gl.scene);
     }, undefined, () => res(null)));
-    return Promise.all([ship, this.loadHeli().catch(() => null)]).then(list => { const g = new THREE.Group(); for (const o of list) if (o) g.add(o); return g; });
+    setVenueMusic('sfx/winery_music.blx', true);   // "Deep House" by dimdel (Pixabay licence)
+    deckProps();
+    const kit = new Promise(res => new ObfLoader().load('models/club/kit.glb', gl => { placeKit(gl.scene); res(null); }, undefined, () => res(null)));
+    return Promise.all([ship, this.loadHeli().catch(() => null), kit, dancers ? dancers.load().then(() => null) : null]).then(list => { const g = new THREE.Group(); for (const o of list) if (o) g.add(o); return g; });
   },
   loadHeli() {
     const h = heli; if (!h) return Promise.resolve(null);
@@ -115,8 +160,8 @@ export default {
       res(new THREE.Group());
     }, undefined, rej));
   },
-  noshade: { glowW: 1, slotS: 1, sea: 1 },
-  noCast: ['carpetR', 'carpetB', 'marble', 'oak', 'tileK', 'steelfloor', 'sea', 'chrome'],
+  noshade: { glowW: 1, slotS: 1, sea: 1, ledW: 1, ledP: 1 },
+  noCast: ['carpetR', 'carpetB', 'marble', 'oak', 'tileK', 'steelfloor', 'sea', 'chrome', 'ledW', 'ledP', 'fRed', 'fGreen', 'fGold', 'fBrown', 'fPink'],
   tread: 'steelT',
   outer: () => 'hullW',
   inner: w => w.f === 5 ? 'engW' : 'cabinW',
@@ -138,18 +183,23 @@ export default {
       slotC: sheen({ color: 0x2a2433 }, 'satin'), felt: S(tex('#1d5a32', 3000), 'cloth'), chrome: sheen({ color: 0xc0c5cc }, 'metal'),
       art1: S(tex('#2f5b8a', 300, grid(1, 1, 'rgba(255,255,255,0.4)')), 'satin'), art2: S(tex('#a6542a', 300, grid(2, 1, 'rgba(255,240,200,0.4)')), 'satin'), art3: S(tex('#3f7a4a', 300, grid(1, 2, 'rgba(255,255,255,0.4)')), 'satin'),
       sea: sheen({ color: 0x0a1a28 }, 'water'), lineName: null,
+      bamboo: S(bambooTex(), 'satin'), thatch: S(thatchTex(), 'cloth'), teak: S(tex('#8a5a34', 3000, grid(6, 1, 'rgba(40,22,10,0.35)')), 'satin'), pole: sheen({ color: 0xb08a4a }, 'satin'), cloth: S(tex('#f2eee4', 300), 'cloth'), teal: sheen({ color: 0x0b6a72 }, 'cloth'),
+      fRed: sheen({ color: 0xb8322a }, 'satin'), fGreen: sheen({ color: 0x5f9a3a }, 'satin'), fGold: sheen({ color: 0xe0a83a }, 'satin'), fBrown: sheen({ color: 0x7a4a26 }, 'satin'), fPink: sheen({ color: 0xe88a72 }, 'satin'),
     });
     const glow = (k, c) => { M[k] = new THREE.MeshBasicMaterial({ color: c }); M[k].userData.c = c; glows.push(M[k]); };
     glow('glowW', 0xfff1d8); M.slotS = new THREE.MeshBasicMaterial({ map: slotTex() }); M.slotS.userData.c = 0xffffff; glows.push(M.slotS);
+    glow('ledW', 0xffd9a0); glow('ledP', 0x35d8e0); glow('bulb', 0xffd890);
     seaM = M.sea; MATSREF = M;
   },
   look(night, nvg) {
+    if (lit) lit.m.color.set(nvg ? (night ? 0x0c3a12 : 0x9cff9c) : night ? 0x0d0c0a : 0xffffff);
     for (const m of glows) m.color.set(nvg ? (night ? 0x0c3a12 : 0x9cff9c) : night ? 0x0d0c0a : m.userData.c);
   },
   scenery({ b, root, MATS, level }) {
     // the theatre's screen, hung in front of the curtain over the stage: the Pitside trailer, its sound filling the theatre
     addScreen(root, 0.52, Y6 + 3.05, 0, 8, Math.PI / 2, { sound: 18, bezel: 0.06 });
-    glows = [MATS.glowW, MATS.slotS, MATS.slotscreen, MATS.slotgold, MATS.slotbtn].filter(Boolean); MATSREF = MATS; seed = 11;
+    glows = [MATS.glowW, MATS.ledW, MATS.ledP, MATS.bulb, MATS.slotS, MATS.slotscreen, MATS.slotgold, MATS.slotbtn].filter(Boolean); MATSREF = MATS; seed = 11; PROPS.bottle.length = PROPS.cup.length = 0;
+    deckParty(root, MATS);
     const B = (m, x0, x1, y0, y1, z0, z1, f = 'xXyYzZ', s = 0.5) => b(m).box(x0, x1, y0, y1, z0, z1, f, s);
     // the sea, out to the horizon
     b('sea').quad([-900, SEA, 900], [900, SEA, 900], [900, SEA, -900], [-900, SEA, -900], [0, 1, 0], 0.01);
@@ -171,9 +221,9 @@ export default {
     // the helicopter
     heli = buildHeli(MATS); root.add(heli.g);
   },
-  dispose() { screensStop(); },
+  dispose() { screensStop(); setVenueMusic(null, false); party = dancers = lit = null; ledMats = []; mix = { g: -1, c: -1 }; },
   tick(dt, { S, head, officers }) {
-    screensTick(head);
+    screensTick(head); partyTick(dt, head.pos);
     { const m = MATSREF && MATSREF.slotscreen; if (m && m.uniforms) m.uniforms.time.value = performance.now() / 1000; }
     if (heli) { const h = heli; h.rotor.rotation.y += dt * 7; h.tail.rotation[h.tailAx || 'z'] += dt * 30; h.beacon.visible = (performance.now() % 1200) < 150;
       let aboard = head.pos.y > HELI.y + 0.6 && inHeli(head.pos.x, head.pos.z); if (!aboard) for (const o of officers.values()) { const p = o.head.position; if (p.y > HELI.y + 0.4 && inHeli(p.x, p.z)) { aboard = true; break; } }
@@ -185,3 +235,46 @@ export default {
   },
 };
 const v0 = new THREE.Vector3();
+
+// ---------- the deck party: the lit dance floor, the string lights, the banner, the crowd ----------
+const TILES = 14, TCOL = [[0.02, 0.42, 0.46], [0.5, 0.2, 0.02], [0.42, 0.03, 0.2], [0.1, 0.08, 0.36], [0.45, 0.32, 0.04]];
+function deckParty(root, MATS) {
+  party = new THREE.Group(); party.name = 'deckparty'; root.add(party); const m4 = new THREE.Matrix4(), T = TRELLIS;
+  // the floor: a metre a tile, each a colour that changes with the music; a brass edge round it
+  const tx = new THREE.DataTexture(new Uint8Array(TILES * TILES * 4).fill(255), TILES, TILES), fw = FLOOR.x1 - FLOOR.x0, fd = FLOOR.z1 - FLOOR.z0, cx = (FLOOR.x0 + FLOOR.x1) / 2, cz = (FLOOR.z0 + FLOOR.z1) / 2;
+  tx.magFilter = tx.minFilter = THREE.NearestFilter; tx.colorSpace = THREE.SRGBColorSpace; const fm = new THREE.MeshBasicMaterial({ map: tx });
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd).rotateX(-Math.PI / 2), fm); fl.position.set(cx, YP + 0.022, cz); party.add(fl); lit = { tx, m: fm, acc: 1, dark: false, step: 0 };
+  { const L = [], lg = new THREE.BufferGeometry(), y = YP + 0.024, w = 0.02, qd = (x0, x1, z0, z1) => L.push(x0, y, z1, x1, y, z1, x1, y, z0, x0, y, z1, x1, y, z0, x0, y, z0);
+    for (let i = 0; i <= TILES; i++) { const x = FLOOR.x0 + fw * i / TILES, z = FLOOR.z0 + fd * i / TILES, e = i === 0 || i === TILES ? 0.06 : w; qd(x - e, x + e, FLOOR.z0, FLOOR.z1); qd(FLOOR.x0, FLOOR.x1, z - e, z + e); }
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(L, 3)); party.add(new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: 0x15181c }))); }
+  // string lights across the trellis' opening, edge to edge
+  const pts = [], wire = []; for (let x = T.x0 + 1.5; x < T.x1; x += 2.9) { let p0 = null; for (let i = 0; i <= 28; i++) { const t = i / 28, z = (T.z0 + 0.15) + (T.z1 - T.z0 - 0.3) * t, y = YP + 4.7 - Math.sin(t * Math.PI) * 0.95; if (p0) wire.push(...p0, x, y, z); p0 = [x, y, z]; if (i % 2 === 1) pts.push([x, y - 0.06, z]); } }
+  const inst = party.inst = (geo, mt, list) => { if (!list.length) return null; const im = new THREE.InstancedMesh(geo, mt, list.length); list.forEach((v, i) => im.setMatrixAt(i, m4.makeTranslation(v[0], v[1], v[2]))); im.castShadow = false; im.computeBoundingSphere(); party.add(im); return im; };
+  inst(new THREE.IcosahedronGeometry(0.06, 0), MATS.bulb, pts);
+  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)); party.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x1a1a1a })));
+  // the party's banner over the DJ, on the sun deck's edge; the bar's and the buffet's signs
+  plane(party, 'DECK PARTY  ·  MS LOCKER', 8, 0.7, T.x0 + 0.12, YP + 3.4, 0, Math.PI / 2, { bg: '#0b4a50', fg: '#ffe2a0', pw: 1024, ph: 90 });
+  plane(party, 'THE KRAKEN  ·  TIKI BAR', 3.4, 0.3, -3, YP + 2.06, -12.6, 0, { bg: '#3a2412', fg: '#ffcf7a', pw: 1024, ph: 90 });
+  plane(party, 'MIDNIGHT BUFFET', 3.0, 0.34, -2.5, YP + 2.2, 15.0, Math.PI, { bg: '#0b4a50', fg: '#ffe2a0', pw: 1024, ph: 116 });
+  dancers = makeDancers(party, { dancers: DANCERS, dj: DJ, djY: YP + 0.47, H, sphere: new THREE.Sphere(new THREE.Vector3(-2.5, YP + 1, 0), 16.5) });
+}
+// bottles and glasses, once the furniture has said where
+function deckProps() {
+  if (!party) return; const inst = party.inst;
+  const bg = new THREE.LatheGeometry([[0, 0], [0.036, 0], [0.036, 0.17], [0.014, 0.22], [0.014, 0.29], [0, 0.29]].map(v => new THREE.Vector2(...v)), 7), bi = inst(bg, sheen({ color: 0xffffff }, 'glass'), PROPS.bottle), BC = [0x2f6b3a, 0x7a4a1a, 0xc9d8dc, 0x9a2a2a, 0x2a5a8a, 0xd8a040].map(c => new THREE.Color(c));
+  if (bi) for (let i = 0; i < PROPS.bottle.length; i++) bi.setColorAt(i, BC[(i * 7 + (i >> 2)) % BC.length]);
+  inst(new THREE.CylinderGeometry(0.032, 0.024, 0.13, 7).translate(0, 0.065, 0), sheen({ color: 0xffb060 }, 'glass'), PROPS.cup); PROPS.bottle.length = PROPS.cup.length = 0;
+}
+function partyTick(dt, p) {
+  if (!party) return; const on = p.y > YP + 0.1; party.visible = on;   // below deck: none of it drawn
+  // the music: loud by the decks, fading along the deck, a thump through the deck into the rooms right below it, next to nothing deeper
+  const d = Math.hypot(p.x - DJ.x, p.z - DJ.z); let g, c;
+  if (on) { g = Math.max(0.12, 0.85 - d * 0.0125) * (p.y > YP + 6 ? 0.6 : 1); c = d < 34 ? 16000 : Math.max(2600, 16000 - (d - 34) * 500); } else if (p.y > Y7) { g = Math.max(0.03, 0.2 - d * 0.0025); c = 260; } else { g = p.y > Y6 ? Math.max(0.015, 0.1 - d * 0.0015) : 0; c = 180; }
+  if (Math.abs(g - mix.g) > 0.01 || Math.abs(c - mix.c) > 5) { mix = { g, c }; setVenueMix(g, c); }
+  if (!on) return;
+  const lv = venueLevel(); for (const m of ledMats) m.emissive.copy(m.userData.em).multiplyScalar(0.6 + lv * 0.8);
+  if (lit && (lit.acc += dt) > 0.48) { lit.acc = 0; lit.step++; const D = lit.tx.image.data, s = lit.step;
+    for (let j = 0; j < TILES; j++) for (let i = 0; i < TILES; i++) { const h = Math.sin(i * 12.9898 + j * 78.233 + s * 37.7) * 43758.5453, r = h - Math.floor(h), C = TCOL[(i + j * 2 + s) % 5], k = (r < 0.3 ? 1.25 : 0.4) * 255, o = (j * TILES + i) * 4; D[o] = Math.min(255, C[0] * k); D[o + 1] = Math.min(255, C[1] * k); D[o + 2] = Math.min(255, C[2] * k); D[o + 3] = 255; }
+    lit.tx.needsUpdate = true; }
+  if (dancers) dancers.tick(dt, p);
+}

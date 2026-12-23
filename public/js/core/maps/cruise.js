@@ -1,6 +1,6 @@
 // CRUISE SHIP: Operation DEAD CALM aboard the MS Locker of Davy Jones Cruises (an invented line), mid-ocean at night. Pirates came
 // up the side from fast boats, took the ship and herded the passengers into the theatre; their captain holds the stage. Charges are
-// set in the engine room below the public decks.
+// set in the engine room below the public decks. The late party on the pool deck, forward, has noticed nothing (q314).
 // The squad comes in by helicopter: fast-rope into the open well over the pool deck, then down the stair houses into the ship.
 // Generic engine: ../level.js. The ship itself is a model (models/cruise, tools/cruise_kit.py) in the same frame: bow to -x, the
 // centre line at z 0. The playable block is mid-ship, x 0..80, under the pool deck: the theatre (double height) forward, the atrium
@@ -17,7 +17,14 @@ export const FE = 5, F6 = 6, F7 = 7, FP = 8, FH = 11;
 export const YE = FE * H, Y6 = F6 * H, Y7 = F7 * H, YP = FP * H;
 export const BLOCK = { x0: 0, x1: 80, z0: -15.5, z1: 15.5 };            // the public decks
 export const ENGINE = { x0: 14, x1: 40, z0: -15.5, z1: -4 };            // the engine room and its control room (footprint)
-export const POOL = { x0: -2, x1: 86, z0: -17.8, z1: 17.8 };            // the pool deck you can walk
+// (q314: the deck forward runs on to the ship's own wall at x -22.4; it used to stop at nothing, halfway under the trellis)
+export const POOL = { x0: -22.3, x1: 86, z0: -17.8, z1: 17.8 };         // the pool deck you can walk
+// the deck party, under the black trellis at the bow end (open above, 5.7 to 7 m; 2.5 to 2.8 m under the sun deck round it): the
+// dance floor in the middle, the DJ on its bow side facing the pool, a tiki bar to port, a buffet to starboard, dinner tables aft
+export const TRELLIS = { x0: -13.5, x1: 6.4, z0: -10.2, z1: 10.2 };
+export const FLOOR = { x0: -8.5, x1: 5.5, z0: -7, z1: 7 };
+export const DJ = { x: -12.0, z: 0, face: Math.PI / 2 };
+export const PARTY = { x0: -15, x1: 20, z0: -17.8, z1: 17.8 };
 export const WELL = { x0: 23, x1: 63, z0: -11, z1: 11 };                // open to the sky (the sun deck round it, 2.5 m overhead)
 // (q248: each with at least 2 m clear past both ends on every floor: a landing to step off onto, at the top and at the foot)
 export const SA = { x0: 22.6, x1: 24.2, z0: -13, z1: -7, b: FE, n: 3 };
@@ -27,7 +34,7 @@ export const ATRIUM = { x0: 30, x1: 50, z0: -6, z1: 6 };                // the a
 export const THEATRE = { x0: 0, x1: 22, z0: -15.5, z1: 15.5 };          // double height: no upper deck over it
 export const HELI = { x0: 26, x1: 30.2, z0: -7.4, z1: -4.8, y: FH * H, door: [26.05, 29.4] };
 export const SEA = 2.0;
-export const YARD = { x0: -6, z0: -20, x1: 90, z1: 20 };
+export const YARD = { x0: -24, z0: -20, x1: 90, z1: 20 };
 export const SPAWN = [[26.7, -6.1], [27.6, -6.1], [28.5, -6.1], [29.4, -6.1]];
 export const EXIT = { x0: 24, x1: 30, z0: -11, z1: -6.5, y: YP };       // back to the rope under the helicopter
 export const BREAKER = { x: 14.13, y: YE + 1.4, z: -12 };              // on the engine room's forward bulkhead
@@ -96,11 +103,27 @@ F.push([F7, 53, -6, 54, 6, 1.1, 'counter', '+x'], [F7, 52.3, -6, 52.8, 6, 2.0, '
 for (const [x, z] of [[58, -11], [58, 11], [59, 0]]) F.push([F7, x - 0.6, z - 0.6, x + 0.6, z + 0.6, 0.76, 'table']);
 for (const x of [71, 74.5, 78]) for (const z of [-12.5, -8, -3.5, 1.5]) F.push([F7, x - 0.75, z - 0.6, x + 0.75, z + 0.6, 0.76, 'table']);
 F.push([F7, 68.3, 14.6, 79.7, 15.3, 0.95, 'counter', '-z'], [F7, 72, 10.8, 78, 12, 0.95, 'counter', '-z'], [F7, 79.3, 8.4, 79.9, 14, 1.9, 'cabinet', '-x']);
+// the deck party (q314)
+F.push([FP, -11.6, -1.6, -10.8, 1.6, 1.1, 'djbooth', '+x'], [FP, -11.9, -4.4, -10.9, -3.2, 1.7, 'tspeaker', '+x'], [FP, -11.9, 3.2, -10.9, 4.4, 1.7, 'tspeaker', '+x']);
+F.push([FP, -7, -14.2, 1, -13.3, 1.1, 'tikibar', '+z'], [FP, -7, -17.4, 1, -16.8, 1.9, 'tikiback', '+z']);
+for (let x = -6.4; x < 0.8; x += 1.15) F.push([FP, x - 0.22, -12.95, x + 0.22, -12.51, 0.78, 'stool']);
+F.push([FP, -7.5, 13.4, -3.5, 14.5, 0.9, 'buffet', '-z'], [FP, -1.5, 13.4, 2.5, 14.5, 0.9, 'buffet', '-z']);
+for (const x of [11.5, 16.5]) for (const z of [-11.5, -6.5, 6.5, 11.5]) F.push([FP, x - 0.9, z - 0.9, x + 0.9, z + 0.9, 0.76, 'dtable']);
+for (const x of [-7, -1.5, 4]) for (const s of [-1, 1]) F.push([FP, x - 0.35, s * 9.1 - 0.35, x + 0.35, s * 9.1 + 0.35, 1.1, 'hightable']);
+// its guests: [x, z, facing (0 = +z), floor], each a column you go round: most on the dance floor, at least 1.05 m apart, turned
+// more or less to the DJ, with a lane along the middle; a few by the high tables, the bar and the buffet
+export const DANCERS = [];
+{ let sd = 41; const rr = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+  const busy = (x, z) => F.some(q => q[0] === FP && x > q[1] - 0.5 && x < q[3] + 0.5 && z > q[2] - 0.5 && z < q[4] + 0.5) || DANCERS.some(d => Math.hypot(d[0] - x, d[1] - z) < 1.05);
+  const put = (x, z, tx, tz, wob) => { x = +x.toFixed(2); z = +z.toFixed(2); if (busy(x, z)) return false; DANCERS.push([x, z, +(Math.atan2(tx - x, tz - z) + (rr() - 0.5) * wob).toFixed(2), FP]); return true; };
+  for (let i = 0; i < 900 && DANCERS.length < 40; i++) { const x = FLOOR.x0 + 0.5 + Math.pow(rr(), 1.25) * (FLOOR.x1 - FLOOR.x0 - 1), z = FLOOR.z0 + 0.5 + rr() * (FLOOR.z1 - FLOOR.z0 - 1); if (Math.abs(z) > 0.8) put(x, z, DJ.x, DJ.z, 1.8); }
+  for (const [x, z, tx, tz] of [[-6.2, -10.1, -7, -9.1], [-0.6, -10.0, -1.5, -9.1], [4.9, -9.9, 4, -9.1], [-7.9, 10.0, -7, 9.1], [-0.6, 10.1, -1.5, 9.1], [4.8, 8.3, 4, 9.1], [2.2, -13.0, 1, -13.7], [-7.9, -12.4, -6, -13.5], [-4.8, 12.6, -5, 14], [0.4, 12.5, 0.5, 14]]) put(x, z, tx, tz, 0.6);
+  for (const [x, z] of DANCERS) F.push([FP, x - 0.22, z - 0.22, x + 0.22, z + 0.22, 1.7, 'dancer']); }
 export const FURNITURE = F;
 
 export const SUSPECT_SPOTS = [
-  // pool deck
-  [FP, 10, 0], [FP, 15, -14], [FP, 15, 14], [FP, 40, -14], [FP, 40, 14], [FP, 62, -14], [FP, 75, 0], [FP, 82, 13], [FP, 31, 8],
+  // pool deck: aft of the party, out of its sight (q314)
+  [FP, 82, -13], [FP, 63, 14], [FP, 52, -13], [FP, 40, -14], [FP, 40, 14], [FP, 62, -14], [FP, 75, 0], [FP, 82, 13], [FP, 31, 8],
   // upper deck
   [F7, 29.5, 12], [F7, 51, -12], [F7, 40, 9], [F7, 25, 2], [F7, 57, 1], [F7, 74.5, -10.3], [F7, 75, 9.8], [F7, 63, -2],
   // main deck
@@ -202,7 +225,7 @@ function extra({ boxes }) {
   box('heli', Hh.x0, Hh.door[0], hy, hy + 2, Hh.z1, Hh.z1 + 0.1); box('heli', Hh.door[1], Hh.x1, hy, hy + 2, Hh.z1, Hh.z1 + 0.1);
 }
 const yAt = f => f * H;
-const sunDeck = (x, z) => inR(POOL, x, z) && !inWell(x, z);
+const sunDeck = (x, z) => inR(POOL, x, z) && !inWell(x, z) && !inR(TRELLIS, x, z);
 export default {
   id: 'cruise', name: 'CRUISE SHIP', op: 'Operation DEAD CALM', intro: 'media/intro_cruise.mp4', test: true, H, DOOR_H, YARD, layers: 5, layerFloor: [FE, F6, F7, FP, FH], maxDrop: 1.2, tods: ['night', 'dusk'],
   spawn: SPAWN, spawnY: HELI.y, spawnYaw: Math.PI, fly: FLY, exit: EXIT, breaker: BREAKER, cars: [], parked: [], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
@@ -210,13 +233,13 @@ export default {
   stairs: STAIRS.map(st => ({ x0: st.x0, z0: st.z0, x1: st.x1, z1: st.z1, yb: st.b * H, n: st.n })), holes: [[F7, [ATRIUM.x0, ATRIUM.z0, ATRIUM.x1, ATRIUM.z1]]],
   foot: BLOCK, bombMust: BOMB_MUST, civMust: CIV_MUST, ropes: ROPES, yAt,
   lobby: { x: 28, y: HELI.y + 1.4, z: -5.0, tx: 28, tz: -7.5 },   // (in the door: you face out of it, at the ship, when you start)
-  story: ["Mid-ocean, 2 a.m. Pirates came up the side of the MS Locker from fast", "boats and herded the passengers into the theatre. Charges are set in the", "engine room. The captain of the pirates has the stage."],
-  brief: ['Pirates hold the MS Locker of Davy Jones Cruises: 8 hostages, 3 charges in the engine room, their captain.', 'Fast-rope from the helicopter into the pool deck\'s open well, then down a stair house into the ship.',
+  story: ["Mid-ocean, 2 a.m. Pirates slipped aboard the MS Locker and took the late", "show's audience hostage in the theatre; their captain has the stage. Charges", "are set in the engine room. The deck party upstairs has no idea."],
+  brief: ['Pirates hold the MS Locker of Davy Jones Cruises: 8 hostages, 3 charges in the engine room, their captain.', 'Fast-rope from the helicopter into the pool deck\'s open well, then down a stair house into the ship. The party forward on that deck does not know: watch your fire.',
     'The passengers are in the theatre, forward on the main deck; the captain is on its stage. The engine room is one deck down from the theatre foyer.', 'Back to the rope under the helicopter to leave.'],
   surfaces, floorRay, solidFloor, terrainY: () => SEA, floorAt, extra,
   indoor: (f, x, z) => (f === FE || f === F6 || f === F7) && inBlock(x, z), onStairs: (x, z) => !!stairAt(x, z),
   inside: (x, z, y) => inBlock(x, z) && y > YE - 0.5 && y < YP - 0.1,
   objective: (x, z) => inBlock(x, z),
-  roofY: (x, z) => inHeli(x, z) ? HELI.y + 2.3 : sunDeck(x, z) ? YP + 2.5 : inWell(x, z) ? YP : SEA,
+  roofY: (x, z) => inHeli(x, z) ? HELI.y + 2.3 : sunDeck(x, z) ? YP + 2.5 : inWell(x, z) || inR(TRELLIS, x, z) ? YP : SEA,
   hint: 'Lights out: MAIN BREAKER in the engine room.',
 };
