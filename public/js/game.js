@@ -841,9 +841,11 @@ function briefFor(nx) {
   if (pvpOn()) mis.push(['pvp', 'PVP', 'Other players are the crew. Terrorists against the squad.']);
   return [{ head: 'YOUR ROLE: ' + (ROLE_NAME[S.role] || ''), items: ROLE_KIT[S.role] || [], big: true }, { head: 'EVERY OFFICER', items: EVERY_KIT }, { head: 'THIS MISSION', items: mis }];
 }
+// q315: the boards' canvases have half as many pixels again each way as the coordinates everything is drawn in (small text)
+const BOARD_PX = 1.5, boardCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w * BOARD_PX; c.height = h * BOARD_PX; c.getContext('2d').setTransform(BOARD_PX, 0, 0, BOARD_PX, 0, 0); return c; };
 class Panel {
   constructor() {
-    this.c = document.createElement('canvas'); this.c.width = 1024; this.c.height = 768; this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.c = boardCanvas(1024, 768); this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 4;
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.2), new THREE.MeshBasicMaterial({ map: this.tex, fog: false, toneMapped: false })); this.mesh.scale.setScalar(PANEL_SCALE); scene.add(this.mesh);
     this.cursor = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), new THREE.MeshBasicMaterial({ color: 0x40ff80, depthTest: false })); this.cursor.renderOrder = 999; this.cursor.visible = false; scene.add(this.cursor);
     this.btns = []; this.key = '';
@@ -852,7 +854,7 @@ class Panel {
       this.photoC = c; this.photoT = t; this.photo = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.6), new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: false }));
       this.photo.position.set(-1.36, 0.08, 0.02); this.photo.rotation.y = 0.15; this.photo.visible = false; this.mesh.add(this.photo); this.photoId = ''; }
     // the news window (quest-store, 9 Dec): its own board to the right of the welcome menu, so the menu keeps its room
-    { const c = document.createElement('canvas'); c.width = 768; c.height = 960; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    { const c = boardCanvas(768, 960); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
       this.newsC = c; this.newsT = t; this.news = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 1.2), new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: false }));
       this.news.position.set(1.36, 0, 0.02); this.news.rotation.y = -0.15; this.news.visible = false; this.mesh.add(this.news); this.newsKey = ''; }
     // the mission map's scan line: a soft bright band sweeping across the map, its own layer over the board (no redraw of the board)
@@ -884,15 +886,20 @@ class Panel {
   draw(title, sub, lines, btns, opts) {
     this.setPhoto(opts && opts.photo); this.drawNews(opts && opts.news); if (opts && opts.brief) this.drawBrief(opts.brief);
     const imgKey = lines.map(l => l && l.imgs ? l.imgs.map(id => id + (mapPhoto(id).complete ? 1 : 0)).join() : '').join('');
-    const key = title + sub + lines.map(l => l && l.imgs ? '#' : l).join('|') + btns.join('|') + imgKey; if (key === this.key) return; this.key = key; this.mapOn = false;
+    const key = title + sub + lines.map(l => l && l.imgs ? '#' : l && l.wrap ? l.wrap : l).join('|') + btns.join('|') + imgKey; if (key === this.key) return; this.key = key; this.mapOn = false;
     const g = this.c.getContext('2d'); this.frame(g, title, sub);
     // quest-store: the text lines squeeze (closer, then smaller) to fit above the buttons instead of running under them
-    const nb = btns.length, rowsB = nb <= 3 ? nb : Math.ceil((nb - 1) / (nb - 1 > 8 ? 3 : 2)) + 1, topB = 676 - (rowsB - 1) * 86, rowsH = lines.reduce((a, l) => a + (l && l.imgs ? l.h : 0), 0), nText = lines.filter(l => !(l && l.imgs)).length;
-    const room = topB - 18 - 190 - rowsH, step = nText > 1 ? Math.min(39, room / (nText - 1)) : 39, fs = Math.max(17, Math.min(28, Math.round(step * 0.74)));
-    g.textAlign = 'left'; g.font = fs + 'px sans-serif'; let y = 190;
+    const nb = btns.length, rowsB = nb <= 3 ? nb : Math.ceil((nb - 1) / (nb - 1 > 8 ? 3 : 2)) + 1, topB = 676 - (rowsB - 1) * 86, rowsH = lines.reduce((a, l) => a + (l && l.imgs ? l.h : 0), 0), room = topB - 18 - 190 - rowsH;
+    // q315: the biggest letters whose lines still clear each other (nine lines used to print over one another); a { wrap: text } line
+    // is a paragraph, broken to the board's width at that size
+    let fs = 29, step = 39, src = lines;
+    do { fs--; g.font = fs + 'px sans-serif';
+      lines = src.flatMap(l => { if (!l || !l.wrap) return [l]; const out = []; let q = ''; for (const w of l.wrap.split(/\s+/)) { const tr = q ? q + ' ' + w : w; if (q && g.measureText(tr).width > 904) { out.push(q); q = w; } else q = tr; } if (q) out.push(q); return out; });
+      const n = lines.filter(l => !(l && l.imgs)).length; step = n > 1 ? Math.min(39, room / (n - 1)) : 39; } while (fs > 13 && step < fs * 1.24);
+    g.textAlign = 'left'; let y = 190;
     for (const l of lines) {
       if (l && l.imgs) { this.photoRow(g, l.imgs, y - fs * 0.6, l.h - 12); y += l.h; g.font = fs + 'px sans-serif'; g.textAlign = 'left'; continue; }
-      const [a, b] = Array.isArray(l) ? l : [l, null]; g.fillStyle = b != null && b < 0 ? '#ff8a8a' : TAC.text; g.fillText(a, 60, y); if (b != null) { g.textAlign = 'right'; g.fillText((b > 0 ? '+' : '') + b, 964, y); g.textAlign = 'left'; } y += step; }
+      const [a, b] = Array.isArray(l) ? l : [l, null]; g.fillStyle = b != null && b < 0 ? '#ff8a8a' : TAC.text; { let f = fs; g.font = f + 'px sans-serif'; while (f > 13 && g.measureText(a).width > (b != null ? 820 : 904)) g.font = --f + 'px sans-serif'; } g.fillText(a, 60, y); g.font = fs + 'px sans-serif'; if (b != null) { g.textAlign = 'right'; g.fillText((b > 0 ? '+' : '') + b, 964, y); g.textAlign = 'left'; } y += step; }
     // up to three buttons stack full width; more than that, the settings go two to a row and the last (START) runs full width
     if (btns.length <= 3) this.btns = btns.map(([text, act], i) => ({ x: 232, y: 676 - (btns.length - 1 - i) * 86, w: 560, h: 74, text, act }));
     else { const n = btns.length - 1, cols = n > 8 ? 3 : 2, rows = Math.ceil(n / cols), bw = cols === 3 ? 292 : 447; this.btns = btns.slice(0, n).map(([text, act], i) => ({ x: 60 + (i % cols) * (bw + (cols === 3 ? 14 : 10)), y: 676 - 86 * (rows - Math.floor(i / cols)), w: bw, h: 74, text, act })); const [t, a] = btns[n]; this.btns.push({ x: 60, y: 676, w: 904, h: 74, text: t, act: a }); }   // more than 8 settings: three to a row
@@ -1104,7 +1111,9 @@ function showBoard() {
     return panel.draw('PLAYER MAPS', sub + (pages > 1 ? '   ·   page ' + (S.bpage + 1) + ' of ' + pages : ''), [squadLine(), ids.length ? 'Maps made with the map editor, yours and published ones.' : 'No player maps yet: make one with the MAP EDITOR.'], [...page, ...(pages > 1 ? [['MORE MAPS', 'bpage']] : []), ['BACK', 'bmaps']]);
   }
   // step 2: its options, then go
-  panel.draw('MISSION OPTIONS', sub, [squadLine(), 'Mission: ' + nx.op + '  (' + nx.name + ')' + storeUI.lockTag(S.nextMap), ...(S.khPick ? [] : (nx.story || []).map(l => '  ' + l)), ...(rolesOn() ? [ROLE_INFO[S.role]] : []), ...(S.khPick ? [] : [DIFF_TXT[S.diffPick]]), ...(S.net === 'online' && storeUI.isOpen() ? ['Open: players looking for a game are sent to your squad.'] : []), ...(nx.test ? ['Test map  ·  test mode ' + (TEST.ok ? (TEST.off ? 'OFF' : 'ON') : 'NOT SET') + '  ·  build ' + BUILD] : []), ...(S.khPick ? ['KILL HOUSE: kill every suspect, fastest time wins.', 'No AI officers, no bombs, no surrenders. +10 s per hostage shot.', ...(nx.test || S.nextMap.includes('_') ? ['(No leaderboard on test or player-made maps.)'] : khBoard(S.nextMap, 3))] : [range])],
+  // (q315: the role and the range score are left to the briefing beside it and the first page: this one has the least room for text)
+  const sq = squadLine(), opl = nx.op + '  (' + nx.name + ')' + storeUI.lockTag(S.nextMap), test = nx.test ? '   ·   Test map, test mode ' + (TEST.ok ? (TEST.off ? 'OFF' : 'ON') : 'NOT SET') + ', ' + BUILD : '';
+  panel.draw('MISSION OPTIONS', sub, [...(sq.length < 28 ? [opl + '   ·   ' + sq] : [opl, sq]), ...(S.khPick ? [] : nx.story ? [{ wrap: nx.story.join(' ') }] : []), ...(S.khPick ? ['KILL HOUSE: kill every suspect, fastest time wins.' + test, 'No AI officers, no bombs, no surrenders. +10 s per hostage shot.', ...(nx.test || S.nextMap.includes('_') ? ['(No leaderboard on test or player-made maps.)'] : khBoard(S.nextMap, 3))] : [DIFF_TXT[S.diffPick] + test])],
     [['WEATHER: ' + S.wxPick.toUpperCase(), 'wx'], ...(nx.tods ? [['TIME: ' + S.todPick.toUpperCase(), 'tod']] : []), khBtn(), ...(S.khPick ? [] : [diffBtn()]), ...(rolesOn() ? [roleBtn()] : []), teamBtn(), ...(S.net === 'online' ? [['OTHER PLAYERS: ' + (storeUI.isOpen() ? 'WELCOME' : 'FRIENDS ONLY'), 'st:hostopen']] : []), ['CHANGE MISSION', 'bmaps'], ...(S.nextMap.startsWith('s_') ? [['REPORT THIS MAP', 'st:freport']] : []), ['START ' + (pvpOn() ? 'PVP ' : '') + 'MISSION', 'start']], { photo: S.nextMap, brief: briefFor(nx) });
 }
 // SETTINGS: on the board in the training room, or from the radio menu (then in front of you); BODY FIT only on the board
@@ -2156,10 +2165,16 @@ function propPose() {
 }
 // (Until q167 people behind walls stopped being drawn to save frame time: it made suspects and hostages pop in and out, so
 // everyone is always drawn now.)
+// q315: is a board up and in view? (within about 60 degrees of where you look, a little more to let go of it again, and near)
+const bdV = new THREE.Vector3();
+function boardAhead() {
+  for (const p of [panel, coach]) { if (!p.mesh.visible) continue; p.mesh.getWorldPosition(bdV).sub(head.pos); const d = bdV.length(); if (d > 7) continue; if (d < 0.4 || bdV.dot(head.fwd) / d > (perf.boardOn ? 0.4 : 0.55)) return true; }
+  return false;
+}
 function frame(t) {
   const c0 = performance.now();
   if (renderer.xr.isPresenting) { VRT.calls = (VRT.calls || 0) + 1; if (c0 - VRT.beat > 5000) { VRT.beat = c0; vrlog(VRT.calls, 'headset frames asked for,', VRT.frames, 'drawn, ready', ready, 'mode', S.mode); } }
-  perf.sharp = gfxMode() === 'quality'; perf.tick((t - last) / 1000, renderer.xr.isPresenting);
+  perf.sharp = gfxMode() === 'quality'; perf.board(boardAhead()); perf.tick((t - last) / 1000, renderer.xr.isPresenting);
   { const want = !!S.mode && (!!M.training || !storeUI.started()) && S.music !== false; if (want !== S.musicOn) { S.musicOn = want; setMusic(want); } }   // quest-store: theme music on the main menu and in the training room (MUSIC toggle on the start menu)
   const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)); last = t; S.now += dt;
   nvgFlip.tick(dt);
@@ -2322,7 +2337,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q314';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q315';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

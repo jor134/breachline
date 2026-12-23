@@ -28,5 +28,5 @@ export function applyGfx(world, renderer) {
       U.fullMat = m; o.material = cheapGlass(m);
     });
   }
-  if (renderer && renderer.xr.isPresenting) { try { renderer.xr.setFoveation(q ? 0.35 : 1); } catch (e) { } }
+  if (renderer && renderer.xr.isPresenting) { try { if (renderer.xr.getFoveation() !== 0) renderer.xr.setFoveation(q ? 0.35 : 1); } catch (e) { } }
 }
