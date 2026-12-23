@@ -144,11 +144,13 @@ export default {
         }
         const bed = new THREE.Mesh(new THREE.BoxGeometry(FIRE.w * 0.7, 0.04, FIRE.d * 0.85), new THREE.MeshBasicMaterial({ color: 0x3a1a0a })); bed.position.y = 0.02; g.add(bed);
         const light = new THREE.PointLight(0xff8a3a, 2.2, 6, 2); light.position.set(0.5, 0.5, 0); g.add(light);
-        root.add(g); fire = { cards, light, mixer, t: 0 }; }
+        root.add(g); fire = { cards, light, mixer, t: 0, flames: g.children.filter(c => c !== light) }; }
       // q278: the squad's van on the verge by the street, its light bar flashing
       return placeVan(root, VAN).then(() => root);
     });
   },
+  // (q312: the flames, 12 cards, were drawn from the street too)
+  nearOnly: () => fire ? fire.flames.map(o => ({ o, d: 17 })) : [],
   noCast: ['asphalt', 'roadline', 'lawn', 'cliff'],
   outer: () => 'stone',
   inner: w => 'plaster',

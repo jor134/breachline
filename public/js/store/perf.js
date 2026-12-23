@@ -26,9 +26,12 @@ export function makePerf(renderer) {
   // q311: the Quest draws through a WebXR layer (XRWebGLBinding), not the older XRWebGLLayer above, so until now the request never
   // reached it there and the resolution stayed at 100% however late the frames were. (q30 sent it this way too; q31 took it out
   // because the frames were late on the CPU side then and it gained nothing: the check in P.tick now covers that case.)
+  // q312: full size here is the headset's usual 1680 x 1760 per eye. A newer system hands out 2016 x 2016 (OVR Metrics, Dec 23), 37%
+  // more pixels to fill in every frame; the extra is left unused in PERFORMANCE mode. P.sharp (QUALITY mode) takes it all.
+  P.base = layer => { if (P.sharp || !layer || !layer.textureWidth) return 1; let w = layer.textureWidth; const h = layer.textureHeight; if (!(layer.textureArrayLength > 1) && w > h * 1.5) w /= 2; P.full = [w, h]; return Math.min(1, Math.sqrt(1680 * 1760 / (w * h))); };
   if (typeof XRWebGLBinding !== 'undefined' && XRWebGLBinding.prototype && XRWebGLBinding.prototype.getViewSubImage && !XRWebGLBinding.prototype.__blScaled) {
     const orig = XRWebGLBinding.prototype.getViewSubImage;
-    XRWebGLBinding.prototype.getViewSubImage = function (layer, view) { P.hooked = true; if (view && view.requestViewportScale) { try { view.requestViewportScale(P.scale); } catch (e) { } } return orig.call(this, layer, view); };
+    XRWebGLBinding.prototype.getViewSubImage = function (layer, view) { P.hooked = true; if (view && view.requestViewportScale) { try { view.requestViewportScale(P.scale * P.base(layer)); } catch (e) { } } return orig.call(this, layer, view); };
     XRWebGLBinding.prototype.__blScaled = true;
   }
 
@@ -37,7 +40,7 @@ export function makePerf(renderer) {
     // fixed foveated rendering: three.js only hands its foveation setting to a layer that already exists, and the layer is made
     // when the session starts, so it has to be set again now (OVR Metrics showed FOV 0 until this)
     try { renderer.xr.setFoveation(P.fov ?? 1); } catch (e) { }
-    P.level = 0; P.scale = 1; P.winT = 0; P.drops = 0; P.frames = 0; P.clean = 0; P.cool = 5; P.upWait = 8; P.upT = -99; P.t = 0; P.fps0 = 0;   // the first seconds in VR are loading hitches, not a slow scene
+    P.level = 0; P.scale = 1; P.winT = 0; P.drops = 0; P.frames = 0; P.clean = 0; P.cool = 5; P.upWait = 8; P.upT = -99; P.t = 0; P.tried = null; P.hold = 0; P.holdN = 6;   // the first seconds in VR are loading hitches, not a slow scene
     try { const rates = s.supportedFrameRates ? [...s.supportedFrameRates] : []; if (s.updateTargetFrameRate && rates.includes(72)) s.updateTargetFrameRate(72).catch(() => { }); } catch (e) { }
   };
   P.set = lv => { lv = Math.max(0, Math.min(SCALES.length - 1, lv)); if (lv === P.level) return; P.level = lv; P.scale = SCALES[lv]; P.log.push([Math.round(performance.now() / 1000), lv]); if (P.log.length > 20) P.log.shift(); console.info('[perf] resolution ' + Math.round(P.scale * 100) + '%'); };
@@ -53,11 +56,12 @@ export function makePerf(renderer) {
       if (ly && 'fixedFoveation' in ly && Math.abs((ly.fixedFoveation ?? -1) - want) > 0.01) { const was = ly.fixedFoveation; ly.fixedFoveation = want; P.fovFix = (P.fovFix || 0) + 1; if (P.fovFix <= 3) console.info('[BL vr] foveation was ' + was + ' on the ' + (rs.layers ? 'projection layer' : 'base layer') + ', set to ' + want); }
       P.fovNow = ly && 'fixedFoveation' in ly ? ly.fixedFoveation : 'n/a'; P.fovLayer = rs && rs.layers ? 'proj' : 'base'; } catch (e) { }
     const bad = P.drops >= Math.max(3, P.frames * 0.05), clean = P.drops === 0;
-    // q311: three steps down with the frame rate no better than at full resolution: the GPU is not what holds it back, so
-    // give the sharpness back and leave it for half a minute
-    const fps = P.frames / P.winT; if (P.level === 0) P.fps0 = P.fps0 ? P.fps0 * 0.5 + fps * 0.5 : fps;
-    if (P.cool <= 0 && bad && P.level >= 3 && fps < P.fps0 * 1.04) { P.set(0); P.cool = 30; P.clean = 0; P.gaveUp = (P.gaveUp || 0) + 1; }
-    else if (P.cool <= 0 && bad) { if (P.t - P.upT < 4) P.upWait = Math.min(32, P.upWait * 2); P.set(P.level + 1); P.cool = 2; P.clean = 0; }
+    // q312: each step down has to earn its keep. If the frame rate in the next window is no better, the GPU is not what holds it
+    // back: that one step is given back and nothing lower is tried for a while (12 s, then up to 60). (q311 went straight back to
+    // full size, measured against the wrong moment, and the frame rate fell with it: 67 to 35 on the villa's street.)
+    const fps = P.frames / P.winT; if (P.hold > 0) P.hold -= P.winT;
+    if (P.tried && P.cool <= 0) { const t = P.tried; P.tried = null; if (bad && fps < t * 1.03 && P.level > 0) { P.set(P.level - 1); P.holdN = Math.min(60, (P.holdN || 6) * 2); P.hold = P.holdN; P.cool = 1; P.clean = 0; P.gaveUp = (P.gaveUp || 0) + 1; P.winT = 0; P.drops = 0; P.frames = 0; return; } P.holdN = 6; }
+    if (P.cool <= 0 && bad && !(P.hold > 0)) { if (P.level < SCALES.length - 1) { if (P.t - P.upT < 4) P.upWait = Math.min(32, P.upWait * 2); P.tried = fps; P.set(P.level + 1); P.cool = 2; } P.clean = 0; }
     else if (clean) { if (++P.clean >= P.upWait && P.cool <= 0 && P.level > 0) { P.set(P.level - 1); P.upT = P.t; P.clean = 0; P.cool = 2; } }
     else P.clean = 0;
     P.winT = 0; P.drops = 0; P.frames = 0;

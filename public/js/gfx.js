@@ -1,5 +1,7 @@
 // World rendering shared by every map: merged static geometry (one draw call per material), rooms, walls, glass, furniture, stairs, doors, lights.
 // Each map adds its own scenery and sky from js/maps/<id>-gfx.js.
+import { fuseGroups } from './drawpack.js';
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { sheen, tex, grid, rnd, setGlossLevel, setEnvSky } from './mats.js';
 import { buildLevel } from './core/level.js';
@@ -337,7 +339,8 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
   // doors: flush slabs with steel levers; a concealed door is clad like the wall around it; a container has two steel leaves and a padlock
   const doors = level.doors.map(d => {
     const len = d.horiz ? d.x1 - d.x0 : d.z1 - d.z0, h = d.h || map.DOOR_H, g = new THREE.Group(), base = d.horiz ? 0 : -Math.PI / 2, swing = d.swing || 1; g.position.set(d.x0, d.y, d.z0);
-    const hm = MATS.steel.clone(), handle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.025, 0.17), hm);
+    const hm = MATS.steel.clone(); hm.userData = { ...hm.userData, packAs: 'lever' };   // (q312: drawn together while not lit up: drawpack.js)
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.025, 0.17), hm);
     let g2 = null, lock = null;
     if (d.pad !== undefined) {   // container: two leaves hinged at the corners, locking bars, a padlock on the middle bar
       const leafM = MATS[G.contDoor ? G.contDoor(d) : 'steel'], half = len / 2;
@@ -355,14 +358,15 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
       // a map that finishes each face by the room it faces (G.innerAt) gets that on each side
       const side = sg => { const px = d.horiz ? d.cx : d.cx - sg * 0.15, pz = d.horiz ? d.cz + sg * 0.15 : d.cz; return G.innerAt ? MATS[G.innerAt(d.f, px, pz)] || inM : inM; };
       const posOut = d.horiz ? out === 'Z' : out === 'x', mats = [inM, inM, inM, inM, out && posOut ? outM : side(1), out && !posOut ? outM : side(-1)];
-      const leaf = new THREE.Mesh(new THREE.BoxGeometry(len, h, 0.2), mats); leaf.position.set(len / 2, h / 2, 0); g.add(leaf); leaf.castShadow = leaf.receiveShadow = true;
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(len, h, 0.2), mats); fuseGroups(leaf); leaf.position.set(len / 2, h / 2, 0); g.add(leaf); leaf.castShadow = leaf.receiveShadow = true;
       if (!d.solid) for (const sg of [1, -1]) { const c = new THREE.Mesh(new THREE.PlaneGeometry(len * 0.96, h * 0.9), crackMat()); c.position.set(len / 2, h * 0.5, sg * 0.103); if (sg < 0) c.rotation.y = Math.PI; c.userData.crack = true; g.add(c); }
       handle.visible = false; g.add(handle);
     } else if (d.roll) {
       // an overhead garage door: hung from its head, it tips up and in under the ceiling (game.js); ribbed in five sections
       g.position.y = d.y + h; const gm = MATS[G.door ? G.door(d) : 'door'] || MATS.door;
       const leaf = new THREE.Mesh(new THREE.BoxGeometry(len - 0.03, h - 0.02, 0.05), gm); leaf.position.set(len / 2, -h / 2, 0); g.add(leaf); leaf.castShadow = leaf.receiveShadow = true;
-      for (let i = 1; i < 5; i++) for (const sg of [1, -1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(len - 0.06, 0.03, 0.012), MATS.fascia || gm); r.position.set(len / 2, -h * i / 5, sg * 0.03); g.add(r); }
+      // (q312: the eight ribs in one piece)
+      const ribs = []; for (let i = 1; i < 5; i++) for (const sg of [1, -1]) ribs.push(new THREE.BoxGeometry(len - 0.06, 0.03, 0.012).translate(len / 2, -h * i / 5, sg * 0.03)); g.add(new THREE.Mesh(mergeGeometries(ribs), MATS.fascia || gm));
       handle.position.set(len / 2, -h + 0.25, 0); g.add(handle);
     } else {
       // (G.leafOver: a map whose doors hang in a model's own frames has the leaf reach that far into the frame, so a shut door

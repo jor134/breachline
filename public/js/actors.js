@@ -11,7 +11,7 @@ import { Rag, ragBusy, trackSkin, HIPS, CHEST } from './ragdoll.js';
 export const NEAR = [];
 if (CHARS_ON && typeof fetch === 'function') loadMocap();
 import { SOFT } from './gfx.js';
-let blobGeo = null; const makeBlob = r => { if (!blobGeo) { blobGeo = new THREE.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2); } const m = new THREE.Mesh(blobGeo, SOFT.blob); m.scale.set(r * 2, 1, r * 2); m.renderOrder = 3; return m; };   // soft round shadow on the floor
+let blobGeo = null; const makeBlob = r => { if (!blobGeo) { blobGeo = new THREE.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2); } const m = new THREE.Mesh(blobGeo, SOFT.blob); m.scale.set(r * 2, 1, r * 2); m.renderOrder = 3; m.userData.packT = true; return m; };   // soft round shadow on the floor
 import { WIRE_HEX } from './shared.js';
 import { ObfLoader } from './store/obf.js';
 // q246: the bombs are "Bomb" by heedongq (CC BY 4.0), the same model as Nineties Action Hero's, at 0.8 of its 55 cm there; the
@@ -899,7 +899,7 @@ export class Bomb {
     if (bombModel) this.useModel(); else bombWait.push(this);
     this.defused = false;
   }
-  useModel() { if (!this.box) return; this.g.remove(this.box); this.box = null; this.g.add(bombModel.clone()); }
+  useModel() { if (!this.box) return; this.g.remove(this.box); this.box = null; const m = bombModel.clone(); m.userData.bombBody = true; this.g.add(m); }
   wirePos(i, out) { return this.wires[i].getWorldPosition(out); }
   set(cutMask, defused) { this.wires.forEach((w, i) => { w.visible = cutMask[i] !== '1'; }); this.defused = !!defused; this.led.material.color.set(defused ? 0x00ff40 : 0xff0000); }
   // a timed bomb's own clock (the bank vault's): s = seconds left, -2 = not started yet, -1 = not a timed bomb

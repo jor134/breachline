@@ -1,5 +1,6 @@
 // BREACHLINE client: WebXR rig, manual weapon handling, interactions, networking, HUD.
 import { mergeStatic } from './merge.js';
+import { packReset, packScan, packSync, packShow, packDue, nearOnly, singlePass, packStats } from './drawpack.js';
 import { storeyCuts, storeysReset, storeysCollect, storeysHide, storeysShow, storeyStats } from './storeys.js';
 import * as THREE from '../vendor/three.module.min.js';
 import { buildWorld, label, freeUnused } from './gfx.js';
@@ -40,6 +41,8 @@ import { makePerf } from './store/perf.js';   // quest-store: 72 Hz and dynamic 
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 const V = () => new THREE.Vector3(), v1 = V(), v2 = V(), v3 = V(), v4 = V(), q1 = new THREE.Quaternion(), m1 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
+// q312: a pixel out of a lamp's or torch's reach skips that light's shading (three.js worked it out and added zero). Same picture.
+{ const C = THREE.ShaderChunk; C.lights_fragment_begin = C.lights_fragment_begin.replace(/(get(?:Point|Spot)LightInfo\([\s\S]*?)\n(\s*)RE_Direct\(/g, '$1\n$2if ( directLight.visible ) RE_Direct('); }
 // Soft sun shadows from 5 shadow-map reads per pixel instead of three.js's 17 (same blur width; every lit pixel pays for this)
 { const C = THREE.ShaderChunk, s = C.shadowmap_pars_fragment, a = s.indexOf('#if defined( SHADOWMAP_TYPE_PCF )'), e = s.indexOf('( 1.0 / 17.0 );', a);
   if (a >= 0 && e > a) C.shadowmap_pars_fragment = s.slice(0, a) + `#if defined( SHADOWMAP_TYPE_PCF )
@@ -222,7 +225,7 @@ function loadMap(id, tod, force) {
   const later = (f, t) => setTimeout(function go() { if (gen !== mapGen) return; if (introOn() && loading.intro.t0) return setTimeout(go, 500); f(); }, t);
   applyGfx(world, renderer); for (const t of [2000, 4000, 12000]) later(() => applyGfx(world, renderer), t);   // glass that arrives with the map's models
   renderer.shadowMap.needsUpdate = true; prewarm(gen); later(() => prewarm(gen), 4000); later(() => prewarm(gen), 12000);   // again once the models have arrived
-  storeysReset(M);
+  storeysReset(M); packReset(scene);
   const jobs = [];
   if (!Q.get('lite')) {   // ?lite=1 skips the heavy models (used by the automated tests)
     const keep = m => { if (!m || gen !== mapGen) { if (m) scene.remove(m); return; } if (m.isMesh) m.castShadow = m.receiveShadow = true; extras.push(m); renderer.shadowMap.needsUpdate = true; };
@@ -236,7 +239,7 @@ function loadMap(id, tod, force) {
   // the opening film plays once per session, over the training room's first load
   loading.intro = M.intro && !M.training ? { gen, src: M.intro, t0: 0, done: false } : M.training && !loading.opened ? { gen, src: 'media/intro_game.mp4', game: true, t0: 0, done: false } : null;
   if (M.training) loading.opened = true;
-  Promise.allSettled(jobs).then(() => charsIdle()).then(() => { if (gen !== mapGen) return; applyGfx(world, renderer); renderer.shadowMap.needsUpdate = true; return warmAll(gen); })
+  Promise.allSettled(jobs).then(() => charsIdle()).then(() => { if (gen !== mapGen) return; applyGfx(world, renderer); singlePass(scene); packTick(true); renderer.shadowMap.needsUpdate = true; return warmAll(gen); })
     .catch(e => console.warn('loading', e)).then(() => { if (gen !== mapGen) return; loading.gen = gen; console.info('[BL] map loaded in', ((performance.now() - loading.t0) / 1000).toFixed(1), 's'); });
 }
 // every texture the renderer has sent to the GPU (it asks its property store for each one as it uploads it), so the next map can
@@ -2128,6 +2131,14 @@ const code = h => h.item === 'rifle' ? 1 : h.item === 'pistol' ? 2 : h.item === 
 // (q305) the role gear in your hand, for everyone else to see: [hand, piece, its position and turn against that hand's pose as sent]
 // (so it rides on the hand they already draw); null when nothing is out
 const eyeV = new THREE.Vector3(), storeyL = [];
+// q312: what may be drawn together (doors, cameras, people and what they carry), looked over again every 2 s for newcomers; and the
+// small things left out of the draw from afar
+function packTick(now) {
+  if (!world || !(packDue(performance.now() / 1000) || now)) return;
+  packScan([...world.doors.flatMap(d => [d.g, d.g2]), tech.camGroup, ...[...S.actors.values()].map(a => a.g), ...[...S.officers.values()].map(o => o.g), ...scene.children.filter(o => o.userData.packT)]);
+  for (const b of S.bombs) for (const c of b.g.children) if (c !== b.box && !(c.userData && c.userData.bombBody)) nearOnly(c, 9);
+  for (const o of world.gfx.nearOnly ? world.gfx.nearOnly() : []) nearOnly(o.o, o.d);
+}
 // (another officer's group stays at the map's origin and his parts are placed by themselves, so his own spot is under his head; only
 // his body and what he holds are left out, never his head group, which carries his name tag)
 function storeyPeople() {
@@ -2148,7 +2159,7 @@ function propPose() {
 function frame(t) {
   const c0 = performance.now();
   if (renderer.xr.isPresenting) { VRT.calls = (VRT.calls || 0) + 1; if (c0 - VRT.beat > 5000) { VRT.beat = c0; vrlog(VRT.calls, 'headset frames asked for,', VRT.frames, 'drawn, ready', ready, 'mode', S.mode); } }
-  perf.tick((t - last) / 1000, renderer.xr.isPresenting);
+  perf.sharp = gfxMode() === 'quality'; perf.tick((t - last) / 1000, renderer.xr.isPresenting);
   { const want = !!S.mode && (!!M.training || !storeUI.started()) && S.music !== false; if (want !== S.musicOn) { S.musicOn = want; setMusic(want); } }   // quest-store: theme music on the main menu and in the training room (MUSIC toggle on the start menu)
   const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000)); last = t; S.now += dt;
   nvgFlip.tick(dt);
@@ -2240,8 +2251,11 @@ function frame(t) {
   hostageCries(dt);
   if (S.mode && !S.watch && (poseT -= dt) < 0) { poseT = 1 / 20; net.send({ t: 'pose', dr: myRole() === 'tech' ? tech.pose() : null, sh: myRole() === 'medic' && S.tool === 'shield' ? 1 : 0, ts: Math.round(performance.now()), h: arr7(fo(head.pos), head.quat), l: hands[0].active ? (lh => arr7(fo(lh.pos), lh.quat))(handOnGun(hands[0])) : null, r: hands[1].active ? (rh => arr7(fo(rh.pos), rh.quat))(handOnGun(hands[1])) : null, g: [code(hands[0]), code(hands[1])], pp: propPose(), f: S.light && torch.intensity > 0 ? 1 : 0 }); }
   // q311: what a solid floor hides is left out of the draw (not on a frame that redraws the sun's shadows: they need everything)
-  const cull = !renderer.shadowMap.needsUpdate && !(S.watch && S.mode !== 'vr'); if (cull) storeysHide(camera.getWorldPosition(eyeV), storeyPeople(), S.bombs.map(b => b.g));
-  const c1 = performance.now(); renderer.render(scene, camera); const c2 = performance.now(); if (cull) storeysShow(); perf.cpuNote(c1 - c0, c2 - c1, renderer.info.render.calls);
+  // q312: the world's matrices are worked out here, once, so that the grouped draws (drawpack.js) can follow their originals
+  const watching = S.watch && S.mode !== 'vr', cull = !renderer.shadowMap.needsUpdate && !watching;
+  const c1 = performance.now(); scene.updateMatrixWorld(); camera.getWorldPosition(eyeV); packTick();
+  if (cull) storeysHide(eyeV, storeyPeople(), S.bombs.map(b => b.g)); packSync(cull ? eyeV : null);
+  scene.matrixWorldAutoUpdate = false; renderer.render(scene, camera); scene.matrixWorldAutoUpdate = true; const c2 = performance.now(); packShow(); if (cull) storeysShow(); perf.cpuNote(c1 - c0, c2 - c1, renderer.info.render.calls);
   if (renderer.xr.isPresenting) { VRT.frames++; if (!VRT.first) { VRT.first = true; vrlog('first headset frame drawn, map', (M && M.id) || '?', renderer.info.render.calls, 'draws'); }
     if (c2 - c0 > 250) vrlog('slow frame', Math.round(c1 - c0) + 'ms update', Math.round(c2 - c1) + 'ms draw', renderer.info.render.calls, 'draws', renderer.info.programs ? renderer.info.programs.length + ' shaders' : '');
   }
@@ -2308,10 +2322,10 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q311';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q312';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
 setTimeout(checkBuild, 3000);
-window.__bl = { storeysHide, storeysShow, storeyStats, storeyPeople, propPose, handOnGun, slungGear, loading, loadScr, introOn, TEST, chainReport, rig, ragEvent, dragPins, downPt, fbAct, toggleMenu, buttSwing, buttPoint, grab, pinRing, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
+window.__bl = { packSync, packShow, packStats, packTick, storeysHide, storeysShow, storeyStats, storeyPeople, propPose, handOnGun, slungGear, loading, loadScr, introOn, TEST, chainReport, rig, ragEvent, dragPins, downPt, fbAct, toggleMenu, buttSwing, buttPoint, grab, pinRing, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
 if (Q.get('auto')) { connect(true); begin(Q.get('auto') === 'touch' ? 'desktop' : Q.get('auto')); if (Q.get('auto') === 'touch') initTouch(); }
