@@ -274,6 +274,9 @@ export default {
   id: 'villa', name: 'VILLA', op: 'Operation SEA GLASS', intro: 'media/intro_villa_v2.mp4', H, DOOR_H, YARD, navR: 0.2, layers: 3, layerFloor: [-1, 0, 1], maxDrop: 1.2, tods: ['day', 'dusk', 'night'],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, veg: VEG, counts: { s: 12, c: 6, b: 3 }, time: 840,
+  // q311: where each storey's floor is solid, no opening (measured from the finished map): what it hides is not drawn (storeys.js)
+  slabs: [{ y0: -0.55, y1: 0.06, rects: [[0.9, 2, 26.5, 13.4], [0.9, 2, 12.7, 19.6], [15.4, 2, 24.1, 16.6]] },
+    { y0: 2.9, y1: 3.32, rects: [[1.9, 6.6, 19.2, 13.55], [2.1, 6.6, 8.85, 17.5], [2.1, 3.65, 21.4, 5.8], [19.8, 5.9, 22.4, 19.5]] }],
   holes: [[0, [STAIR.x0 - 0.28, STAIR.z0, STAIR.x1, 18.9]]], foot: { x0: 1, x1: 24, z0: -3, z1: 21.42 },
   lobby: { x: 5.6, y: -1.6, z: 42.8, tx: 5.6, tz: 35 },
   hint: 'Lights out: MAIN BREAKER in the basement plant room.',

@@ -52,10 +52,11 @@ const TURN = { '+z': 0, '-z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 };
 function placeFurniture(scene) {
   const by = {}; scene.traverse(o => { if (o.isMesh) { let n = o; while (n.parent && n.parent !== scene) n = n.parent; (by[n.name] = by[n.name] || []).push(o); } });
   const g = new THREE.Group(); g.name = 'villafurn'; const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), bb = new THREE.Box3();
+  // (q311: a set per piece and storey, so the storeys you cannot see are left out of the frame: storeys.js)
   const lists = {};
-  for (const f of FURNITURE) { const [fl, x0, z0, x1, z1, h, kind, face = '+z'] = f; if (!/^p[a-z0-9]+$/.test(kind) || kind === 'pool') continue; (lists[kind.slice(1)] = lists[kind.slice(1)] || []).push({ x: (x0 + x1) / 2, y: fl * H, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, h, face }); }
-  for (const [piece, list] of Object.entries(lists)) {
-    const parts = by[piece]; if (!parts) continue;
+  for (const f of FURNITURE) { const [fl, x0, z0, x1, z1, h, kind, face = '+z'] = f; if (!/^p[a-z0-9]+$/.test(kind) || kind === 'pool') continue; const key = kind.slice(1) + '@' + fl; (lists[key] = lists[key] || []).push({ x: (x0 + x1) / 2, y: fl * H, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, h, face }); }
+  for (const [key, list] of Object.entries(lists)) {
+    const parts = by[key.split('@')[0]]; if (!parts) continue;
     bb.makeEmpty(); for (const o of parts) { o.geometry.computeBoundingBox(); bb.union(o.geometry.boundingBox); }
     const sz = bb.getSize(new THREE.Vector3());
     for (const o of parts) {

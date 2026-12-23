@@ -23,7 +23,8 @@ function floatGeo(g, m) {
 // elsewhere a texture counts by its own image, since two materials of one name can carry different pictures)
 let BYNAME = false;
 const matKey = m => !m ? '-' : [m.type, m.name, m.color ? m.color.getHexString() : '', m.map ? (BYNAME ? (m.map.name || '') : m.map.source.uuid) + (m.map.image ? m.map.image.width + 'x' + m.map.image.height : '') + '@' + m.map.offset.toArray().concat(m.map.repeat.toArray(), m.map.rotation, m.map.channel).join(',') : '-', m.transparent, m.alphaTest, m.side, m.vertexColors, m.opacity, m.emissive ? m.emissive.getHexString() : '', m.polygonOffsetFactor, m.roughness, m.metalness].join('/');
-export function mergeStatic(root, CELL = 80, byName = false) {
+// (q311: cuts: heights that part one storey from the next, so a merged piece never spans two and storeys.js can leave it out)
+export function mergeStatic(root, CELL = 80, byName = false, cuts = []) {
   BYNAME = byName;
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), groups = new Map(), box = new THREE.Box3(), c = new THREE.Vector3();
@@ -33,7 +34,7 @@ export function mergeStatic(root, CELL = 80, byName = false) {
     const g = o.geometry; if (!g.attributes.position || g.attributes.position.count > BIG || g.groups.length > 1) return;
     if (!g.boundingBox) g.computeBoundingBox(); box.copy(g.boundingBox).applyMatrix4(o.matrixWorld).getCenter(c);
     const sig = Object.keys(g.attributes).sort().map(k => k + g.attributes[k].itemSize).join(',');
-    const key = [matKey(o.userData.full || o.material), matKey(o.material), sig, !!g.index, o.castShadow, o.receiveShadow, o.renderOrder, o.frustumCulled, Math.floor(c.x / CELL), Math.floor(c.y / CELL), Math.floor(c.z / CELL)].join('|');
+    const key = [matKey(o.userData.full || o.material), matKey(o.material), sig, !!g.index, o.castShadow, o.receiveShadow, o.renderOrder, o.frustumCulled, Math.floor(c.x / CELL), cuts.length ? cuts.filter(y => c.y > y).length : Math.floor(c.y / CELL), Math.floor(c.z / CELL)].join('|');
     (groups.get(key) || groups.set(key, []).get(key)).push(o);
   });
   let before = 0, after = 0;
