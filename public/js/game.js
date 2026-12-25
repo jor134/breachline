@@ -784,7 +784,7 @@ const REGIONS = { na: ['NORTH AMERICA', -128, -62, 50.5, 25.5, 60, 300], sa: ['S
 const WORLD = [-180, 180, 78, -58];
 const MAPBOX = { x: 40, y: 150, w: 944, h: 357 }, geoXY = (lon, lat, v = WORLD) => [MAPBOX.x + (lon - v[0]) / (v[1] - v[0]) * MAPBOX.w, MAPBOX.y + (v[2] - lat) / (v[2] - v[3]) * MAPBOX.h];
 // mission pictures (img/maps/<id>.jpg, rendered from the game: tools/mapshots): beside the board on the options page, and in the news
-const MAP_PHOTOS = ['villa', 'mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank'], PHOTO = {}, mapPhoto = id => PHOTO[id] || (PHOTO[id] = Object.assign(new Image(), { src: 'img/maps/' + id + '.jpg' }));
+const MAP_PHOTOS = ['villa', 'mansion', 'terminal', 'grandprix', 'airport', 'casino', 'stadium', 'club', 'winery', 'bank', 'cruise'], PHOTO = {}, mapPhoto = id => PHOTO[id] || (PHOTO[id] = Object.assign(new Image(), { src: 'img/maps/' + id + '.jpg' }));
 const MAP_IMG = {}, mapImg = id => MAP_IMG[id] || (MAP_IMG[id] = Object.assign(new Image(), { src: id === 'world' ? 'img/worldmap.png' : 'img/map-' + id + '.png' }));
 // The gear pictures (tools/kitshots: the game's own models) and simple drawings for the rest, for the briefing window
 const KIT_FILES = ['rifle', 'pistol', 'suppressor', 'flash', 'smoke', 'sledge', 'shotgun', 'shield', 'drone'], KIT = {}, KIT_READY = { n: 0 };
@@ -2340,7 +2340,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q317';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q318';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

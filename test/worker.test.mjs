@@ -79,7 +79,8 @@ a.ws.close(); await sleep(200); assert.equal(rooms.get('ABCDEF').timer, null, 'r
   r3.webSocket.send(JSON.stringify({ t: 'choose', m: 'terminal' })); await sleep(100); assert.ok(!m3.some(m => m.t === 'locked'), 'no app secret: rooms do not check'); r3.webSocket.close();
   globalThis.fetch = realFetch; }
 // test mode: a test map picked by a headset the room does not know as a tester is refused out loud; the token sent later counts
-{ const { makeTesterToken } = await import('../src/social.js'), rm = new Map(), envT = { CREATOR_CODE: 's3cret', TEST_CODE: '123456' }; envT.ROOMS = { idFromName: n => n, get: id => rm.get(id) || rm.set(id, new Room(null, envT)).get(id) };
+// (q318: no map is test-only just now, so the cruise ship stands in as one here)
+{ const { MAPS: MP } = await import('../public/js/core/level.js'); MP.cruise.test = true; const { makeTesterToken } = await import('../src/social.js'), rm = new Map(), envT = { CREATOR_CODE: 's3cret', TEST_CODE: '123456' }; envT.ROOMS = { idFromName: n => n, get: id => rm.get(id) || rm.set(id, new Room(null, envT)).get(id) };
   const r = await worker.fetch(req('/ws/TESTAA?name=Tester'), envT), msgs = []; r.webSocket.addEventListener('message', e => msgs.push(JSON.parse(e.data))); await sleep(50);
   r.webSocket.send(JSON.stringify({ t: 'choose', m: 'cruise' })); await sleep(100); assert.ok(msgs.some(m => m.t === 'testonly'), 'told the map is test-only');
   r.webSocket.send(JSON.stringify({ t: 'tester', tt: 'tst.bad' })); await sleep(100); assert.ok(!msgs.some(m => m.t === 'testerok'), 'a bad token does nothing');

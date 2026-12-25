@@ -210,7 +210,8 @@ plain.ws.close(); tst.ws.close(); await sleep(80);
   assert.deepEqual((await post('/api/me', { token: 'purchase-token-prog-00201' })).prog, ['mansion']);
   assert.deepEqual((await post('/api/me', { token: 'purchase-token-prog-00202' })).prog, ['mansion'], 'the whole squad');
   assert.deepEqual((await post('/api/me', { token: 'purchase-token-prog-00203' })).prog, [], 'not the terrorist');
-  sim.report = { result: 'MISSION COMPLETE', grade: 'A', total: 95, map: 'cruise', time: 320 }; await sleep(200);
+  const { MAPS: MP } = await import('../public/js/core/level.js'); MP.cruise.test = true;
+  sim.report = { result: 'MISSION COMPLETE', grade: 'A', total: 95, map: 'cruise', time: 320 }; await sleep(200); MP.cruise.test = false;
   assert.deepEqual((await post('/api/me', { token: 'purchase-token-prog-00201' })).prog, ['mansion'], 'test maps are not in the chain');
   for (const c of [p1, q1, z1]) c.ws.close(); await sleep(50);
 }

@@ -227,7 +227,7 @@ function extra({ boxes }) {
 const yAt = f => f * H;
 const sunDeck = (x, z) => inR(POOL, x, z) && !inWell(x, z) && !inR(TRELLIS, x, z);
 export default {
-  id: 'cruise', name: 'CRUISE SHIP', op: 'Operation DEAD CALM', intro: 'media/intro_cruise.mp4', test: true, H, DOOR_H, YARD, layers: 5, layerFloor: [FE, F6, F7, FP, FH], maxDrop: 1.2, tods: ['night', 'dusk'],
+  id: 'cruise', name: 'CRUISE SHIP', op: 'Operation DEAD CALM', intro: 'media/intro_cruise.mp4', H, DOOR_H, YARD, layers: 5, layerFloor: [FE, F6, F7, FP, FH], maxDrop: 1.2, tods: ['night', 'dusk'],
   spawn: SPAWN, spawnY: HELI.y, spawnYaw: Math.PI, fly: FLY, exit: EXIT, breaker: BREAKER, cars: [], parked: [], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvts: HVTS, veg: null, counts: { s: 18, c: 8, b: 3 }, time: 1200, patrolMax: 16,
   stairs: STAIRS.map(st => ({ x0: st.x0, z0: st.z0, x1: st.x1, z1: st.z1, yb: st.b * H, n: st.n })), holes: [[F7, [ATRIUM.x0, ATRIUM.z0, ATRIUM.x1, ATRIUM.z1]]],

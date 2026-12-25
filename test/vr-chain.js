@@ -2,7 +2,7 @@
 // MISSION LOCKED panel, and finishing one says nothing about unlocking; a demo headset still gets only the demo maps.
 (async () => {
   const B = window.__bl, wait = ms => new Promise(r => setTimeout(r, ms)), out = {}; await wait(3000);
-  const U = B.storeUI.unlock, ids = ['villa', 'terminal', 'grandprix', 'airport', 'casino', 'club', 'stadium', 'winery', 'bank', 'mansion'], was = [U.gate, U.owned, U.dev];
+  const U = B.storeUI.unlock, ids = ['villa', 'terminal', 'grandprix', 'airport', 'casino', 'club', 'stadium', 'winery', 'bank', 'cruise', 'mansion'], was = [U.gate, U.owned, U.dev];
   U.prog.clear(); U.skips.clear(); U.gate = true; U.dev = false;
   U.owned = true; out.full = ids.filter(i => U.mapOk(i)); out.tags = ids.map(i => B.storeUI.lockTag(i)).join(''); out.blocked = B.storeUI.gate('bank');
   out.report = B.chainReport({ result: 'MISSION COMPLETE', total: 84, grade: 'B', map: 'villa', time: 401 });
