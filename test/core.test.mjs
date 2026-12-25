@@ -515,6 +515,17 @@ await t('tutorial: every step has words for each platform, and every marker can 
 });
 Sim.BOTS = true;
 const run = (s, sec, until) => { const ev = []; for (let i = 0; i < sec * 15; i++) { s.tick(1 / 15); ev.push(...s.events.splice(0)); if (until && until()) break; } return ev; };
+await t('training: SHOUT BEFORE YOU SHOOT: the verdicts, one gives up and one fights, nobody hurt, each man comes back', () => {
+  const s = new Sim('training'); s.addPlayer(1, 'A'); s.start(4, false, 'clear', 'training'); const p = s.players.get(1); assert.equal(s.npcs.length, 2);
+  s.pose(1, { h: [27, 1.65, 22.6, 0, 0, 0, 1] }); const ks = () => s.events.filter(e => e.e === 'drill').map(e => e.k), run = sec => { for (let i = 0; i < sec * 15; i++) s.tick(1 / 15); };
+  const at = n => { s.t += 1; const y = 1.3, d = [n.x - 27, y - 1.5, n.z - 22.6]; s.shot(1, { w: 'rifle', o: [27, 1.5, 22.6], d }); };
+  run(0.2); at(s.npcs[0]); assert.deepEqual(ks(), ['early'], 'shot before anyone shouted'); run(6); assert.equal(s.npcs[0].st, 'g', 'he is replaced');
+  s.events = []; s.t += 2; s.shout(1); const a = s.npcs.find(n => n.st === 's'), b = s.npcs.find(n => n.st === 'c'); assert.ok(a && b, 'one gives up, one fights');
+  run(1.5); assert.ok(s.events.some(e => e.e === 'ns' && e.n === b.id), 'he opens fire'); assert.equal(p.hp, 100, 'with blanks'); at(b); assert.deepEqual(ks(), ['good']);
+  s.pose(1, { h: [a.x, 1.65, a.z + 1, 0, 0, 0, 1] }); s.cuff(1, a.id); assert.equal(a.st, 'u'); assert.deepEqual(ks(), ['good', 'arrest']);
+  run(6); assert.ok(s.npcs.every(n => n.st === 'g' && n.armed), 'both back'); s.pose(1, { h: [27, 1.65, 22.6, 0, 0, 0, 1] }); s.events = []; s.t += 2; s.shout(1); const c = s.npcs.find(n => n.st === 's'); at(c); assert.deepEqual(ks(), ['gaveup']);
+  run(11); assert.ok(ks().includes('slow'), 'waiting too long is said too');
+});
 await t('bots: three fill a solo squad, two with a friend, a joiner takes a bot place, none in training; rooms count humans', async () => {
   const s = new Sim('mansion'); s.addPlayer(1, 'A'); s.start(3, false, 'clear', 'mansion');
   assert.equal(s.bots().length, 3); assert.deepEqual(s.bots().map(p => p.name), ['ALPHA', 'BRAVO', 'CHARLIE']);

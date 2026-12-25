@@ -40,6 +40,9 @@ export const TARGETS = [
 ];
 export const HOUSE_ROOMS = [[20, 9, 27, 16], [20, 2, 27, 9], [27, 2, 34, 9], [27, 9, 34, 16]];   // in the order you clear them
 export const BOMB = [0, 32.1, 22.1, 0.78];
+// q319: SHOUT BEFORE YOU SHOOT: two armed role-players in the skills bay, in front of the cabinet, facing whoever walks up
+// (core/sim.js, setupDrill)
+export const DRILL = [[24.7, 18.9], [29.3, 18.9]];
 export const SPAWN = [[8, 23], [10, 23], [12, 23], [14, 23]];
 export const BREAKER = { x: 33.5, y: 1.4, z: 27.87 };
 
@@ -55,7 +58,7 @@ const solidFloor = (x, y, z) => y < 0 || y > H;
 export default {
   id: 'training', name: 'TRAINING', op: 'Training facility', training: true, H, DOOR_H, YARD, layers: 1, layerFloor: [0],
   spawn: SPAWN, exit: { x0: 0, x1: 0, z0: 0, z1: 0 }, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
-  spots: { s: [], c: [], b: [BOMB] }, veg: null, counts: { s: 0, c: 0, b: 1 }, time: 0, stairs: [],
+  drill: DRILL, spots: { s: [], c: [], b: [BOMB] }, veg: null, counts: { s: 0, c: 0, b: 1 }, time: 0, stairs: [],
   targets: TARGETS, houseRooms: HOUSE_ROOMS, doorsOf: DOOR,
   lobby: { x: 10, y: 1.65, z: 27.75, tx: 10, tz: 22 },
   brief: ['Range, kill house and skill stations.', 'Pick a map and weather on this board,', 'then START MISSION. Everyone goes in together.'],

@@ -4,7 +4,12 @@
 // Optional extra lessons cover the rest. Everything here is client-side: it watches the game, it never changes the rules.
 
 const T3 = (vr, touch, desk) => ({ vr, touch, desk });
-const MARK = { line: [10, 15.7], house: [22.5, 17.2], kick: [29.2, 24.4], pick: [22.2, 24.4], trap: [25.7, 24.4], bomb: [32.1, 21.2], board: [10, 26.2] };
+const MARK = { line: [10, 15.7], house: [22.5, 17.2], kick: [29.2, 24.4], pick: [22.2, 24.4], trap: [25.7, 24.4], bomb: [32.1, 21.2], board: [10, 26.2], force: [27, 22.6] };
+
+// q319: when a shot is justified, on the two role-players in the skills bay (core/sim.js, setupDrill). They come back after each try
+const FORCE_VR = 'One gives up: walk up and HOLD GRIP on him to cuff him. The other opens fire (blanks here): shoot him, that is JUSTIFIED. Do both. They come back after a few seconds: shout again each time.';
+const FORCE_TOUCH = 'One gives up: go close and tap USE to cuff him. The other opens fire (blanks here): shoot him, that is JUSTIFIED. Do both. They come back after a few seconds: shout again each time.';
+const FORCE_DESK = 'One gives up: go close and press E to cuff him. The other opens fire (blanks here): shoot him, that is JUSTIFIED. Do both. They come back after a few seconds: shout again each time.';
 
 // done(c) is checked every frame; c.base holds what things were when the step began. info steps wait for NEXT.
 const CORE = [
@@ -55,11 +60,12 @@ const CORE = [
     'Locked doors can be kicked in. Go to the marker by the KICK door in the skill bay, face it and tap KICK. It may take more than one.',
     'Locked doors can be kicked in. Go to the marker by the KICK door in the skill bay, face it and press Q. It may take more than one.'),
     done: c => c.sent.kick > c.base.kick },
-  { id: 'shout', title: 'SHOUT', text: T3(
-    'Before you shoot, shout. On your EMPTY hand TAP B or Y: "POLICE! GET DOWN!" Hostages kneel. Suspects may give up, or fight. Shout again and again: each shout adds pressure.',
-    'Before you shoot, shout. Tap SHOUT: "POLICE! GET DOWN!" Hostages kneel. Suspects may give up, or fight. Each shout adds pressure.',
-    'Before you shoot, shout. Press F: "POLICE! GET DOWN!" Hostages kneel. Suspects may give up, or fight. Each shout adds pressure.'),
-    done: c => c.sent.shout > c.base.shout },
+  { id: 'shout', title: 'SHOUT', mark: 'force', text: T3(
+    'Two armed men stand by the sign. Do NOT shoot yet: a shot before they fight back is UNJUSTIFIED and costs points. Go to the marker. On your EMPTY hand TAP B or Y: "POLICE! GET DOWN!"',
+    'Two armed men stand by the sign. Do NOT shoot yet: a shot before they fight back is UNJUSTIFIED and costs points. Go to the marker and tap SHOUT: "POLICE! GET DOWN!"',
+    'Two armed men stand by the sign. Do NOT shoot yet: a shot before they fight back is UNJUSTIFIED and costs points. Go to the marker and press F: "POLICE! GET DOWN!"'),
+    done: c => c.near(MARK.force, 3) && c.sent.shout > c.base.shout },
+  { id: 'force', title: 'JUSTIFIED OR NOT', mark: 'force', text: T3(FORCE_VR, FORCE_TOUCH, FORCE_DESK), done: c => c.sent.good > c.base.good && c.sent.arrest > c.base.arrest },
   { id: 'tools', title: 'TOOL WHEEL', text: T3(
     'HOLD A or X on your EMPTY hand: the tool wheel opens. Point at a tool and let go: lockpick, wire cutters, door camera, med kit, hands, night vision. Pick any tool now.',
     'Tap the HANDS button to cycle tools: lockpick, wire cutters, door camera. USE works with the tool you hold. Pick any tool now.',
@@ -102,6 +108,9 @@ const DONE = { id: 'done', title: 'TUTORIAL COMPLETE', info: true, end: true, te
   'Well done, officer. Extra lessons cover night vision, grenades, locks and traps, bombs, playing online with friends, PvP and the level editor.') };
 
 const EXTRAS = {
+  force: { label: 'WHEN TO SHOOT', steps: [
+    { title: 'SHOUT FIRST', mark: 'force', text: T3('Go to the marker by the sign. Do not shoot yet. On your EMPTY hand TAP B or Y to shout.', 'Go to the marker by the sign. Do not shoot yet. Tap SHOUT.', 'Go to the marker by the sign. Do not shoot yet. Press F to shout.'), done: c => c.near(MARK.force, 3) && c.sent.shout > c.base.shout },
+    { title: 'JUSTIFIED OR NOT', mark: 'force', text: T3(FORCE_VR, FORCE_TOUCH, FORCE_DESK), done: c => c.sent.good > c.base.good && c.sent.arrest > c.base.arrest }] },
   fit: { label: 'BODY FIT (VR)', vrOnly: true, steps: [
     { title: 'BODY FIT', mark: 'board', text: T3('If your body or vest looks wrong when you look down, walk to the mission board and press BODY FIT. Slide your body back or forward and up or down, and move the gear on your vest. It is saved on this headset.'), done: c => c.S.panel === 'fit' },
     { title: 'BODY FIT', info: true, text: T3('Look down while you press the buttons. DONE goes back to the board. Your rifle hangs at your chest, the pistol at your right hip, magazines on your left belt, grenades on the front of your vest.') }] },
@@ -128,7 +137,7 @@ const EXTRAS = {
 export function createTutorial(ctx) {
   const { THREE } = ctx;
   let steps = null, i = 0, c = null, active = false, menu = false, lesson = null, coachAt = null, lastKey = '';
-  const sent = { door: 0, kick: 0, shout: 0, order: 0, cuff: 0, throw: 0 }; let reloads = 0, defused = 0, prevMag = {}, turnAcc = 0, lastYaw = null, houseRuns = 0;
+  const sent = { door: 0, kick: 0, shout: 0, order: 0, cuff: 0, throw: 0, good: 0, arrest: 0 }; let reloads = 0, defused = 0, prevMag = {}, turnAcc = 0, lastYaw = null, houseRuns = 0;
   // the green marker: a ring and a soft beam
   const mk = new THREE.Group(), ringM = new THREE.MeshBasicMaterial({ color: 0x40ff80, transparent: true, opacity: 0.85, depthWrite: false, fog: false });
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.04, 8, 40), ringM); ring.rotation.x = Math.PI / 2; mk.add(ring);
@@ -221,6 +230,7 @@ export function createTutorial(ctx) {
     if (!active) return;
     if (e.e === 'cut' && e.defused) defused++;
     if (e.e === 'house') houseRuns++;
+    if (e.e === 'drill' && e.p === me && (e.k === 'good' || e.k === 'arrest')) sent[e.k]++;
     if (e.e === 'cuff' && e.p === me) sent.cuff++;
   }
   return { start, stop, tick, note, event, act, showMenu, get active() { return active; }, key: () => { const v = view(); if (active) act(v.btns[0][1]); } };

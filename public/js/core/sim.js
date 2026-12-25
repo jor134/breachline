@@ -234,6 +234,7 @@ export class Sim {
   }
   spheres(n) { if (n.st === 'i' || n.st === 'j') return [[n.x, n.y + 0.2, n.z, 0.28, 'torso']]; const k = KNEEL[n.st] || n.crouch ? 0.62 : n.st === 'x' ? 0.93 : 1; return [[n.x, n.y + 1.62 * k, n.z, 0.13, 'head'], [n.x, n.y + 1.32 * k, n.z, 0.2, 'torso'], [n.x, n.y + 1.02 * k, n.z, 0.2, 'torso'], [n.x, n.y + 0.55 * k, n.z, 0.18, 'legs']]; }
   hitNpc(n, dmg, p, part) {
+    if (n.drill) return this.drillHit(n, p, part);
     n.hp -= dmg; const dead = n.hp <= 0;
     if (n.kind === 'c') { if (!n.flagged) { n.flagged = true; this.log.civHit++; } if (dead) { n.st = 'd'; this.log.civKilled++; } this.ev({ e: 'hit', n: n.id, dead }); return; }
     const justified = n.st === 'c', wasDown = n.st === 'i' || n.st === 'j';
@@ -262,6 +263,7 @@ export class Sim {
   shout(id) {
     const p = this.players.get(id); if (!p || p.down || this.phase !== 'active' || this.t - p.lastShout < 1.0) return; p.lastShout = this.t;
     this.ev({ e: 'shout', p: id }); if (p.team === 'tango') return;
+    if (this.M.training) return this.drillShout(p);
     for (const n of this.npcs) {
       if (Math.hypot(n.x - p.hx, n.z - p.hz) > 12 || !this.clear(p.hx, p.hy, p.hz, n.x, this.eyeY(n), n.z)) continue;
       if (n.kind === 'c') { if (n.st === 'w') { if (n.stubborn) { n.stubborn = false; this.ev({ e: 'say', n: n.id, k: 'plead' }); } else { n.st = 'y'; this.ev({ e: 'say', n: n.id, k: 'comply' }); } } continue; }
@@ -280,7 +282,7 @@ export class Sim {
     n.wantCover = !n.cov && this.rnd() < Sim.RUN_FOR_COVER; /* most stand their ground and fight; a quarter run for cover */ n.crouch = false; n.st = 'c'; n.react = react; n.cool = 0; n.burst = 2 + Math.floor(this.rnd() * 3); n.tgt = p.id; n.lost = 0; n.path = null; n.lk = [p.hx, p.hz, p.y]; }
   cuff(id, nid) {
     const p = this.players.get(id), n = this.npcs.find(q => q.id === nid); if (!p || p.down || !n || this.phase !== 'active' || p.team === 'tango' || n.held) return;
-    if ((n.st === 's' || n.st === 'k' || n.st === 'y' || n.st === 'i') && this.near(p, n.x, n.y, n.z, 1.9)) { n.st = n.st === 'i' ? 'j' : 'u'; n.fake = false; this.ev({ e: 'cuff', n: n.id, p: id }); }
+    if ((n.st === 's' || n.st === 'k' || n.st === 'y' || n.st === 'i') && this.near(p, n.x, n.y, n.z, 1.9)) { n.st = n.st === 'i' ? 'j' : 'u'; n.fake = false; this.ev({ e: 'cuff', n: n.id, p: id }); if (n.drill) { n.dT = 0; if (n.st === 'u') this.ev({ e: 'drill', n: n.id, p: id, k: 'arrest' }); } }
   }
   // q276: a player who joins (or rejoins after the headset dropped its connection) during a mission has no role yet, and his pick was
   // refused because the mission was running: his headset still showed the Assault's shotgun, but its shots did nothing. A first pick
@@ -485,8 +487,40 @@ export class Sim {
     this.house = { on: false, t: 0, best: this.house ? this.house.best : 0, last: this.house ? this.house.last : 0, rooms: [], ns: 0, away: 0 };
     this.rearm = {}; this.nextMap = this.nextMap && MISSION_IDS.includes(this.nextMap) ? this.nextMap : MISSION_IDS[0];
     this.phase = 'active'; this.timer = 0; for (const p of this.players.values()) p.tr = { hits: 0, shots: 0, ns: 0 };
+    this.setupDrill();
   }
+  // q319: the training room's SHOUT BEFORE YOU SHOOT station. Players kept asking why their kills were unjustified: a hit only counts
+  // as justified while the suspect is fighting (st 'c'), and most were shot before anyone had shouted. Two live role-players with the
+  // missions' own rules and faster nerves: shout, and one gives up (cuff him) while the other opens fire with blanks (shoot him).
+  // Every hit gets its verdict at once, and each man is replaced a few seconds after he is dealt with. Nobody is hurt.
+  setupDrill() {
+    this.npcs = (this.M.drill || []).map(([x, z], i) => ({ id: i + 1, kind: 's', drill: true, v: i * 2 % 4, x, z, y: 0, yaw: 0, post: [x, z, 0], hp: 100, st: 'g', armed: true, resolve: 0.5, shouts: 0, spd: 0, path: null, flagged: false, fired: 0, dT: 0, cool: 0 }));
+  }
+  drillOver(n) { return n.st === 'u' || n.st === 'i' || n.st === 'j' || n.st === 'd'; }
+  drillShout(p) {
+    const near = this.npcs.filter(n => n.drill && Math.hypot(n.x - p.hx, n.z - p.hz) < 8 && this.clear(p.hx, p.hy, p.hz, n.x, this.eyeY(n), n.z)), up = near.filter(n => n.st === 'g');
+    const quits = up.length > 1 ? up[Math.floor(this.rnd() * up.length)] : this.rnd() < 0.5 ? up[0] : null;
+    for (const n of up) { n.dT = 0; if (n === quits) { n.st = 's'; n.armed = false; this.ev({ e: 'say', n: n.id, k: 'surrender' }); } else { n.st = 'c'; n.cool = 0.9; n.tgt = p.id; this.ev({ e: 'say', n: n.id, k: 'defy' }); } }
+  }
+  drillHit(n, p, part) {
+    if (this.drillOver(n)) return;
+    const k = n.st === 'c' ? 'good' : n.st === 'g' ? 'early' : 'gaveup';
+    n.st = part === 'head' ? 'd' : 'i'; n.armed = false; n.dT = 0; this.ev({ e: 'hit', n: n.id, dead: true }); this.ev({ e: 'drill', n: n.id, p: p.id, k });
+  }
+  tickDrill(dt) {
+    for (const n of this.npcs) {
+      if (!n.drill) continue; n.dT += dt; if (n.stun > 0) n.stun -= dt;
+      let q = null, bd = 14; for (const p of this.players.values()) { if (!p.has) continue; const d = Math.hypot(p.hx - n.x, p.hz - n.z); if (d < bd) { bd = d; q = p; } }
+      if (q && (n.st === 'g' || n.st === 'c')) this.face(n, q.hx, q.hz, dt, n.st === 'c' ? 8 : 2);
+      if (n.st === 's' && n.dT > 1.2) n.st = 'k';
+      if (n.st === 'c' && q && !(n.stun > 0) && (n.cool -= dt) <= 0) { n.cool = 0.75; const a = Math.atan2(q.hx - n.x, q.hz - n.z), s = this.rnd() < 0.5 ? -1 : 1; this.ev({ e: 'ns', n: n.id, to: [r2(q.hx + Math.cos(a) * s * 0.8), r2(q.hy + 0.2), r2(q.hz - Math.sin(a) * s * 0.8)] }); }
+      if (n.st === 'c' && n.dT > 10) { if (q) this.ev({ e: 'drill', n: n.id, p: n.tgt, k: 'slow' }); this.drillReset(n); }
+      else if (this.drillOver(n) ? n.dT > 5 : n.st === 'k' && n.dT > 25) this.drillReset(n);
+    }
+  }
+  drillReset(n) { Object.assign(n, { hp: 100, st: 'g', armed: true, stun: 0, dT: 0, yaw: 0, flagged: false }); this.ev({ e: 'drillnew', n: n.id, v: n.v }); }
   tickTraining(dt) {
+    this.tickDrill(dt);
     const rnd = this.rnd, H = this.house, D = this.M.doorsOf, ps = [...this.players.values()].filter(p => p.has);
     for (const t of this.targets) {
       if (t.kind === 'pop') { if ((t.tt -= dt) <= 0) { t.up = t.up ? 0 : 1; t.tt = t.up ? 2.2 + rnd() * 1.8 : 1 + rnd() * 2.5; } }

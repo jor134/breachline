@@ -1425,6 +1425,7 @@ function applySnap(m) {
 }
 const CIV_VO = { plead: 'help', comply: 'sigh' };   // hostage lines with a recording: grabbed or still tied up 'help!', a relieved sigh when told to stay down
 const LINES = { spot: ['THERE!', '#ff7070', ''], medic: ['HANG ON!', '#ffb070', "Hang on, I've got you!"], surrender: ["DON'T SHOOT!", '#ffe080', "Don't shoot! I give up!"], defy: ['NO!', '#ff7070', 'No way!'], comply: ['OK! OK!', '#a0e0ff', 'Okay, okay!'], plead: ['PLEASE!', '#a0e0ff', 'Please help us!'], threat: ['BACK OFF OR THEY DIE!', '#ff3030', 'Back off or the hostage dies!'], fake: ['(draws weapon)', '#ff4040', ''] };
+const DRILL_SAY = { good: ['JUSTIFIED: HE FOUGHT BACK', '#7dffa0', 1400], early: ['UNJUSTIFIED: SHOUT FIRST', '#ff6a5a', 300], gaveup: ['UNJUSTIFIED: HE GAVE UP', '#ff6a5a', 300], arrest: ['ARRESTED: BEST SCORE', '#7dffa0', 1600], slow: ['TOO SLOW: HE SHOT YOU', '#ffd060', 400] };
 function onEvent(e) {
   tut.event(e, S.me.id);
   const a = e.n != null ? S.actors.get(e.n) : null;
@@ -1432,6 +1433,9 @@ function onEvent(e) {
   switch (e.e) {
     case 'start': S.startAt = performance.now(); S.everInside = false; if (!S.watch) { resetLoadout(); placeAtSpawn(); flyIn(); } S.report = null; S.menu = false; S.panel = null; panel.mesh.visible = false; if (M.training) showLobbyPanel(); sfx.ok(); break;
     case 'fuse': sayAt(head.pos.x, head.pos.y, head.pos.z - 1.5, 'VAULT BOMB ARMED - ' + Math.floor(e.s / 60) + ':' + String(e.s % 60).padStart(2, '0'), '#ff5a3a'); sfx.beep(null, 900); break;
+    // q319: the SHOUT BEFORE YOU SHOOT station in training: the verdict on every shot and arrest, and the next man
+    case 'drill': if (a) { const [t, c, f] = DRILL_SAY[e.k], p = a.g.position; sayAt(p.x, p.y + 2.25, p.z + 0.4, t, c); { const q = says[says.length - 1]; q.s.scale.multiplyScalar(1.5); q.t = 3.5; } if (e.p === S.me.id) sfx.beep(p, f); } break;
+    case 'drillnew': if (a) { scene.remove(a.g, a.blob); const h = new Human('s', e.v, e.n); scene.add(h.g, h.blob); S.actors.set(e.n, h); } break;
     case 'teamfull': if (e.p === S.me.id) { sayAt(head.pos.x, head.pos.y, head.pos.z - 1.5, (e.team === 'tango' ? 'TERRORIST' : 'SWAT') + ' SIDE IS FULL (4)', '#ffd060'); sfx.beep(null, 300); } break;
     case 'th': { const t = targets[e.t]; if (t) { const p = t.g.position; if (e.ns) sayAt(p.x, p.y + t.d.h + 0.4, p.z, 'NO-SHOOT!', '#6fa8ff'); if (e.p === S.me.id) sfx.beep(p, e.ns ? 300 : 1400); } break; }
     case 'house': sfx.ok(); sayAt(head.pos.x, head.pos.y + 0.5, head.pos.z - 1.5, 'HOUSE CLEAR ' + e.time + 's' + (e.ns ? '  (' + e.ns + ' no-shoot)' : '') + (e.time <= e.best ? '  BEST' : ''), '#80ff9a'); break;
@@ -2340,7 +2344,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q318';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q319';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

@@ -1,7 +1,7 @@
 // Bakes a map's light volume: for every cell of air, how open it is close by (corner and contact shading) and how much daylight
 // reaches it (through windows, with bounces). Input: world triangles (float32 x9 each) from tools/lightmap_export.js.
 // gcc -O3 -march=native -ffast-math -pthread lightmap_bake.c -o bake -lm
-// bake in.tri out.raw x0 y0 z0 nx ny nz cell dirs
+// bake in.tri out.raw x0 y0 z0 nx ny nz cell dirs [reach: how far away a surface still shades its neighbour, 1.2 m] [height of the lowest floor]
 // Output: nx*ny*nz pairs of bytes (openness, daylight), x fastest, then y, then z.
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,7 +12,7 @@ typedef struct { float v0[3], e1[3], e2[3]; } Tri;
 typedef struct { float lo[3], hi[3]; int a, n; } Node;
 static Tri *T; static float *C; static int *I, NT, NN; static Node *N;
 #define THREADS 2
-#define REACH 1.2f
+static float REACH = 1.2f;
 #define FAR 60.f
 #define ALBEDO 0.55f
 static void grow(Node *n, int t) {
@@ -106,6 +106,7 @@ static void pass(Vol *v, const Vol *prev) { pthread_t th[THREADS]; Job j = {v, p
 static void dirs(int n) { ND = n; D = realloc(D, n * 12); for (int i = 0; i < n; i++) { float y = 1 - 2 * (i + 0.5f) / n, r = sqrtf(1 - y * y), a = i * 2.39996323f; D[i * 3] = r * cosf(a) + 1e-6f; D[i * 3 + 1] = y + 1e-6f; D[i * 3 + 2] = r * sinf(a) + 1e-6f; } }
 static Vol mk(const float *o, float c, int a, int b, int d) { Vol v = {{o[0], o[1], o[2]}, c, {a, b, d}, 0, 0}; size_t s = (size_t)a * b * d * 4; v.sky = calloc(1, s); v.open = calloc(1, s); return v; }
 int main(int ac, char **av) {
+  if (ac > 11) REACH = atof(av[11]);
   FILE *f = fopen(av[1], "rb"); fseek(f, 0, SEEK_END); long L = ftell(f); rewind(f); NT = L / 36; float *q = malloc(L); if (fread(q, 1, L, f) != (size_t)L) return 1; fclose(f);
   T = malloc(NT * sizeof(Tri)); C = malloc(NT * 12); I = malloc(NT * 4); N = malloc(NT * 2 * sizeof(Node));
   for (int i = 0; i < NT; i++) { float *p = q + i * 9; for (int k = 0; k < 3; k++) { T[i].v0[k] = p[k]; T[i].e1[k] = p[3 + k] - p[k]; T[i].e2[k] = p[6 + k] - p[k]; C[i * 3 + k] = (p[k] + p[3 + k] + p[6 + k]) / 3; } I[i] = i; }
@@ -115,6 +116,11 @@ int main(int ac, char **av) {
   dirs(64); pass(&a, 0); for (size_t i = 0; i < (size_t)a.n[0] * a.n[1] * a.n[2]; i++) a.sky[i] *= 0.8f;
   for (int i = 0; i < 3; i++) { pass(&b, &a); Vol t = a; a = b; b = t; fprintf(stderr, "bounce %d\n", i + 1); }
   dirs(atoi(av[10])); pass(&v, &a);
+  // cells under the lowest floor see nothing but empty space: they take the light of the first cell above it, or walls glow at the foot
+  if (ac > 12) {
+    int first = (int)ceilf((atof(av[12]) - o[1]) / c - 0.5f + 1e-4f);
+    for (int z = 0; z < nz; z++) for (int y = 0; y < first && y < ny; y++) for (int x = 0; x < nx; x++) { size_t to = (size_t)(z * ny + y) * nx + x, from = (size_t)(z * ny + first) * nx + x; v.sky[to] = v.sky[from]; v.open[to] = v.open[from]; }
+  }
   f = fopen(av[2], "wb"); for (size_t i = 0; i < (size_t)nx * ny * nz; i++) { float s = sqrtf(fminf(1, v.sky[i])); unsigned char w[2] = {(unsigned char)(fminf(1, v.open[i]) * 255 + 0.5f), (unsigned char)(s * 255 + 0.5f)}; fwrite(w, 1, 2, f); } fclose(f);
   return 0;
 }

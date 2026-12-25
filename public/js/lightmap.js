@@ -1,5 +1,5 @@
 // Baked light (q316). A map can come with a light volume: worked out ahead of time by tools/lightmap_bake.c, it holds, for every
-// 15 cm of air, how open that spot is (corners, under furniture, along walls) and how much daylight reaches it through the windows
+// 15 cm of air (50 cm on the container terminal, which is thirty times the villa), how open that spot is (corners, under furniture, along walls) and how much daylight reaches it through the windows
 // after bouncing round the rooms. Every lit surface looks its own spot up once per pixel, a little way out from its face, so walls,
 // furniture, people and what you hold all sit in the same light and nothing needs its own shadow picture.
 // A map without one is drawn as before. This must run before any material is made.
@@ -23,11 +23,11 @@ try { BAKED.off = /[?&]nobake=1/.test(location.search); } catch (e) { }
   C.lights_pars_begin = `uniform mediump sampler3D blVol; uniform vec3 blMin; uniform vec3 blSize; uniform vec3 blAmt;\n` + C.lights_pars_begin;
   // (blN: some of a model's faces, the villa's ceilings, are wound to face away from the room: always look up the side you see)
   // (blE: it fades out over the last metre to the box's sides and top, not its bottom: the lowest floor lies near that)
-  // blAmt: x corner shading, y how much daylight matters (day, dusk, night), z spare
+  // blAmt: x corner shading, y how much daylight matters (day, dusk, night), z how far out from a face it looks (a little over one cell)
   C.lights_fragment_end += `
 if ( blAmt.x > 0.0 ) {
 	vec3 blN = dot( geometryNormal, geometryViewDir ) < - 0.02 ? - geometryNormal : geometryNormal;
-	vec3 blP = cameraPosition + ( vec4( geometryPosition + blN * 0.16, 0.0 ) * viewMatrix ).xyz - blMin;
+	vec3 blP = cameraPosition + ( vec4( geometryPosition + blN * blAmt.z, 0.0 ) * viewMatrix ).xyz - blMin;
 	vec3 blE = vec3( min( blP.x, blSize.x - blP.x ), blSize.y - blP.y, min( blP.z, blSize.z - blP.z ) );
 	float blF = clamp( min( blE.x, min( blE.y, blE.z ) ), 0.0, 1.0 );
 	if ( blF > 0.0 ) {
@@ -46,13 +46,14 @@ if ( blAmt.x > 0.0 ) {
 }
 
 const DAYLIGHT = { day: 1, dusk: 0.75, night: 0.4 };
-let tod = 'day', look = [false, false], gen = 0, mats = null;
+let tod = 'day', look = [false, false], gen = 0, mats = null, out = 0.16;
 // how strong it is now: the time of day, a power cut, the goggles
 function apply() {
   const on = BAKED.on && !BAKED.off, [night, nvg] = look;
-  AMT.set(on ? (nvg ? 0.8 : 1) : 0, on ? (night || nvg ? 0.3 : DAYLIGHT[tod] ?? 0.75) : 0, 0);
-  // the simple dark strips along walls and smudges under furniture stand down where the real thing is
-  if (mats) for (const k of ['ao', 'aoBlob']) if (mats[k]) mats[k].visible = !on;
+  AMT.set(on ? (nvg ? 0.8 : 1) : 0, on ? (night || nvg ? 0.3 : DAYLIGHT[tod] ?? 0.75) : 0, out);
+  // the simple dark strips along walls and smudges under furniture stand down where the real thing is; with big cells (the
+  // terminal) they stay, as the baked light is too soft to draw the line where a wall meets the floor
+  if (mats) for (const k of ['ao', 'aoBlob']) if (mats[k]) mats[k].visible = !on || out > 0.3;
 }
 export function bakedLook(night, nvg) { look = [!!night, !!nvg]; apply(); }
 export function bakedToggle() { BAKED.off = !BAKED.off; apply(); return !BAKED.off; }
@@ -62,5 +63,5 @@ export async function bakedLoad(v, t, M) {
   const r = await fetch(v.url); if (!r.ok) throw new Error('light volume ' + r.status);
   const d = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   if (g !== gen) return; if (d.length !== v.n[0] * v.n[1] * v.n[2] * 2) throw new Error('light volume size ' + d.length);
-  setup(d, ...v.n); MIN.fromArray(v.min); SIZE.fromArray(v.n).multiplyScalar(v.cell); BAKED.on = true; apply();
+  setup(d, ...v.n); MIN.fromArray(v.min); SIZE.fromArray(v.n).multiplyScalar(v.cell); out = v.cell * 1.067; BAKED.on = true; apply();
 }
