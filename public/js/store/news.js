@@ -20,7 +20,7 @@ export const NEWS = [
   { from: mapsOut, to: T('2027-01-31T00:00:00-05:00'), head: 'OUT NOW: THREE NEW MISSIONS', text: 'The stadium, the winery and the bank are in the full game.', imgs: ['stadium', 'winery', 'bank'] },
   // q265: answers to the first in-game feedback (it reaches us with no name, so the board is where we answer); it carries the
   // Discord button until it ends, then JOIN US ON DISCORD comes back
-  { to: T('2027-01-31T00:00:00-05:00'), head: 'YOU ASKED, WE ANSWERED', text: 'Any finished run now opens the next mission, and after 3 tries you can skip one. Non-lethal: Assault\'s shotgun, over your shoulder. School map and story: noted. Want a reply? Ask on Discord.', btn: ['JOIN THE DISCORD', 'link:discord'] },
+  { to: T('2027-01-31T00:00:00-05:00'), head: 'YOU ASKED, WE ANSWERED', text: 'The full game now opens every mission from the start: play them in any order. Non-lethal: Assault\'s shotgun, over your shoulder. School map and story: noted. Want a reply? Ask on Discord.', btn: ['JOIN THE DISCORD', 'link:discord'] },
   { from: T('2027-01-31T00:00:00-05:00'), head: 'JOIN US ON DISCORD', text: 'Get help, report bugs, suggest features and find a squad.', btn: ['JOIN THE DISCORD', 'link:discord'] },
   { to: T('2027-03-31T00:00:00-04:00'), head: 'PLEASE LEAVE A REVIEW', text: "Even if you're only playing the demo, a review on the Meta store helps more than you'd think. We're a small team with big ambitions, and every review gets read." , btn: ['REVIEW ON THE META STORE', 'link:store'] },
   { from: upgradeEnds, to: T('2027-01-31T00:00:00-05:00'), head: 'COMING THROUGH THE HOLIDAYS', text: 'Better physics, graphics and animations on every map.' },

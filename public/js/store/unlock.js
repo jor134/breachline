@@ -117,7 +117,7 @@ export function makeUnlock() {
   U.canSkip = id => (U.fails[id] || 0) >= STORE.skipAfter;
   U.skip = id => { U.skips.add(id); put('bl_skips', JSON.stringify([...U.skips])); };
   // the mission that must be cleared first ('' when none): the nearest released one before it in the order
-  U.needs = id => { const o = STORE.order, i = o.indexOf(id); if (i <= 0 || U.dev) return '';
+  U.needs = id => { const o = STORE.order, i = o.indexOf(id); if (!STORE.chain || i <= 0 || U.dev) return '';
     for (let k = i - 1; k >= 0; k--) { const p = o[k]; if (MAPS[p] && !MAPS[p].test) return U.cleared(p) ? '' : p; } return ''; };
   // q278: the mansion was the first mission until the villa took its place; a player who cleared it keeps his place in the chain
   U.cleared = p => U.prog.has(p) || U.skips.has(p) || (p === 'villa' && U.prog.has('mansion'));
