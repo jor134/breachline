@@ -271,6 +271,8 @@ const yAt = (f, x, z) => {
   let best = s[0][0]; for (const [h] of s) if (Math.abs(h - f * H) < Math.abs(best - f * H)) best = h; return best;
 };
 export default {
+  // (q316: its baked light: tools/lightmap_bake.sh villa)
+  light: { url: 'models/villa/light.bin', min: [-1, -3.45, -9], n: [178, 72, 211], cell: 0.15 },
   id: 'villa', name: 'VILLA', op: 'Operation SEA GLASS', intro: 'media/intro_villa_v2.mp4', H, DOOR_H, YARD, navR: 0.2, layers: 3, layerFloor: [-1, 0, 1], maxDrop: 1.2, tods: ['day', 'dusk', 'night'],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, veg: VEG, counts: { s: 12, c: 6, b: 3 }, time: 840,

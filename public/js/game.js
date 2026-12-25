@@ -3,12 +3,13 @@ import { mergeStatic } from './merge.js';
 import { packReset, packScan, packSync, packShow, packDue, nearOnly, singlePass, packStats } from './drawpack.js';
 import { storeyCuts, storeysReset, storeysCollect, storeysHide, storeysShow, storeyStats } from './storeys.js';
 import * as THREE from '../vendor/three.module.min.js';
-import { buildWorld, label, freeUnused } from './gfx.js';
+import { buildWorld, label, freeUnused, MATS } from './gfx.js';
 import { Human, Officer, Bomb, Body, NEAR, RIG, GOG, SELF_BACK, GROUND, SUPP, GUN_LOD, setSuppressor, makeRifle, makePistol, makeMag, makeTool, makeNade } from './actors.js';
 import { loadCar, loadParkedCars } from './car.js';
 import { setEnvInside } from './mats.js';
 import { gfxMode, gfxLabel, toggleGfx, applyGfx } from './store/gfxmode.js';
 import { DBG } from './store/debug.js';
+import { BAKED, bakedLoad, bakedLook, bakedToggle } from './lightmap.js';
 // motion-captured movement: the debug switch in SETTINGS
 import { MOCAP } from './mocap.js';
 // the news bulletin on the welcome menu
@@ -226,7 +227,7 @@ function loadMap(id, tod, force) {
   applyGfx(world, renderer); for (const t of [2000, 4000, 12000]) later(() => applyGfx(world, renderer), t);   // glass that arrives with the map's models
   renderer.shadowMap.needsUpdate = true; prewarm(gen); later(() => prewarm(gen), 4000); later(() => prewarm(gen), 12000);   // again once the models have arrived
   storeysReset(M); packReset(scene);
-  const jobs = [];
+  const jobs = [bakedLoad(M.light, T, MATS).catch(e => console.warn('baked light not loaded', e))];
   if (!Q.get('lite')) {   // ?lite=1 skips the heavy models (used by the automated tests)
     const keep = m => { if (!m || gen !== mapGen) { if (m) scene.remove(m); return; } if (m.isMesh) m.castShadow = m.receiveShadow = true; extras.push(m); renderer.shadowMap.needsUpdate = true; };
     if (M.veg) jobs.push(loadVegetation(scene, M).then(v => keep(v && v.mesh)).catch(e => console.warn('vegetation not loaded', e)));
@@ -251,7 +252,7 @@ const GPU_TEX = new Set();
 function warmAll(gen) {
   prewarm(gen);
   const p = renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera));
-  return Promise.resolve(p).catch(() => { }).then(() => { if (gen !== mapGen) return; const seen = new Set();
+  return Promise.resolve(p).catch(() => { }).then(() => { if (gen !== mapGen) return; const seen = new Set([BAKED.tex]);
     scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k in m) { const t = m[k]; if (t && t.isTexture && !seen.has(t)) { seen.add(t); try { renderer.initTexture(t); } catch (e) { } } } });
     // and everything uploaded for earlier maps that nothing in this one uses comes off the GPU (people, props and maps from before:
     // they used to stay, about 100 MB after a few missions, until the headset ran out and new textures came out white). Anything
@@ -647,7 +648,7 @@ const nearLaptop = (p, d) => !!M.laptop && !M.training && Math.hypot(p.x - M.lap
 const camsOpen = () => S.camsOn || M.training || !M.laptop;
 const nearBreaker = (p, d) => !!M.breaker && Math.hypot(p.x - M.breaker.x, p.y - M.breaker.y, p.z - M.breaker.z) < d;
 const lookFog = { c: new THREE.Color(), bg: new THREE.Color(), d: 0, on: false };   // the scene's own fog, for smoke to thicken without re-running the whole look
-const applyLook = () => { GOG.night = S.night; world.look(S.night, S.nvg, S.wx); weather.set(S.wx, S.night, S.nvg); nvgMask.visible = S.nvg; irLamp.intensity = S.nvg ? (S.night ? 3.2 : 1.2) : 0; lookFog.on = false; };
+const applyLook = () => { GOG.night = S.night; world.look(S.night, S.nvg, S.wx); bakedLook(S.night, S.nvg); weather.set(S.wx, S.night, S.nvg); nvgMask.visible = S.nvg; irLamp.intensity = S.nvg ? (S.night ? 3.2 : 1.2) : 0; lookFog.on = false; };
 function toggleNVG() { if (nvgFlip.busy()) return; const on = !S.nvg; sfx.nvg(on); nvgFlip.start(on); }   // the goggles flip down / up (js/store/nvgflip.js)
 function hint(x, y, z, text) { if (S.now - S.hintT < 1.2) return; S.hintT = S.now; sayAt(x, y, z, text, '#ffd060'); sfx.beep(null, 300); }
 // wounds: a leg hit slows you, an arm hit shakes your aim; a body diagram shows where you were hit
@@ -1122,7 +1123,7 @@ function showSettings() {
   const c = storeUI.callsign ? storeUI.callsign() : nameIn.value;
   panel.draw('SETTINGS', 'Callsign ' + c + (storeUI.edition ? '   ·   ' + storeUI.edition() : ''), ['Your callsign is what other players see.', 'Voice chat: ' + (voice.on ? (voice.mic ? 'on' : 'on, the microphone is not allowed yet') : 'off') + '.', 'Point at a button and pull the trigger.'],
     [['CALLSIGN: ' + String(c).split('-')[0], 'st:word'], ['NUMBER: ' + (String(c).split('-')[1] || ''), 'st:num'], [voice.on && !voice.mic ? 'VOICE CHAT: ALLOW MIC' : 'VOICE CHAT: ' + (voice.on ? 'ON' : 'OFF'), 'st:voice'], ['MUSIC: ' + (S.music === false ? 'OFF' : 'ON'), 'st:music'],
-      ['SUPPRESSOR: ' + (SUPP.on ? 'ON' : 'OFF'), 'supp'], [gfxLabel(), 'gfx'], ...(DBG.on ? [['MOVEMENT: ' + (MOCAP.off ? 'CLASSIC' : 'RECORDED'), 'set:mocap']] : []), ...(S.mode === 'vr' && !inMenu ? [['BODY FIT', 'fit:open']] : []), ...(!inMenu ? [['TUTORIAL', 'st:tut']] : []), ['CREDITS', 'st:credits:0'], ['STORE CHECK', 'st:check'], ['BACK', 'set:back']]);
+      ['SUPPRESSOR: ' + (SUPP.on ? 'ON' : 'OFF'), 'supp'], [gfxLabel(), 'gfx'], ...(DBG.on ? [['MOVEMENT: ' + (MOCAP.off ? 'CLASSIC' : 'RECORDED'), 'set:mocap'], ...(BAKED.on ? [['BAKED LIGHT: ' + (BAKED.off ? 'OFF' : 'ON'), 'set:baked']] : [])] : []), ...(S.mode === 'vr' && !inMenu ? [['BODY FIT', 'fit:open']] : []), ...(!inMenu ? [['TUTORIAL', 'st:tut']] : []), ['CREDITS', 'st:credits:0'], ['STORE CHECK', 'st:check'], ['BACK', 'set:back']]);
 }
 function pickMission(id) {
   sfx.click(); S.nextMap = id; S.bstep = 'opts'; if (S.khPick) khFetch(id); showLobbyPanel();
@@ -1273,6 +1274,7 @@ function tryPanel(o, d) {
   if (act === 'set:open') { sfx.click(); showSettings(); return true; }
   // debug: the motion-captured walk or the old hand-made one, to compare (js/mocap.js)
   if (act === 'set:mocap') { sfx.click(); MOCAP.set(MOCAP.off); showSettings(); return true; }
+  if (act === 'set:baked') { sfx.click(); bakedToggle(); showSettings(); return true; }
   if (act === 'set:back') { sfx.click(); if (S.menu) toggleMenu(true); else { S.panel = 'lobby'; S.bstep = 'menu'; showLobbyPanel(); } return true; }
   if (act === 'bpage') { sfx.click(); S.bpage = (S.bpage | 0) + 1; showLobbyPanel(); return true; }
   if (act === 'end') { net.send({ t: 'end' }); toggleMenu(false); return true; }
@@ -2337,10 +2339,10 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q315';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q316';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
 setTimeout(checkBuild, 3000);
-window.__bl = { packSync, packShow, packStats, packTick, storeysHide, storeysShow, storeyStats, storeyPeople, propPose, handOnGun, slungGear, loading, loadScr, introOn, TEST, chainReport, rig, ragEvent, dragPins, downPt, fbAct, toggleMenu, buttSwing, buttPoint, grab, pinRing, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
+window.__bl = { BAKED, bakedToggle, bakedLook, mapExtras: () => extras, packSync, packShow, packStats, packTick, storeysHide, storeysShow, storeyStats, storeyPeople, propPose, handOnGun, slungGear, loading, loadScr, introOn, TEST, chainReport, rig, ragEvent, dragPins, downPt, fbAct, toggleMenu, buttSwing, buttPoint, grab, pinRing, wrist, wBtn, perkSlot, tech, SG, perf, storeUI, voice, drawBody, sfx, marks, headAt: () => [head.pos.x, head.pos.y, head.pos.z, head.fwd.x, head.fwd.y, head.fwd.z], onEvent: e => onEvent(e), panelAct: a => { const pr = panel.probe; panel.probe = () => a; try { return tryPanel(v1.set(0, 0, 0), v2.set(0, 0, -1)); } finally { panel.probe = pr; } }, onMsg: m => onMsg(m), cycleMap: () => cycleMap(), showLobbyPanel: () => showLobbyPanel(), toggleMenu, goHome, ropes, ED, openEditor, get wheel() { return wheel; }, rifleMesh: guns.rifle.mesh, coach, tut, OW, orderTag, orderMark, showFit, fitStep, tryPanel, HOLSTER_ROT, camera, myBody, loadMap, get level() { return level; }, get M() { return M; }, get world() { return world; }, dcam, zoneFor, breaker, weather, initTouch, useMed, S, hands, guns, net, rig, camera, head, panel, renderer, begin, connect, keys, deskKey, bodyPt, HOLSTER, myBody, toggleMenu, toggleNVG, wheel, THREE, setMouse: v => { mouseL = v; } };
 if (Q.get('auto')) { connect(true); begin(Q.get('auto') === 'touch' ? 'desktop' : Q.get('auto')); if (Q.get('auto') === 'touch') initTouch(); }

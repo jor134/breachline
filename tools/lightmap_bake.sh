@@ -1,0 +1,13 @@
+#!/bin/bash
+# Bakes a map's light volume (public/js/lightmap.js) from the running game. Do it again whenever the map's walls or furniture move.
+# tools/lightmap_bake.sh villa public/models/villa/light.bin -1 -3.45 -9 178 72 211 0.15
+#   map, output, the box's low corner x y z, cells along x y z, cell size; the same numbers go in the map's `light`
+set -e
+cd "$(dirname "$0")/.."
+T=$(mktemp -d); X=$(python3 -c "print([$3-24, $5-22, $3+$6*$9+20, $5+$8*$9+31])")
+sed "s/__MAP__/$1/;s/__WAIT__/60000/;s/__RANGE__/$X/" tools/lightmap_export.js > "$T/ex.js"
+(cd public && exec python3 -m http.server 8765 >/dev/null 2>&1) & S=$!; trap 'kill $S' EXIT; sleep 1
+BL_Q0='x=1&' python3 test/vr.py "$T/ex.js" "$T/p.png" | head -4
+gcc -O3 -march=native -ffast-math -pthread tools/lightmap_bake.c -o "$T/bake" -lm
+"$T/bake" /tmp/shot-geo.png "$T/v.raw" $3 $4 $5 $6 $7 $8 $9 160
+gzip -9 -n -c "$T/v.raw" > "$2"; ls -la "$2"
