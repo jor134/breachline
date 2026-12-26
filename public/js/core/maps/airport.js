@@ -172,6 +172,8 @@ function extra({ boxes }) {
   for (const c of PARKED) { const b = carBox(c); box('pcar', b.x0, b.x1, 0, b.h, b.z0, b.z1); }
 }
 export default {
+  // (q322: its baked light: tools/lightmap_bake.sh airport, 30 cm cells, reach 2.6 m: the terminal, the forecourt, the apron between and the hangar)
+  light: { url: 'models/airport/light.bin', min: [-4, -0.3, -67], n: [214, 56, 478], cell: 0.3, strips: true },
   id: 'airport', name: 'AIRPORT', op: 'Operation TAILWIND', intro: 'media/intro_airport.mp4', H, DOOR_H, YARD, layers: 2, layerFloor: [0, 1], tods: ['day', 'night'],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvt: HVT, veg: null, counts: { s: 17, c: 8, b: 3 }, time: 1080, patrolMax: 26,

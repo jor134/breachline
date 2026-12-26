@@ -13,6 +13,10 @@ typedef struct { float lo[3], hi[3]; int a, n; } Node;
 static Tri *T; static float *C; static int *I, NT, NN; static Node *N;
 #define THREADS 2
 static float REACH = 1.2f;
+// a tower's empty middle can be left out: above world height SPLIT the volume carries on GAPM metres higher (env BL_GAP="split metres")
+static float SPLIT = 1e9f, GAPM = 0;
+static float up(float y) { return y > SPLIT ? y + GAPM : y; }
+static float down(float y) { return y > SPLIT + GAPM ? y - GAPM : fminf(y, SPLIT - 1e-3f); }
 #define FAR 60.f
 #define ALBEDO 0.55f
 static void grow(Node *n, int t) {
@@ -81,10 +85,10 @@ typedef struct { float o[3], c; int n[3]; float *sky; float *open; } Vol;
 static float *D; static int ND;
 static float samp(const Vol *v, const float *p) {
   int i[3];
-  for (int k = 0; k < 3; k++) { i[k] = (int)floorf((p[k] - v->o[k]) / v->c); if (i[k] < 0) i[k] = 0; if (i[k] >= v->n[k]) i[k] = v->n[k] - 1; }
+  for (int k = 0; k < 3; k++) { i[k] = (int)floorf(((k == 1 ? down(p[k]) : p[k]) - v->o[k]) / v->c); if (i[k] < 0) i[k] = 0; if (i[k] >= v->n[k]) i[k] = v->n[k] - 1; }
   return v->sky[(i[2] * v->n[1] + i[1]) * v->n[0] + i[0]];
 }
-static int inside(const Vol *v, const float *p) { for (int k = 0; k < 3; k++) if (p[k] < v->o[k] || p[k] > v->o[k] + v->c * v->n[k]) return 0; return 1; }
+static int inside(const Vol *v, const float *q) { if (q[1] > SPLIT && q[1] < SPLIT + GAPM) return 0; float p[3] = {q[0], down(q[1]), q[2]}; for (int k = 0; k < 3; k++) if (p[k] < v->o[k] || p[k] > v->o[k] + v->c * v->n[k]) return 0; return 1; }
 typedef struct { Vol *out; const Vol *prev; int id; } Job;
 static int nextz; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static void *work(void *arg) {
@@ -92,7 +96,7 @@ static void *work(void *arg) {
   for (;;) {
     pthread_mutex_lock(&mu); int z = nextz++; pthread_mutex_unlock(&mu); if (z >= v->n[2]) return 0;
     for (int y = 0; y < v->n[1]; y++) for (int x = 0; x < v->n[0]; x++) {
-      float p[3] = {v->o[0] + (x + 0.5f) * v->c, v->o[1] + (y + 0.5f) * v->c, v->o[2] + (z + 0.5f) * v->c}; double op = 0, sk = 0;
+      float p[3] = {v->o[0] + (x + 0.5f) * v->c, up(v->o[1] + (y + 0.5f) * v->c), v->o[2] + (z + 0.5f) * v->c}; double op = 0, sk = 0;
       for (int i = 0; i < ND; i++) {
         const float *d = D + i * 3; float t = hit(p, d, FAR); op += t >= REACH ? 1 : t / REACH;
         if (t >= FAR) sk += d[1] > 0 ? 0.75 + 0.25 * d[1] : 0.3;
@@ -107,6 +111,7 @@ static void dirs(int n) { ND = n; D = realloc(D, n * 12); for (int i = 0; i < n;
 static Vol mk(const float *o, float c, int a, int b, int d) { Vol v = {{o[0], o[1], o[2]}, c, {a, b, d}, 0, 0}; size_t s = (size_t)a * b * d * 4; v.sky = calloc(1, s); v.open = calloc(1, s); return v; }
 int main(int ac, char **av) {
   if (ac > 11) REACH = atof(av[11]);
+  if (getenv("BL_GAP")) sscanf(getenv("BL_GAP"), "%f %f", &SPLIT, &GAPM);
   FILE *f = fopen(av[1], "rb"); fseek(f, 0, SEEK_END); long L = ftell(f); rewind(f); NT = L / 36; float *q = malloc(L); if (fread(q, 1, L, f) != (size_t)L) return 1; fclose(f);
   T = malloc(NT * sizeof(Tri)); C = malloc(NT * 12); I = malloc(NT * 4); N = malloc(NT * 2 * sizeof(Node));
   for (int i = 0; i < NT; i++) { float *p = q + i * 9; for (int k = 0; k < 3; k++) { T[i].v0[k] = p[k]; T[i].e1[k] = p[3 + k] - p[k]; T[i].e2[k] = p[6 + k] - p[k]; C[i * 3 + k] = (p[k] + p[3 + k] + p[6 + k]) / 3; } I[i] = i; }
@@ -127,7 +132,7 @@ int main(int ac, char **av) {
     float bx[6];
     for (int i = 0; i < 6; i++) bx[i] = atof(av[13 + i]);
     for (int z = 0; z < nz; z++) for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++) {
-      float p[3] = {o[0] + (x + 0.5f) * c, o[1] + (y + 0.5f) * c, o[2] + (z + 0.5f) * c}; size_t k = (size_t)(z * ny + y) * nx + x;
+      float p[3] = {o[0] + (x + 0.5f) * c, up(o[1] + (y + 0.5f) * c), o[2] + (z + 0.5f) * c}; size_t k = (size_t)(z * ny + y) * nx + x;
       if (p[0] > bx[0] && p[0] < bx[1] && p[1] > bx[2] && p[1] < bx[3] && p[2] > bx[4] && p[2] < bx[5]) v.open[k] = fmaxf(v.open[k], 0.5f);
     }
   }

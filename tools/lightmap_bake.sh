@@ -3,6 +3,8 @@
 # tools/lightmap_bake.sh villa public/models/villa/light.bin -1 -3.45 -9 178 72 211 0.15 1.2 -3.2
 # tools/lightmap_bake.sh terminal public/models/terminal/light.bin -8 -0.5 -37 336 50 242 0.5 2.6 0
 # tools/lightmap_bake.sh grandprix public/models/grandprix/light.bin -10 -0.3 -15.4 430 44 280 0.2 2.4 0 13 18 0.2 3.4 14.2 15.95
+# tools/lightmap_bake.sh airport public/models/airport/light.bin -4 -0.3 -67 214 56 478 0.3 2.6 0
+# BL_GAP='9 51.6' tools/lightmap_bake.sh casino public/models/casino/light.bin -2 -0.3 -2 254 73 260 0.3 2.6 0   (a tower: above 9 m, 51.6 m of it are left out)
 #   map, output, the box's low corner x y z, cells along x y z, cell size (the same numbers go in the map's `light`), and how far
 #   away a surface still shades its neighbour (1.2 m), and the height of the lowest floor,
 #   and for an open stair the box it stands in (x0 x1 y0 y1 z0 z1)

@@ -14,22 +14,26 @@ const setup = (d, x, y, z) => {
   TEX.minFilter = TEX.magFilter = THREE.LinearFilter; TEX.wrapS = TEX.wrapT = TEX.wrapR = THREE.ClampToEdgeWrapping; TEX.unpackAlignment = 1; TEX.generateMipmaps = false; TEX.needsUpdate = true;
 };
 setup(new Uint8Array([255, 255]), 1, 1, 1);
-const MIN = shared(new THREE.Vector3()), SIZE = shared(new THREE.Vector3(1, 1, 1)), AMT = shared(new THREE.Vector3());
+const MIN = shared(new THREE.Vector3()), SIZE = shared(new THREE.Vector3(1, 1, 1)), AMT = shared(new THREE.Vector3()), GAP = shared(new THREE.Vector2(1e6, 0));
 export const BAKED = { on: false, off: false, tex: TEX };
 try { BAKED.off = /[?&]nobake=1/.test(location.search); } catch (e) { }
 
 {
   const C = THREE.ShaderChunk;
-  C.lights_pars_begin = `uniform mediump sampler3D blVol; uniform vec3 blMin; uniform vec3 blSize; uniform vec3 blAmt;\n` + C.lights_pars_begin;
+  C.lights_pars_begin = `uniform mediump sampler3D blVol; uniform vec3 blMin; uniform vec3 blSize; uniform vec3 blAmt; uniform vec2 blGap;\n` + C.lights_pars_begin;
   // (blN: some of a model's faces, the villa's ceilings, are wound to face away from the room: always look up the side you see)
   // (blE: it fades out over the last metre to the box's sides and top, not its bottom: the lowest floor lies near that)
   // blAmt: x corner shading, y how much daylight matters (day, dusk, night), z how far out from a face it looks (a little over one cell)
+  // blGap: a tower's empty middle is left out of the volume (the casino, between its roof and the suites): above height x, y metres are skipped
   C.lights_fragment_end += `
 if ( blAmt.x > 0.0 ) {
 	vec3 blN = dot( geometryNormal, geometryViewDir ) < - 0.02 ? - geometryNormal : geometryNormal;
 	vec3 blP = cameraPosition + ( vec4( geometryPosition + blN * blAmt.z, 0.0 ) * viewMatrix ).xyz - blMin;
+	float blG = 1.0;
+	if ( blP.y > blGap.x ) { blP.y -= blGap.y; blG = clamp( ( blP.y - blGap.x ) * 4.0, 0.0, 1.0 ); }
+	else blG = clamp( blGap.x - blP.y, 0.0, 1.0 );
 	vec3 blE = vec3( min( blP.x, blSize.x - blP.x ), blSize.y - blP.y, min( blP.z, blSize.z - blP.z ) );
-	float blF = clamp( min( blE.x, min( blE.y, blE.z ) ), 0.0, 1.0 );
+	float blF = blG * clamp( min( blE.x, min( blE.y, blE.z ) ), 0.0, 1.0 );
 	if ( blF > 0.0 ) {
 		vec2 blL = texture( blVol, blP / blSize ).rg;
 		float blA = smoothstep( 0.12, 0.72, blL.r );
@@ -42,7 +46,7 @@ if ( blAmt.x > 0.0 ) {
 	}
 }
 `;
-  for (const k of ['lambert', 'phong', 'standard', 'physical', 'toon']) if (THREE.ShaderLib[k]) Object.assign(THREE.ShaderLib[k].uniforms, { blVol: { value: TEX }, blMin: { value: MIN }, blSize: { value: SIZE }, blAmt: { value: AMT } });
+  for (const k of ['lambert', 'phong', 'standard', 'physical', 'toon']) if (THREE.ShaderLib[k]) Object.assign(THREE.ShaderLib[k].uniforms, { blVol: { value: TEX }, blMin: { value: MIN }, blSize: { value: SIZE }, blAmt: { value: AMT }, blGap: { value: GAP } });
 }
 
 const DAYLIGHT = { day: 1, dusk: 0.75, night: 0.4 };
@@ -57,11 +61,11 @@ function apply() {
 }
 export function bakedLook(night, nvg) { look = [!!night, !!nvg]; apply(); }
 export function bakedToggle() { BAKED.off = !BAKED.off; apply(); return !BAKED.off; }
-// v: { url, min: [x, y, z], n: [x, y, z], cell, strips }, or nothing for a map without one
+// v: { url, min: [x, y, z], n: [x, y, z], cell, strips, gap: [height above min, metres left out] }, or nothing for a map without one
 export async function bakedLoad(v, t, M) {
   const g = ++gen; BAKED.on = false; tod = t; mats = M; apply(); if (!v) return;
   const r = await fetch(v.url); if (!r.ok) throw new Error('light volume ' + r.status);
   const d = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   if (g !== gen) return; if (d.length !== v.n[0] * v.n[1] * v.n[2] * 2) throw new Error('light volume size ' + d.length);
-  setup(d, ...v.n); MIN.fromArray(v.min); SIZE.fromArray(v.n).multiplyScalar(v.cell); out = v.cell * 1.067; strips = !!v.strips; BAKED.on = true; apply();
+  setup(d, ...v.n); MIN.fromArray(v.min); SIZE.fromArray(v.n).multiplyScalar(v.cell); out = v.cell * 1.067; strips = !!v.strips; GAP.fromArray(v.gap || [1e6, 0]); BAKED.on = true; apply();
 }

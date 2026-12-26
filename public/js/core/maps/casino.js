@@ -239,6 +239,8 @@ function extra({ boxes, addDoor }) {
 }
 const yAt = (f, x, z) => f > RF ? HELI.y : f * H;
 export default {
+  // (q322: its baked light: tools/lightmap_bake.sh casino, 30 cm cells, reach 2.6 m: the podium, then the suites and the tower roof; the 51.6 m between are left out)
+  light: { url: 'models/casino/light.bin', min: [-2, -0.3, -2], n: [254, 73, 260], cell: 0.3, strips: true, gap: [9.3, 51.6] },
   id: 'casino', name: 'CASINO TOWER', op: 'Operation HIGH ROLLER', intro: 'media/intro_casino.mp4', H, DOOR_H, YARD, layers: 6, layerFloor: [0, 1, 2, FS, RF, RF + 1], maxDrop: 3, tods: ['dusk', 'night'],
   spawn: SPAWN, spawnY: HELI.y, fly: FLY, exit: EXIT, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvts: HVTS, veg: null, counts: { s: 22, c: 10, b: 2 }, time: 1320, patrolMax: 18,
