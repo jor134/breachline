@@ -526,6 +526,12 @@ await t('training: SHOUT BEFORE YOU SHOOT: the verdicts, one gives up and one fi
   run(6); assert.ok(s.npcs.every(n => n.st === 'g' && n.armed), 'both back'); s.pose(1, { h: [27, 1.65, 22.6, 0, 0, 0, 1] }); s.events = []; s.t += 2; s.shout(1); const c = s.npcs.find(n => n.st === 's'); at(c); assert.deepEqual(ks(), ['gaveup']);
   run(11); assert.ok(ks().includes('slow'), 'waiting too long is said too');
 });
+await t('missions: an unjustified hit tells the shooter once, and matches the score; not in KILL HOUSE, not for a fair shot', () => {
+  const s = new Sim('villa'); s.addPlayer(1, 'A'); s.start(4, false, 'clear', 'villa'); const p = s.players.get(1), S = s.npcs.filter(n => n.kind === 's'), ks = () => s.events.filter(e => e.e === 'unjust').map(e => e.k);
+  s.events = []; S[0].st = 'g'; s.hitNpc(S[0], 10, p, 'torso'); s.hitNpc(S[0], 10, p, 'torso'); assert.deepEqual(ks(), ['early']); S[1].st = 'k'; s.hitNpc(S[1], 10, p, 'torso'); S[2].st = 'c'; s.hitNpc(S[2], 10, p, 'torso'); S[3].st = 'i'; s.hitNpc(S[3], 10, p, 'torso');
+  assert.deepEqual(ks(), ['early', 'gaveup', 'down']); assert.equal(s.log.unauth, 1); assert.equal(s.log.execution, 2);
+  s.events = []; s.kh = true; S[4].st = 'g'; s.hitNpc(S[4], 10, p, 'torso'); assert.deepEqual(ks(), []);
+});
 await t('bots: three fill a solo squad, two with a friend, a joiner takes a bot place, none in training; rooms count humans', async () => {
   const s = new Sim('mansion'); s.addPlayer(1, 'A'); s.start(3, false, 'clear', 'mansion');
   assert.equal(s.bots().length, 3); assert.deepEqual(s.bots().map(p => p.name), ['ALPHA', 'BRAVO', 'CHARLIE']);

@@ -227,19 +227,22 @@ export class Sim {
     if (this.t - (p.lastButt || -9) < 0.6 || n.st === 'd' || !this.near(p, n.x, n.y, n.z, 2.0)) return; p.lastButt = this.t;
     this.ev({ e: 'butt', n: n.id, p: id }); this.noise(n.x, n.z, 6, p);
     if (n.kind === 'c') { this.log.civStruck = (this.log.civStruck || 0) + 1; this.ev({ e: 'hit', n: n.id, dead: false, ll: 1 }); return; }
-    if (n.st === 's' || n.st === 'k' || n.st === 'u' || n.st === 'i' || n.st === 'j') { if (n.st === 's' || n.st === 'k' || n.st === 'u') this.log.unauth++; this.ev({ e: 'hit', n: n.id, dead: false, ll: 1 }); return; }
+    if (n.st === 's' || n.st === 'k' || n.st === 'u' || n.st === 'i' || n.st === 'j') { if (n.st === 's' || n.st === 'k' || n.st === 'u') { this.log.unauth++; this.verdict(n, p, 'struck'); } this.ev({ e: 'hit', n: n.id, dead: false, ll: 1 }); return; }
     const dazed = n.stun > 0; if (n.shield) this.unshield(n, 'shot');
     n.exec = null; this.ev({ e: 'hit', n: n.id, dead: false, ll: 1 });
     if (dazed && !this.kh) this.surrender(n); else n.stun = Math.max(n.stun || 0, Sim.BUTT_STUN);
   }
   spheres(n) { if (n.st === 'i' || n.st === 'j') return [[n.x, n.y + 0.2, n.z, 0.28, 'torso']]; const k = KNEEL[n.st] || n.crouch ? 0.62 : n.st === 'x' ? 0.93 : 1; return [[n.x, n.y + 1.62 * k, n.z, 0.13, 'head'], [n.x, n.y + 1.32 * k, n.z, 0.2, 'torso'], [n.x, n.y + 1.02 * k, n.z, 0.2, 'torso'], [n.x, n.y + 0.55 * k, n.z, 0.18, 'legs']]; }
+  // q320: the shooter is told at once why a hit costs points, from the same check that takes them (once per suspect). Not in KILL
+  // HOUSE, where shooting on sight is the rule.
+  verdict(n, p, k) { if (!this.kh && p && !p.bot) this.ev({ e: 'unjust', n: n.id, p: p.id, k }); }
   hitNpc(n, dmg, p, part) {
     if (n.drill) return this.drillHit(n, p, part);
     n.hp -= dmg; const dead = n.hp <= 0;
     if (n.kind === 'c') { if (!n.flagged) { n.flagged = true; this.log.civHit++; } if (dead) { n.st = 'd'; this.log.civKilled++; } this.ev({ e: 'hit', n: n.id, dead }); return; }
     const justified = n.st === 'c', wasDown = n.st === 'i' || n.st === 'j';
     if (n.shield) { n.exec = null; this.unshield(n, 'shot'); }   // hit anywhere, he lets her go
-    if (!justified && !n.flagged) { n.flagged = true; if (n.st === 's' || n.st === 'k' || n.st === 'u' || wasDown) this.log.execution++; else this.log.unauth++; }
+    if (!justified && !n.flagged) { n.flagged = true; const gave = n.st === 's' || n.st === 'k' || n.st === 'u'; if (gave || wasDown) this.log.execution++; else this.log.unauth++; this.verdict(n, p, wasDown ? 'down' : gave ? 'gaveup' : 'early'); }
     if (wasDown) { n.st = 'd'; n.just = false; }
     else if (dead) { n.cov = null; n.crouch = false; n.stun = 0; n.st = this.kh || part === 'head' || this.rnd() < 0.25 ? 'd' : 'i'; n.just = justified; n.armed = false; n.path = null; }   // most body hits incapacitate: the suspect can still be arrested
     else if (n.st === 'g' || n.st === 'a') this.engage(n, p, 0.3);
