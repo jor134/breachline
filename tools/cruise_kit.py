@@ -17,6 +17,11 @@ IN = 0.0254
 SX, SY, SZ = 110.0, 3.5, 69.7
 CELL = 0.14                         # m: the clustering grid near the playable block (x NEAR); FAR elsewhere
 FAR, NEAR = 0.7, (-12.0, 92.0)
+# q324: finer still where you stand: the pool deck and what is seen from it (game box). Points went to the grid's corners, which bent
+# big faces out of line with their neighbours and opened slits; now a cell's points go to the one its biggest face uses
+FINE = (-36.0, 100.0, 27.9, 42.0); FCELL = float(__import__('os').environ.get('FCELL', 0.07))
+# q324: the pool deck itself is the game's (cruise-gfx.js, one flat face): the model's, in slivers and in two colours at one height, goes
+DECKY, DECK = 28.047, (-25.0, 90.0)
 SEA = 1.0                           # game y: hull under it (below the sea) is left out
 LIVERY = [0.035, 0.29, 0.31]          # deep teal, for the navy (linear)
 H = 3.5; FE, FP = 5, 8
@@ -83,6 +88,7 @@ def walk(i, W):
             if p.get('mode', 4) != 4: continue
             P = acc(p['attributes']['POSITION']).astype(np.float64); P = (np.c_[P, np.ones(len(P))] @ W.T)[:, :3] * IN
             P = P - np.array([SX, SY, SZ])
+            P[np.abs(P[:, 1] - DECKY) < 0.02, 1] = FP * H - 0.01   # (what stands on the deck reaches down to the game's)
             I = (acc(p['indices']).reshape(-1) if 'indices' in p else np.arange(len(P))).reshape(-1, 3).astype(np.int64)
             if np.linalg.det(W[:3, :3]) < 0: I = I[:, ::-1]
             C = P[I].mean(1); col = colour(j['materials'][p.get('material', 0)])
@@ -91,6 +97,12 @@ def walk(i, W):
             # the stern's "Celebrity X Cruises": navy letters on the white hull under the navy band, the aft 40 m
             letters = (col == NAVY) & (C[:, 0] > 140) & (C[:, 1] > 1.0) & (C[:, 1] < 6.2)
             drop |= P[I][:, :, 1].max(1) < SEA
+            flat = np.abs(P[I][:, :, 1] - (FP * H - 0.01)).max(1) < 0.001
+            xs = P[I][:, :, 0]; over = flat & (xs.max(1) > DECK[0]) & (xs.min(1) < DECK[1]); drop |= over
+            if over.any():   # a deck face that runs on past the ends keeps the part outside
+                T = [t for f in P[I[over]] for t in outside(f, (DECK[0], DECK[1], 27, 29, -30, 30))]
+                T = [t for t in T if np.linalg.norm(np.cross(t[1] - t[0], t[2] - t[0])) > 1e-6]
+                if T: T = np.array(T); add(col, T.reshape(-1, 3), np.arange(len(T) * 3).reshape(-1, 3))
             cut += int(drop.sum()); I = I[~drop]; C = C[~drop]; letters = letters[~drop]
             f0, f1, fy0, fy1, fz0, fz1 = FUNNEL
             fun = (C[:, 0] > f0) & (C[:, 0] < f1) & (C[:, 1] > fy0) & (C[:, 1] < fy1) & (C[:, 2] > fz0) & (C[:, 2] < fz1) & (col[0] > 0.6) & (col[1] > 0.6)
@@ -122,17 +134,23 @@ dups = 0
 for ci, (col, g) in enumerate(list(groups.items())):
     P = np.concatenate(g[0]); I = np.concatenate(g[1]); m = keepmask[ci]; dups += int((~m).sum()); groups[col] = [[P], [I[m]], len(P)]
 print('back-face copies dropped', dups)
-# coarser away from the playable block: what is far from where you stand needs less (a cell size per point, from its x)
-def cluster(P, I, cell):
-    far = (P[:, 0] < NEAR[0]) | (P[:, 0] > NEAR[1]); cs = np.where(far, FAR, cell)[:, None]
-    key = np.c_[np.round(P / cs).astype(np.int64), far]; _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
-    I2 = inv.reshape(-1)[I]; ok = (I2[:, 0] != I2[:, 1]) & (I2[:, 1] != I2[:, 2]) & (I2[:, 0] != I2[:, 2]); I2 = I2[ok]
-    if len(I2): I2 = I2[np.sort(np.unique(np.sort(I2, axis=1), axis=0, return_index=True)[1])]
-    return (np.round(P / cs) * cs)[first], I2
+# coarser away from the playable block: what is far from where you stand needs less (a cell size per point, from where it is). All the
+# colours together, so that faces of two colours that met still meet
+cols = list(groups); Ps = [np.concatenate(groups[c][0]) for c in cols]; Is = [np.concatenate(groups[c][1]) for c in cols]
+off = np.cumsum([0] + [len(p) for p in Ps]); AP = np.concatenate(Ps); AI = np.concatenate([i + o for i, o in zip(Is, off)]); AC = np.concatenate([np.full(len(i), k) for k, i in enumerate(Is)])
+far = (AP[:, 0] < NEAR[0]) | (AP[:, 0] > NEAR[1]); fine = (AP[:, 0] > FINE[0]) & (AP[:, 0] < FINE[1]) & (AP[:, 1] > FINE[2]) & (AP[:, 1] < FINE[3])
+zone = np.where(fine, 2, np.where(far, 1, 0)); cs = np.array([CELL, FAR, FCELL])[zone]
+area = np.linalg.norm(np.cross(AP[AI[:, 1]] - AP[AI[:, 0]], AP[AI[:, 2]] - AP[AI[:, 0]]), axis=1) / 2
+wt = np.zeros(len(AP)); np.maximum.at(wt, AI.reshape(-1), np.repeat(area, 3))
+key = np.c_[np.round(AP / cs[:, None]).astype(np.int64), zone]; ordr = np.lexsort((np.round(AP[:, 2], 4), np.round(AP[:, 1], 4), np.round(AP[:, 0], 4), -np.round(wt, 5)))
+_, first, inv = np.unique(key[ordr], axis=0, return_index=True, return_inverse=True); rep = np.empty(len(AP), np.int64); rep[ordr] = inv.reshape(-1); V = AP[ordr][first]
 out_groups = []
-for col, (Ps, Is, _) in groups.items():
-    P, I = cluster(np.concatenate(Ps), np.concatenate(Is), CELL)
-    if len(I): out_groups.append((col, P, I))
+for k, col in enumerate(cols):
+    I = rep[AI[AC == k]]; I = I[(I[:, 0] != I[:, 1]) & (I[:, 1] != I[:, 2]) & (I[:, 0] != I[:, 2])]
+    if not len(I): continue
+    I = I[np.sort(np.unique(np.sort(I, axis=1), axis=0, return_index=True)[1])]
+    I = I[np.linalg.norm(np.cross(V[I[:, 1]] - V[I[:, 0]], V[I[:, 2]] - V[I[:, 0]]), axis=1) > 1e-7]
+    if len(I): out_groups.append((col, V, I))
 print('after clustering:', sum(len(g[2]) for g in out_groups), 'triangles in', len(out_groups), 'colours')
 out = bytearray(); views = []; accs = []; meshes = []; mats = []; nodes = []
 def put(arr, target=None):

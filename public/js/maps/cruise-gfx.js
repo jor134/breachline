@@ -160,8 +160,10 @@ export default {
       res(new THREE.Group());
     }, undefined, rej));
   },
+  // (the shading at the walls' tops starts a little under the pool deck: level with it, it showed through as a dark hairline)
+  aoDrop: 0.12,
   noshade: { glowW: 1, slotS: 1, sea: 1, ledW: 1, ledP: 1 },
-  noCast: ['carpetR', 'carpetB', 'marble', 'oak', 'tileK', 'steelfloor', 'sea', 'chrome', 'ledW', 'ledP', 'fRed', 'fGreen', 'fGold', 'fBrown', 'fPink'],
+  noCast: ['deckF', 'poolF', 'carpetR', 'carpetB', 'marble', 'oak', 'tileK', 'steelfloor', 'sea', 'chrome', 'ledW', 'ledP', 'fRed', 'fGreen', 'fGold', 'fBrown', 'fPink'],
   tread: 'steelT',
   outer: () => 'hullW',
   inner: w => w.f === 5 ? 'engW' : 'cabinW',
@@ -182,7 +184,7 @@ export default {
       skid: sheen({ color: 0x2c2f33 }, 'metal'), engineG: sheen({ color: 0x3f6b52 }, 'paint'), engineY: sheen({ color: 0xc9a227 }, 'paint'), steelD: sheen({ color: 0x55595e }, 'metal'),
       slotC: sheen({ color: 0x2a2433 }, 'satin'), felt: S(tex('#1d5a32', 3000), 'cloth'), chrome: sheen({ color: 0xc0c5cc }, 'metal'),
       art1: S(tex('#2f5b8a', 300, grid(1, 1, 'rgba(255,255,255,0.4)')), 'satin'), art2: S(tex('#a6542a', 300, grid(2, 1, 'rgba(255,240,200,0.4)')), 'satin'), art3: S(tex('#3f7a4a', 300, grid(1, 2, 'rgba(255,255,255,0.4)')), 'satin'),
-      sea: sheen({ color: 0x0a1a28 }, 'water'), lineName: null,
+      sea: sheen({ color: 0x0a1a28 }, 'water'), lineName: null, deckF: sheen({ color: 0xe7dccd }, 'paint'), poolF: S(tex('#3f9db3', 600, grid(4, 4, 'rgba(255,255,255,0.35)')), 'satin'),
       bamboo: S(bambooTex(), 'satin'), thatch: S(thatchTex(), 'cloth'), teak: S(tex('#8a5a34', 3000, grid(6, 1, 'rgba(40,22,10,0.35)')), 'satin'), pole: sheen({ color: 0xb08a4a }, 'satin'), cloth: S(tex('#f2eee4', 300), 'cloth'), teal: sheen({ color: 0x0b6a72 }, 'cloth'),
       fRed: sheen({ color: 0xb8322a }, 'satin'), fGreen: sheen({ color: 0x5f9a3a }, 'satin'), fGold: sheen({ color: 0xe0a83a }, 'satin'), fBrown: sheen({ color: 0x7a4a26 }, 'satin'), fPink: sheen({ color: 0xe88a72 }, 'satin'),
     });
@@ -203,6 +205,7 @@ export default {
     const B = (m, x0, x1, y0, y1, z0, z1, f = 'xXyYzZ', s = 0.5) => b(m).box(x0, x1, y0, y1, z0, z1, f, s);
     // the sea, out to the horizon
     b('sea').quad([-900, SEA, 900], [900, SEA, 900], [900, SEA, -900], [-900, SEA, -900], [0, 1, 0], 0.01);
+    deckFloor(b);
     // rails: two bars and posts
     for (const w of level.boxes) if (w.kind === 'fence' && w.sub === 'rail') { const hz = w.x1 - w.x0 > w.z1 - w.z0; B('chrome', w.x0, w.x1, w.y1 - 0.05, w.y1, w.z0, w.z1, 'xXYzZ', 1); B('chrome', w.x0, w.x1, w.y0 + 0.5, w.y0 + 0.54, w.z0, w.z1, 'xXYzZ', 1);
       for (let u = hz ? w.x0 : w.z0; u <= (hz ? w.x1 : w.z1); u += 1.5) hz ? B('chrome', u - 0.03, u + 0.03, w.y0, w.y1, w.z0, w.z1, 'xXzZ', 1) : B('chrome', w.x0, w.x1, w.y0, w.y1, u - 0.03, u + 0.03, 'xXzZ', 1); }
@@ -236,6 +239,25 @@ export default {
 };
 const v0 = new THREE.Vector3();
 
+// ---------- the pool deck (q324): one flat face from rail to rail, in place of the model's slivers, and a floor under the water ----------
+const DECK_HW = x => x < -22.5 ? 16.2 : x < -19.7 ? 16.2 + 1.8 * (x + 22.5) / 2.8 : x < 86 ? 18 : x < 88.8 ? 18 - 1.8 * (x - 86) / 2.8 : 16.2;
+// the stair houses have their own floors: the deck stops inside their walls
+const HOUSES = [[21.92, -15.28, 24.88, -6.72], [64.12, 3.32, 67.08, 11.68]];
+function deckFloor(b) {
+  // (8 mm up: over the tops of the hull walls and the slab edge, which end at the deck's height and showed as a dark flickering line; under
+  // the furniture's shading at 12 mm)
+  const y = YP + 0.008, up = [0, 1, 0], xs = [-25, -22.5, -19.7, ...HOUSES.flatMap(h => [h[0], h[2]]), 86, 88.8, 90], zs = [-16.2, ...HOUSES.flatMap(h => [h[1], h[3]]), 16.2];
+  for (let i = 0; i + 1 < xs.length; i++) {
+    const a = xs[i], c = xs[i + 1], q = (z0, z1, w0, w1) => b('deckF').quad([a, y, z1], [c, y, w1], [c, y, w0], [a, y, z0], up, 0.5);
+    for (let k = 0; k + 1 < zs.length; k++) if (!HOUSES.some(h => a >= h[0] && c <= h[2] && zs[k] >= h[1] && zs[k + 1] <= h[3])) q(zs[k], zs[k + 1], zs[k], zs[k + 1]);
+    const wa = DECK_HW(a), wc = DECK_HW(c); if (wa > 16.2 || wc > 16.2) { q(16.2, wa, 16.2, wc); q(-wa, -16.2, -wc, -16.2); }
+  }
+  // the pools' floors, under the model's water: the long pool, the round one, the four tubs
+  const py = YP + 0.02, fan = (cx, cz, P) => { for (let i = 0; i < P.length; i++) { const m = P[i], n = P[(i + 1) % P.length]; b('poolF').quad([cx, py, cz], [m[0], py, m[1]], [n[0], py, n[1]], [n[0], py, n[1]], up, 0.5); } };
+  b('poolF').quad([27.4, py, 2.5], [42.2, py, 2.5], [42.2, py, -2.5], [27.4, py, -2.5], up, 0.5);
+  const R = [[42.2, 2.5], [39.3, 5.6]]; for (let d = 115; d >= -115; d -= 11.5) R.push([44.7 + 8.8 * Math.cos(d * Math.PI / 180), 8.8 * Math.sin(d * Math.PI / 180)]); R.push([39.3, -5.6], [42.2, -2.5]); fan(44.7, 0, R);
+  for (const [cx, r] of [[37.5, 2.4], [51.9, 2.0]]) for (const cz of [-8, 8]) fan(cx, cz, Array.from({ length: 20 }, (_, i) => [cx + r * Math.sin(i * Math.PI / 10), cz + r * Math.cos(i * Math.PI / 10)]));
+}
 // ---------- the deck party: the lit dance floor, the string lights, the banner, the crowd ----------
 const TILES = 14, TCOL = [[0.02, 0.42, 0.46], [0.5, 0.2, 0.02], [0.42, 0.03, 0.2], [0.1, 0.08, 0.36], [0.45, 0.32, 0.04]];
 function deckParty(root, MATS) {

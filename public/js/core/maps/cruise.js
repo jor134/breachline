@@ -207,6 +207,8 @@ function extra({ boxes }) {
   // the pool deck: the ship's rails along each side, and the deck's ends here (the rest of the ship is out of bounds)
   for (const z of [P.z0, P.z1]) box('fence', P.x0, P.x1, YP, YP + ry, z - 0.05, z + 0.05, { sub: 'rail' });
   for (const x of [P.x0, P.x1]) box('mass', x - 0.05, x + 0.05, YP, YP + 2.4, P.z0, P.z1);
+  // the two forward corners: the ship's wall runs across them at a slant, with nothing behind it (q324)
+  for (const s of [-1, 1]) box('mass', P.x0, -20.9, YP, YP + 2.4, s < 0 ? P.z0 : 17.1, s < 0 ? -17.1 : P.z1);
   // the pool, its tubs, the raised walk to its middle and the bandstand aft of it (the model's; solid here)
   box('mass', 39, 57.5, YP, YP + 1.2, -9.6, 9.6); box('mass', 30, 39, YP, YP + 0.6, -1.2, 1.2); box('mass', 57.5, 60.2, YP, YP + 0.6, -7.2, 7.2);
   for (const s of [-1, 1]) box('mass', 35, 39.5, YP, YP + 1.2, s < 0 ? -10 : 6, s < 0 ? -6 : 10);

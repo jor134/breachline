@@ -283,7 +283,7 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
       } else b(G.inner ? G.inner(w) : 'plaster').box(w.x0, w.x1, w.y0, w.y1, w.z0, w.z1, fs);
       if (out) b(G.outer(w)).box(w.x0, w.x1, w.y0, w.y1, w.z0, w.z1, out, 1);
       if (wall) for (const f of (hz ? 'zZ' : 'xX')) {   // contact shading along the foot and head of every inside wall face, and on the floor beside it
-        if (f === out) continue; const s = f === 'z' || f === 'x' ? -1 : 1, e = 0.006, y0 = w.y0, y1 = w.y1;
+        if (f === out) continue; const s = f === 'z' || f === 'x' ? -1 : 1, e = 0.006, y0 = w.y0, y1 = w.y1 - (G.aoDrop || 0);
         if (hz) { const zf = (s < 0 ? w.z0 : w.z1) + s * e; ao('ao', [w.x0, y0, zf], [w.x1, y0, zf], [w.x1, y0 + 0.55, zf], [w.x0, y0 + 0.55, zf], [0, 0, s]); ao('ao', [w.x0, y1, zf], [w.x1, y1, zf], [w.x1, y1 - 0.4, zf], [w.x0, y1 - 0.4, zf], [0, 0, s]); ao('ao', [w.x0, y0 + 0.012, zf], [w.x1, y0 + 0.012, zf], [w.x1, y0 + 0.012, zf + s * 0.5], [w.x0, y0 + 0.012, zf + s * 0.5], [0, 1, 0]); }
         else { const xf = (s < 0 ? w.x0 : w.x1) + s * e; ao('ao', [xf, y0, w.z0], [xf, y0, w.z1], [xf, y0 + 0.55, w.z1], [xf, y0 + 0.55, w.z0], [s, 0, 0]); ao('ao', [xf, y1, w.z0], [xf, y1, w.z1], [xf, y1 - 0.4, w.z1], [xf, y1 - 0.4, w.z0], [s, 0, 0]); ao('ao', [xf, y0 + 0.012, w.z0], [xf, y0 + 0.012, w.z1], [xf + s * 0.5, y0 + 0.012, w.z1], [xf + s * 0.5, y0 + 0.012, w.z0], [0, 1, 0]); }
       }
