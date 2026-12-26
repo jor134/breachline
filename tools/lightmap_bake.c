@@ -121,6 +121,16 @@ int main(int ac, char **av) {
     int first = (int)ceilf((atof(av[12]) - o[1]) / c - 0.5f + 1e-4f);
     for (int z = 0; z < nz; z++) for (int y = 0; y < first && y < ny; y++) for (int x = 0; x < nx; x++) { size_t to = (size_t)(z * ny + y) * nx + x, from = (size_t)(z * ny + first) * nx + x; v.sky[to] = v.sky[from]; v.open[to] = v.open[from]; }
   }
+  // an open stair: cells that fall inside its thin treads are black and leave smoky blotches on the wall beside it, so nothing
+  // in this box (x0 x1 y0 y1 z0 z1) goes darker than half open
+  if (ac > 18) {
+    float bx[6];
+    for (int i = 0; i < 6; i++) bx[i] = atof(av[13 + i]);
+    for (int z = 0; z < nz; z++) for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++) {
+      float p[3] = {o[0] + (x + 0.5f) * c, o[1] + (y + 0.5f) * c, o[2] + (z + 0.5f) * c}; size_t k = (size_t)(z * ny + y) * nx + x;
+      if (p[0] > bx[0] && p[0] < bx[1] && p[1] > bx[2] && p[1] < bx[3] && p[2] > bx[4] && p[2] < bx[5]) v.open[k] = fmaxf(v.open[k], 0.5f);
+    }
+  }
   f = fopen(av[2], "wb"); for (size_t i = 0; i < (size_t)nx * ny * nz; i++) { float s = sqrtf(fminf(1, v.sky[i])); unsigned char w[2] = {(unsigned char)(fminf(1, v.open[i]) * 255 + 0.5f), (unsigned char)(s * 255 + 0.5f)}; fwrite(w, 1, 2, f); } fclose(f);
   return 0;
 }

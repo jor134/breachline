@@ -140,6 +140,8 @@ function extra({ boxes }) {
   box('gpwall', YARD.x0 - W.t, YARD.x0, 0, W.h, W.z0, W.z); box('gpwall', YARD.x1, YARD.x1 + W.t, 0, W.h, W.z0, W.z);
 }
 export default {
+  // (q321: its baked light: tools/lightmap_bake.sh grandprix, 20 cm cells, reach 2.4 m: the pit building, pit lane and car park)
+  light: { url: 'models/grandprix/light.bin', min: [-10, -0.3, -15.4], n: [430, 44, 280], cell: 0.2, strips: true },
   id: 'grandprix', name: 'GRAND PRIX', op: 'Operation CHEQUERED FLAG', intro: 'media/intro_grandprix.mp4', H, DOOR_H, YARD, layers: 2, layerFloor: [0, 1], tods: ['day', 'night'],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvt: HVT, veg: null, counts: { s: 14, c: 7, b: 3 }, time: 900, patrolMax: 26,

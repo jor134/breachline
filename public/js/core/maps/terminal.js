@@ -249,7 +249,7 @@ function extra({ boxes, addDoor }) {
 
 export default {
   // (q319: its baked light: tools/lightmap_bake.sh terminal, 50 cm cells, reach 2.6 m)
-  light: { url: 'models/terminal/light.bin', min: [-8, -0.5, -37], n: [336, 50, 242], cell: 0.5 },
+  light: { url: 'models/terminal/light.bin', min: [-8, -0.5, -37], n: [336, 50, 242], cell: 0.5, strips: true },
   id: 'terminal', name: 'TERMINAL', op: 'Operation IRON TIDE', intro: 'media/intro_terminal.mp4', H, DOOR_H, YARD, layers: 5, layerFloor: [0, 2, 3, 4, 5],
   spawn: SPAWN, spawnYaw: -Math.PI / 2, exit: EXIT, breaker: BREAKER, cars: [], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: [] }, pads: PADS, hvt: HVT, veg: null, counts: { s: 14, c: 8, b: 3, padCivs: 2 }, time: 900, patrolMax: 32,

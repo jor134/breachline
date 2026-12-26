@@ -46,22 +46,22 @@ if ( blAmt.x > 0.0 ) {
 }
 
 const DAYLIGHT = { day: 1, dusk: 0.75, night: 0.4 };
-let tod = 'day', look = [false, false], gen = 0, mats = null, out = 0.16;
+let tod = 'day', look = [false, false], gen = 0, mats = null, out = 0.16, strips = false;
 // how strong it is now: the time of day, a power cut, the goggles
 function apply() {
   const on = BAKED.on && !BAKED.off, [night, nvg] = look;
   AMT.set(on ? (nvg ? 0.8 : 1) : 0, on ? (night || nvg ? 0.3 : DAYLIGHT[tod] ?? 0.75) : 0, out);
-  // the simple dark strips along walls and smudges under furniture stand down where the real thing is; with big cells (the
-  // terminal) they stay, as the baked light is too soft to draw the line where a wall meets the floor
-  if (mats) for (const k of ['ao', 'aoBlob']) if (mats[k]) mats[k].visible = !on || out > 0.3;
+  // the simple dark strips along walls and smudges under furniture stand down where the real thing is; with bigger cells
+  // (`strips` in the map's `light`: the terminal, the Grand Prix) they stay, as the baked light is too soft to draw the line where a wall meets the floor
+  if (mats) for (const k of ['ao', 'aoBlob']) if (mats[k]) mats[k].visible = !on || strips;
 }
 export function bakedLook(night, nvg) { look = [!!night, !!nvg]; apply(); }
 export function bakedToggle() { BAKED.off = !BAKED.off; apply(); return !BAKED.off; }
-// v: { url, min: [x, y, z], n: [x, y, z], cell }, or nothing for a map without one
+// v: { url, min: [x, y, z], n: [x, y, z], cell, strips }, or nothing for a map without one
 export async function bakedLoad(v, t, M) {
   const g = ++gen; BAKED.on = false; tod = t; mats = M; apply(); if (!v) return;
   const r = await fetch(v.url); if (!r.ok) throw new Error('light volume ' + r.status);
   const d = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   if (g !== gen) return; if (d.length !== v.n[0] * v.n[1] * v.n[2] * 2) throw new Error('light volume size ' + d.length);
-  setup(d, ...v.n); MIN.fromArray(v.min); SIZE.fromArray(v.n).multiplyScalar(v.cell); out = v.cell * 1.067; BAKED.on = true; apply();
+  setup(d, ...v.n); MIN.fromArray(v.min); SIZE.fromArray(v.n).multiplyScalar(v.cell); out = v.cell * 1.067; strips = !!v.strips; BAKED.on = true; apply();
 }
