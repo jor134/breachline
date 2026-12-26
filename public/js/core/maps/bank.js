@@ -178,6 +178,8 @@ function extra({ boxes }) {
   for (const c of PARKED) { const b = carBox(c); box('pcar', b.x0, b.x1, 0, b.h, b.z0, b.z1); }
 }
 export default {
+  // (q323: its baked light: tools/lightmap_bake.sh bank, 30 cm cells, reach 2.6 m)
+  light: { url: 'models/bank/light.bin', min: [-1, -3.9, -18], n: [143, 99, 327], cell: 0.3, strips: true },
   id: 'bank', name: 'BANK', op: 'Operation STRONGROOM', intro: 'media/intro_bank.mp4', test: true, H, DOOR_H, YARD, layers: 3, layerFloor: [-1, 0, 1], maxDrop: 1.2, tods: ['day', 'night'],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvt: HVT, veg: null, counts: { s: 18, c: 10, b: 3 }, time: 1200, fuse: 360, patrolMax: 22,

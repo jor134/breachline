@@ -185,6 +185,8 @@ function extra({ boxes }) {
 }
 const yAt = (f) => f * H;
 export default {
+  // (q323: its baked light: tools/lightmap_bake.sh club, 20 cm cells, reach 2.4 m)
+  light: { url: 'models/club/light.bin', min: [-1, -0.2, -14], n: [300, 44, 285], cell: 0.2, strips: true },
   id: 'club', name: 'CLUB', op: 'Operation LAST DANCE', intro: 'media/intro_club.mp4', H, DOOR_H, YARD, layers: 2, layerFloor: [0, 1], maxDrop: 1.2, tods: ['night'],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvts: HVTS, veg: null, counts: { s: 16, c: 8, b: 3 }, time: 1080, patrolMax: 14,

@@ -176,6 +176,8 @@ function extra({ boxes, addDoor }) {
 }
 const yAt = (f, x, z) => f > RF ? HELI.y : f * H;
 export default {
+  // (q323: its baked light: tools/lightmap_bake.sh stadium, 20 cm cells, reach 2.4 m)
+  light: { url: 'models/stadium/light.bin', min: [-2, 7, -2], n: [300, 43, 160], cell: 0.2, strips: true },
   id: 'stadium', name: 'STADIUM', op: 'Operation FINAL WHISTLE', intro: 'media/intro_stadium.mp4', test: true, H, DOOR_H, YARD, layers: 5, layerFloor: [0, FC, FS, RF, RF + 1], maxDrop: 3, tods: ['night', 'dusk'],
   spawn: SPAWN, spawnYaw: Math.PI, spawnY: HELI.y, fly: FLY, exit: EXIT, breaker: BREAKER, cars: [], parked: [], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvts: HVTS, veg: null, counts: { s: 18, c: 8, b: 2 }, time: 1200, patrolMax: 16,

@@ -227,6 +227,8 @@ function extra({ boxes }) {
 const yAt = f => f * H;
 const sunDeck = (x, z) => inR(POOL, x, z) && !inWell(x, z) && !inR(TRELLIS, x, z);
 export default {
+  // (q323: its baked light: tools/lightmap_bake.sh cruise, 25 cm cells, reach 2.4 m)
+  light: { url: 'models/cruise/light.bin', min: [-25, 17.25, -17], n: [424, 60, 136], cell: 0.25, strips: true },
   id: 'cruise', name: 'CRUISE SHIP', op: 'Operation DEAD CALM', intro: 'media/intro_cruise.mp4', H, DOOR_H, YARD, layers: 5, layerFloor: [FE, F6, F7, FP, FH], maxDrop: 1.2, tods: ['night', 'dusk'],
   spawn: SPAWN, spawnY: HELI.y, spawnYaw: Math.PI, fly: FLY, exit: EXIT, breaker: BREAKER, cars: [], parked: [], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvts: HVTS, veg: null, counts: { s: 18, c: 8, b: 3 }, time: 1200, patrolMax: 16,

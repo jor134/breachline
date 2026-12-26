@@ -56,6 +56,8 @@ function floorRay(ox, oy, oz, dx, dy, dz, best) {
 }
 const solidFloor = (x, y, z) => y < 0 || y > H;
 export default {
+  // (q323: its baked light: tools/lightmap_bake.sh training, 20 cm cells, reach 2.4 m)
+  light: { url: 'models/training/light.bin', min: [-1, -0.2, -17], n: [180, 25, 230], cell: 0.2, strips: true },
   id: 'training', name: 'TRAINING', op: 'Training facility', training: true, H, DOOR_H, YARD, layers: 1, layerFloor: [0],
   spawn: SPAWN, exit: { x0: 0, x1: 0, z0: 0, z1: 0 }, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   drill: DRILL, spots: { s: [], c: [], b: [BOMB] }, veg: null, counts: { s: 0, c: 0, b: 1 }, time: 0, stairs: [],

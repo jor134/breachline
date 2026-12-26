@@ -126,6 +126,19 @@ int main(int ac, char **av) {
     int first = (int)ceilf((atof(av[12]) - o[1]) / c - 0.5f + 1e-4f);
     for (int z = 0; z < nz; z++) for (int y = 0; y < first && y < ny; y++) for (int x = 0; x < nx; x++) { size_t to = (size_t)(z * ny + y) * nx + x, from = (size_t)(z * ny + first) * nx + x; v.sky[to] = v.sky[from]; v.open[to] = v.open[from]; }
   }
+  // a top floor's thin ceiling: the open air just above it leaks into the tops of the walls, so the two cells over it take the
+  // light of the last cell under it (env BL_CEIL="height x0 x1 z0 z1", the building's outline)
+  if (getenv("BL_CEIL")) {
+    float h, a0, a1, b0, b1;
+    if (sscanf(getenv("BL_CEIL"), "%f %f %f %f %f", &h, &a0, &a1, &b0, &b1) == 5) {
+      int last = (int)floorf((h - o[1]) / c - 0.5f - 1e-3f);
+      for (int z = 0; z < nz; z++) for (int x = 0; x < nx; x++) {
+        float X = o[0] + (x + 0.5f) * c, Z = o[2] + (z + 0.5f) * c;
+        if (X < a0 || X > a1 || Z < b0 || Z > b1) continue;
+        for (int y = last + 1; y <= last + 2 && y < ny; y++) { size_t to = (size_t)(z * ny + y) * nx + x, from = (size_t)(z * ny + last) * nx + x; v.sky[to] = v.sky[from]; v.open[to] = v.open[from]; }
+      }
+    }
+  }
   // an open stair: cells that fall inside its thin treads are black and leave smoky blotches on the wall beside it, so nothing
   // in this box (x0 x1 y0 y1 z0 z1) goes darker than half open
   if (ac > 18) {

@@ -137,6 +137,8 @@ function solidFloor(x, y, z) {
   return (y < 0 && y > -0.2) || (y < H && y > H - 0.2) || (y < 2 * H + 0.3 && y > 2 * H - 0.2);
 }
 export default {
+  // (q323: its baked light: tools/lightmap_bake.sh mansion, 20 cm cells, reach 2.4 m)
+  light: { url: 'models/mansion/light.bin', min: [-6, -3.4, -14], n: [180, 56, 210], cell: 0.2, strips: true },
   // q278: the villa's first take; it comes last in the mission chain now, tagged EARLY BUILD on the board
   id: 'mansion', name: 'MANSION', op: 'Operation GILDED CAGE (EARLY BUILD)', intro: 'media/intro_mansion.mp4', early: true, H, DOOR_H, YARD, layers: 3, layerFloor: [-1, 0, 1],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [CAR], rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,

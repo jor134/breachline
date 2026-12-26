@@ -225,6 +225,8 @@ function extra({ boxes }) {
 }
 const yAt = (f) => f * H;
 export default {
+  // (q323: its baked light: tools/lightmap_bake.sh winery, 25 cm cells, reach 2.4 m)
+  light: { url: 'models/winery/light.bin', min: [-3, -0.25, -14], n: [360, 49, 208], cell: 0.25, strips: true },
   id: 'winery', name: 'WINERY', op: 'Operation VENDIMIA', intro: 'media/intro_winery.mp4', test: true, H, DOOR_H, YARD, layers: 2, layerFloor: [0, 1], maxDrop: 1.2, tods: ['dusk', 'night'],
   spawn: SPAWN, exit: EXIT, breaker: BREAKER, cars: [], parked: PARKED, rooms: ROOMS, openings: OPENINGS, glass: GLASS, furniture: FURNITURE,
   spots: { s: SUSPECT_SPOTS, c: CIV_SPOTS, b: BOMB_SPOTS }, hvts: HVTS, veg: null, counts: { s: 18, c: 8, b: 3 }, time: 1200, patrolMax: 16,
