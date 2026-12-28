@@ -572,7 +572,7 @@ function fuseTick(dt) {
   if (!on) { fuseTag.beepT = 0; return; }
   const txt = 'VAULT ' + Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   if (txt !== fuseTag.shown) { fuseTag.shown = txt; const k = fuseTag.c.getContext('2d'); k.clearRect(0, 0, 256, 72); k.fillStyle = 'rgba(20,0,0,0.65)'; k.fillRect(0, 0, 256, 72);
-    k.strokeStyle = '#ff2a2a'; k.lineWidth = 3; k.strokeRect(2, 2, 252, 68); k.fillStyle = '#ff3a2a'; k.font = 'bold 44px monospace'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillText(txt, 128, 38); fuseTag.tex.needsUpdate = true; }
+    k.strokeStyle = '#ff2a2a'; k.lineWidth = 3; k.strokeRect(2, 2, 252, 68); k.fillStyle = '#ff3a2a'; let px = 44; do k.font = 'bold ' + px + 'px monospace'; while (k.measureText(txt).width > 228 && (px -= 2) > 20); k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillText(txt, 128, 38); fuseTag.tex.needsUpdate = true; }
   const every = s <= 10 ? 0.25 : s <= 60 ? 0.5 : 1;
   if ((fuseTag.beepT -= dt) <= 0) { fuseTag.beepT = every; const b = S.fuseBomb; if (b) sfx.alarm(b.g.position.clone().setY(b.g.position.y + 0.3), s <= 60); }
 }
@@ -2347,7 +2347,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q324';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q325';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

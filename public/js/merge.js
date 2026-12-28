@@ -11,7 +11,8 @@ function floatGeo(g, m) {
   for (const k in g.attributes) {
     const a = g.attributes[k], n = a.count, s = a.itemSize, arr = new Float32Array(n * s);
     for (let i = 0; i < n; i++) for (let c = 0; c < s; c++) arr[i * s + c] = a.getComponent(i, c);
-    if (a.normalized && !(a.array instanceof Float32Array)) { const d = { Int8Array: 127, Uint8Array: 255, Int16Array: 32767, Uint16Array: 65535 }[a.array.constructor.name] || 1; for (let i = 0; i < arr.length; i++) arr[i] = Math.max(arr[i] / d, -1); }
+    // (getComponent already gives a packed value as the fraction it stands for. Dividing again, as this did until q325, put every
+    // texture coordinate at 0: a merged piece showed one flat colour, the bank vault among them)
     out.setAttribute(k, new THREE.BufferAttribute(arr, s));
   }
   if (g.index) out.setIndex(g.index.clone());

@@ -60,6 +60,9 @@ export class Rag {
     const C = this.C = [], d = (a, b) => Math.hypot(this.P[a * 3] - this.P[b * 3], this.P[a * 3 + 1] - this.P[b * 3 + 1], this.P[a * 3 + 2] - this.P[b * 3 + 2]);
     const T6 = [HIPS, CHEST, UPL, UPR, THL, THR]; for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) C.push([T6[i], T6[j], d(T6[i], T6[j]), 1, 0]);
     C.push([CHEST, HEAD, d(CHEST, HEAD), 1, 0], [UPL, HEAD, d(UPL, HEAD), 0.4, 0], [UPR, HEAD, d(UPR, HEAD), 0.4, 0]);
+    // the neck only bends so far: held to the shoulders and chest alone, the head could swing right round them and end up inside the
+    // chest, which showed as a body with no head (q325). Never nearer the hips than a head bowed about 60 degrees
+    { const R = sk.restP; C.push([HIPS, HEAD, R[this.bi[HEAD]].distanceTo(R[this.bi[HIPS]]) * 0.86, 1, 1]); }
     for (const [a, b, c] of [[UPL, FOREL, HANDL], [UPR, FORER, HANDR], [THL, SHL, FTL], [THR, SHR, FTR]]) { const l1 = d(a, b), l2 = d(b, c); C.push([a, b, l1, 1, 0], [b, c, l2, 1, 0], [a, c, (l1 + l2) * (a === THL || a === THR ? 0.45 : 0.3), 1, 1]); }
     C.push([CHEST, SHL, d(CHEST, SHL) * 0.55, 1, 1], [CHEST, SHR, d(CHEST, SHR) * 0.55, 1, 1]);
     this.W = MASS.map(m => 1 / m);
