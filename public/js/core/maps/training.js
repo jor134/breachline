@@ -5,7 +5,7 @@ import { park } from './cars.js';
 export const H = 3.2, DOOR_H = 2.1;
 export const YARD = { x0: -2, z0: -18, x1: 36, z1: 30 };
 export const ROOMS = [   // [floor, name, x0, z0, x1, z1, floor finish]
-  [0, 'range', 0, -16, 20, 18, 'tconc'], [0, 'lobby', 0, 18, 20, 28, 'tile'], [0, 'skills', 20, 16, 34, 28, 'tconc'],
+  [0, 'range', 0, -16, 20, 18, 'tconc'], [0, 'lobby', 0, 18, 20, 28, 'lobbyT'], [0, 'skills', 20, 16, 34, 28, 'tconc'],
   [0, 'house', 20, 9, 27, 16, 'wood'], [0, 'house', 27, 9, 34, 16, 'wood'], [0, 'house', 20, 2, 27, 9, 'wood'], [0, 'house', 27, 2, 34, 9, 'wood'],
   [0, 'closet', 21, 25.5, 23.5, 28, 'tile'], [0, 'closet', 24.5, 25.5, 27, 28, 'tile'], [0, 'closet', 28, 25.5, 30.5, 28, 'tile'],
 ];

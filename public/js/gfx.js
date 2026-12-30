@@ -18,9 +18,11 @@ import wineryGfx from './maps/winery-gfx.js';
 import villaGfx from './maps/villa-gfx.js';
 import cruiseGfx from './maps/cruise-gfx.js';
 import { customGfx } from './maps/custom-gfx.js';
+import { dressStart, dressFurn, dressEnd, dressLook, dressTick } from './maps/dress.js';
 const MAPGFX = { mansion: mansionGfx, terminal: terminalGfx, training: trainingGfx, grandprix: grandprixGfx, airport: airportGfx, casino: casinoGfx, stadium: stadiumGfx, club: clubGfx, winery: wineryGfx, bank: bankGfx, villa: villaGfx, cruise: cruiseGfx };
 let MAPFURN = null;   // a map's own furniture pieces (gfx.furn): sub -> builder
 
+const CEIL = { value: 1 };
 export const MATS = {}, SOFT = {};   // SOFT.blob: the round shadow drawn under people
 export function initMats() {
   if (MATS.plaster) return;
@@ -37,6 +39,9 @@ export function initMats() {
     water: sheen({ color: 0x16303a, transparent: true, opacity: 0.86 }, 'water'), ocean: sheen({ color: 0x0e2230 }, 'water'), glass: sheen({ color: 0x0b1216, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }, 'glass'),
     glow: new THREE.MeshBasicMaterial({ color: 0xffe6bd, fog: false }), dark: new THREE.MeshBasicMaterial({ color: 0x0b0c0e }),
   });
+  // q327: a ceiling faces down, so the sky half of the room light missed it and only the brown of the ground lit it: off-white paint
+  // came out mud. It now takes the light an upright wall takes. (CEIL.value 0 leaves a map as it was: the terminal)
+  MATS.ceiling.onBeforeCompile = sh => { sh.uniforms.ceilK = CEIL; sh.fragmentShader = 'uniform float ceilK;\n' + sh.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal )', 'getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal + hemisphereLights[ i ].direction * ceilK )')); };
   // Painted-on shading. Real-time ambient occlusion is a full-screen effect a headset browser cannot afford, so the darkening where surfaces meet
   // (wall to floor, wall to ceiling, under furniture and people) is drawn once as soft gradients instead. Same look, almost no cost.
   const cv = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); return t; };
@@ -194,6 +199,7 @@ export function freeUnused(objs, scene) {
 export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
   initMats();
   const level = buildLevel(id), map = level.map, H = map.H, YARD = map.YARD, G = MAPGFX[level.id] || (map.custom ? (map.gfx = map.gfx || customGfx(map)) : MAPGFX.mansion); if (G.setTod) G.setTod(tod); const env = G.env, root = new THREE.Group(), B = {}; root.name = 'world'; scene.add(root);
+  CEIL.value = level.id === 'terminal' ? 0 : level.id === 'club' || level.id === 'casino' ? 0.5 : 0.95;
   if (G.mats) G.mats(MATS); MAPFURN = G.furn || null;
   const b = k => B[k] || (B[k] = new Builder(G.zone || null)), cx = (YARD.x0 + YARD.x1) / 2, cz = (YARD.z0 + YARD.z1) / 2;
   // sky dome (gradient), stars, moon, far silhouettes
@@ -211,6 +217,8 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
   const UVQ = [[0, 0], [1, 0], [1, 1], [0, 1]], ao = (k, a, c, d, e, n) => b(k).quad(a, c, d, e, n, 1, UVQ);
   const ctx = { b, ao, root, hills, hillM, level, map, H, YARD, MATS, THREE, ALL, cx, cz, rnd, sky };
   G.scenery(ctx);
+  // q327: the rooms' dressing (maps/dress.js); a map without any is drawn as before
+  try { dressStart(level.id, level, map, G); } catch (e) { console.error('dressing', e); }
   // the maps place plain cones as far hills: each becomes a ridged mountain with its own shape, shaded and textured
   hillM.map = hillTex(); hillM.vertexColors = true; hillM.needsUpdate = true;
   // drawn after the moon and stars (which write no depth), so a peak beyond the sky's radius still hides them
@@ -297,7 +305,7 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
       // (w.bare: a pane set in a model's own frame, no frame of the game's round it)
       if (!w.bare) { bx('fascia', a, e, w.y0, w.y0 + 0.1, 0.05); bx('fascia', a, e, w.y1 - hd, w.y1, 0.05);
         for (let i = 0; i <= n; i++) { const u = a + (e - a) * i / n; bx('fascia', u - 0.035, u + 0.035, w.y0 + 0.1, w.y1 - hd, 0.05); } }
-    } else if (w.kind === 'furn') { furnish(b, w); if (!['pool', 'hedge', 'wall', 'dancer'].includes(w.sub)) {   // (a dancer's own blob shadow is drawn with the crowd; a square here floated under each one)
+    } else if (w.kind === 'furn') { if (!dressFurn(w)) furnish(b, w); if (!['pool', 'hedge', 'wall', 'dancer'].includes(w.sub)) {   // (a dancer's own blob shadow is drawn with the crowd; a square here floated under each one)
       const e = 0.28, y = w.y0 + 0.016; ao('aoBlob', [w.x0 - e, y, w.z0 - e], [w.x1 + e, y, w.z0 - e], [w.x1 + e, y, w.z1 + e], [w.x0 - e, y, w.z1 + e], [0, 1, 0]); } }
   }
   // stairs: floating treads, one flight stacked over the next (full width: a 10 cm slot each side showed the floor below)
@@ -326,13 +334,14 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
     run(true, c0 - t, h0, h1); run(true, c1 + t, h0, h1); run(false, h1 + t, c0 - t, c1 + t);
   }
 
+  try { dressEnd(root); } catch (e) { console.error('dressing', e); }
   const NOSHADE = { shadowcaster: 1, glass: 1, water: 1, glow: 1, ao: 1, aoBlob: 1, lightpool: 1, ocean: 1, ...(G.noshade || {}) };
   const zones = {}, before = new Set(root.children);
   const finish = (m, k) => { if (k === 'glass' || k === 'water') m.renderOrder = 5; if (k === 'ao' || k === 'aoBlob' || k === 'lightpool') m.renderOrder = 2; else if (k === 'shadowcaster') m.castShadow = true; else if (!NOSHADE[k]) { m.castShadow = !(G.noCast || ['gravel']).includes(k); m.receiveShadow = true; } root.add(m); return m; };
   for (const k in B) { finish(B[k].mesh(MATS[k]), k); for (const z in B[k].sub || {}) (zones[z] = zones[z] || []).push(finish(B[k].sub[z].mesh(MATS[k]), k)); }
   if (G.zone) {   // pieces the map's scenery added on its own (signs, instanced chandeliers, screens) join the zone their middle is in
     const bb = new THREE.Box3(), c = new THREE.Vector3();
-    for (const o of before) { if (!o.isMesh && !o.isInstancedMesh && !o.isGroup) continue; if (o === sky || o === hills) continue; bb.setFromObject(o); if (bb.isEmpty()) continue; bb.getCenter(c); const z = G.zone(c.x, c.y, c.z, bb); if (z) (zones[z] = zones[z] || []).push(o); }
+    for (const o of before) { if (!o.isMesh && !o.isInstancedMesh && !o.isGroup) continue; if (o === sky || o === hills) continue; bb.setFromObject(o); if (bb.isEmpty()) continue; bb.getCenter(c); const z = /^dress/.test(o.name) ? G.zone(c.x, c.y, c.z) : G.zone(c.x, c.y, c.z, bb); if (z) (zones[z] = zones[z] || []).push(o); }
     root.userData.zones = zones;
   }
 
@@ -401,6 +410,7 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
     for (const l of lamps) { const u = l.userData; u.want = u.d; u.f = 1; u.i = u.d.i; l.position.copy(u.d.p); l.distance = u.d.r; l.intensity = u.i * lampK; }
     for (const d of lampDefs) { if (lamps.length >= n) break; if (!lamps.some(l => l.userData.d === d)) { const l = mkLamp(d); l.intensity = d.i * lampK; lamps.push(l); } } };
   const lampTick = (pos, dt) => {
+    dressTick(dt);
     if (lampDefs.length <= LAMP_POOL) return;
     const score = d => { const e = d.p.distanceTo(pos) / d.r; return e >= 1.6 ? -e : d.i * (1.6 - e); };
     const best = [...lampDefs].sort((a, b) => score(b) - score(a)).slice(0, LAMP_POOL), free = best.filter(d => !lamps.some(l => l.userData.want === d));
@@ -425,6 +435,7 @@ export function buildWorld(scene, id = 'mansion', tod = 'dusk') {
     hillM.color.set(nvg ? 0x05160a : night ? 0x040608 : env.hillColor || 0x1b1d22);
     scene.fog.color.set(nvg ? (night ? 0x082409 : 0x1c5a26) : night ? (wx === 'fog' ? 0x0d1016 : 0x05070b) : wx === 'fog' ? 0x767c85 : cast ? 0x3d434d : env.fog[0]); scene.fog.density = FOGD[wx][night ? 1 : 0]; scene.background.copy(scene.fog.color);
     setEnvSky(env.sunFrom, tod, cast, night);
+    dressLook(night, nvg);
     if (G.look) G.look(night, nvg, wx);
   };
   const dispose = () => { if (G.dispose) try { G.dispose(); } catch (e) { } scene.remove(root); freeUnused([root], scene); skyT.dispose(); };

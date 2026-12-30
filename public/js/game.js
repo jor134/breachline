@@ -2135,7 +2135,7 @@ function cycleMap() {
     const ids = [...missions(), ...S.customList.map(c => c.id).filter(id => !MISSION_IDS.includes(id))], next = ids[(ids.indexOf(S.nextMap) + 1) % ids.length]; sfx.click();
     S.nextMap = next; showLobbyPanel(); ensureCustom(next).then(ok => { if (ok && S.nextMap === next) { net.send({ t: 'choose', m: next }); showLobbyPanel(); } }); return; }
   const vis = MAP_IDS.filter(TEST.shown), id = vis[(vis.indexOf(M.id) + 1) % vis.length]; sfx.click(); net.send({ t: 'map', m: id }); if (!net.ws && !net.host) { loadMap(id); showLobbyPanel(); } }
-placeMapProps(); ready = true;
+placeMapProps(); applyLook(); ready = true;
 let exitT = 0, exitShown = -1;
 function exitPrompt(dt) {
   exitMark.visible = S.phase === 'active' && !M.training && !(S.pvp && S.me.team === 'tango');
@@ -2349,7 +2349,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q326';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q327';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

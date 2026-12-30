@@ -22,10 +22,10 @@ function drillSign(THREE, root) {
 export default {
   env: {
     sky: [[0, '#26344d'], [0.4, '#5d7290'], [0.5, '#b9a68c'], [0.54, '#4a4440'], [1, '#2a2826']], skyR: 190, moon: [-95, 80, -130],
-    fog: [0x3a4152], fogD: [0.004, 0.01], sunAt: [17, 6], sunFrom: [-40, 30, 60], shadow: 30, hemi: 1.2, hemiSky: 0xd0d4dc, hemiGround: 0xa9a7a2,
+    fog: [0x3a4152], fogD: [0.004, 0.01], sunAt: [17, 6], sunFrom: [-40, 30, 60], shadow: 30, hemi: 1.75, hemiSky: 0xd0d4dc, hemiGround: 0xa9a7a2,
     lamps: [[10, 2.9, 22, 9, 14], [27, 2.9, 22, 9, 14], [10, 2.9, 4, 8, 16], [10, 2.9, -9, 8, 16]],
   },
-  noshade: { stripe: 1, lanenum: 1 }, noCast: ['tconc', 'gravel', 'asphalt', 'stripe'],
+  noshade: { stripe: 1, lanenum: 1 }, noCast: ['tconc', 'lobbyT', 'gravel', 'asphalt', 'stripe'],
   outer: () => 'block', inner: w => (w.x0 >= 19.9 && w.z1 <= 16.1 ? 'ply' : 'blockin'),
   door: () => 'steeldoor',
   mats(M) {
@@ -34,6 +34,7 @@ export default {
     Object.assign(M, {
       block: S(tex('#8e8a82', 2500, grid(4, 8, 'rgba(40,38,34,0.45)', true)), 'stone'), blockin: S(tex('#c9c6bf', 1500, grid(4, 8, 'rgba(60,58,54,0.35)', true)), 'satin'),
       ply: S(tex('#b8955e', 2500, grid(2, 1, 'rgba(60,40,20,0.45)')), 'satin'), tconc: S(tex('#8a8780', 4000, grid(1, 1, 'rgba(40,38,34,0.25)')), 'stone'),
+      lobbyT: S(tex('#8d949b', 1800, grid(2, 2, 'rgba(50,56,62,0.45)')), 'polished'),
       steelplate: S(tex('#8c939b', 900), 'metal'), rubber: S(tex('#1c1b1a', 6000, grid(1, 6, 'rgba(0,0,0,0.5)')), 'matte'), steeldoor: S(tex('#5c6670', 300), 'paint'),
       asphalt: S(tex('#3b3c3e', 9000), 'matte'), stripe: sheen({ color: 0xd8b13a }, 'matte'),
       awning: S(tex('#1f3f5c', 1200, grid(12, 1, 'rgba(0,0,0,0.22)')), 'cloth'), awnTrim: sheen({ color: 0x2a2d31 }, 'metal'),
