@@ -32,6 +32,18 @@ async function load() {
     const row = (w, t) => '<tr><td>' + t + '</td>' + Object.keys(L).map(k => '<td>' + (w[k] || 0) + '</td>').join('') + '</tr>';
     return '<h2>WHY THEY HAVE THE FULL GAME</h2><table><tr><th></th>' + Object.values(L).map(t => '<th>' + t + '</th>').join('') + '</tr>' + row(j.why.owners, 'Own the full game') + row(j.why.later, 'Got it after the demo') + '</table>'
       + '<p class="small">Only the first column is a purchase Meta has confirmed (Meta\'s check is failing for most headsets, so real buyers may sit in the headset columns). Headset claims made before q308 stand until Meta\'s check works; new restores and closed-purchase claims are refused. Your own and tester headsets (creator code or test password), left out of everything above: ' + (j.devHeadsets || 0) + '.</p>'; };
+  // q326: does Meta's store answer on players' headsets, and how far do new players get
+  const stepHtml = j => {
+    let h = ''; const st = Object.entries(j.store || {}).sort((a, b) => b[1] - a[1]);
+    h += '<h2>DOES META\'S STORE ANSWER?</h2>' + (st.length ? '<table><tr><th>Asked what the player owns</th><th>Players</th></tr>' + st.map(([k, v]) => '<tr><td>' + k.replace('ok', 'answered').replace('[owns]', '(has the full game)') + '</td><td>' + v + '</td></tr>').join('') + '</table>' : '<p class="small">Nothing recorded yet.</p>')
+      + '<p class="small">"answered" headsets find a purchase made anywhere. "failed" headsets only know about a purchase made with the button in the game, so someone who bought in the phone app stays locked out.</p>';
+    const s = j.steps; if (!s) return h;
+    const buy = s.buy || {}; h += '<p>Pressed BUY: <b>' + (buy.buy || 0) + '</b> · unlocked straight away: <b>' + (buy.buyok || 0) + '</b> · cancelled or failed: <b>' + (buy.buyno || 0) + '</b></p>';
+    const T = [['vr', 'Entered VR'], ['min2', 'Still playing after 2 minutes'], ['min5', 'Still playing after 5 minutes'], ['min10', 'Still playing after 10 minutes'], ['min20', 'Still playing after 20 minutes']];
+    const tuts = ['hello', 'move', 'turn', 'rifle', 'shoot', 'reload', 'pistol', 'light', 'door', 'kick', 'shout', 'force', 'tools'], row = (k, t) => { const n = s.n[k] || 0; return '<tr><td>' + t + '</td><td>' + n + '</td><td>' + pct(n, s.players) + '</td><td style="width:35%;text-align:left"><span class="bar" style="width:' + (s.players ? 100 * n / s.players : 0) + '%"></span></td></tr>'; };
+    for (const k of [...tuts, ...Object.keys(s.n).filter(k => k.startsWith('tut:')).map(k => k.slice(4)).filter(k => !tuts.includes(k))]) T.push(['tut:' + k, 'Training: ' + k]);
+    T.push(['tutdone', 'Finished the tutorial']); for (const m of [...new Set(['villa', ...Object.keys(s.n).filter(k => /^(go|end):/.test(k)).map(k => k.split(':')[1])])]) T.push(['go:' + m, 'Started ' + m], ['end:' + m, 'Finished ' + m]);
+    return h + '<h2>WHERE NEW PLAYERS STOP</h2><p class="small">' + s.players + ' new players since ' + s.since + '.</p><table><tr><th>Reached</th><th>Players</th><th>Of all</th><th></th></tr>' + T.map(([k, t]) => row(k, t)).join('') + '</table>'; };
   const out = $('out'); out.textContent = 'Loading...';
   try {
     const r = await fetch('api/admin/stats', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: $('code').value, days: +$('days').value }) });
@@ -46,7 +58,7 @@ async function load() {
       + tile(pct(j.day1.back, j.day1.n), 'came back the next day (of ' + j.day1.n + ')')
       + tile(pct(j.day7.back, j.day7.n), 'came back within 7 days (of ' + j.day7.n + ')')
       + tile(j.avgDays, 'days played per player')
-      + '</div>' + whyHtml(j) + '<p class="small">' + pl + '</p><p class="small">Meta ownership check, last answer per player: ' + Object.entries(j.checks || {}).map(([k, v]) => k + ' ' + v).join(' · ') + '</p>';
+      + '</div>' + whyHtml(j) + stepHtml(j) + '<p class="small">' + pl + '</p><p class="small">Meta ownership check, last answer per player: ' + Object.entries(j.checks || {}).map(([k, v]) => k + ' ' + v).join(' · ') + '</p>';
     const max = Math.max(1, ...j.daily.map(d => d.active));
     h += '<h2>DAY BY DAY</h2><table><tr><th>Day</th><th>Players</th><th></th><th>New</th><th>Back next day</th><th>Back within 7 days</th><th>Bought</th></tr>';
     for (const d of j.daily.slice().reverse()) h += '<tr><td>' + d.day + '</td><td>' + d.active + '</td><td style="width:30%;text-align:left"><span class="bar" style="width:' + (100 * d.active / max) + '%"></span></td><td>' + d.new

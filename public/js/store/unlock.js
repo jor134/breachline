@@ -101,6 +101,8 @@ export function makeUnlock() {
   // q308: the server no longer believes a new claim on the player's word (a restore, or a purchase the game closed during): it is
   // dropped here too, so this headset shows the demo again
   U.dropClaim = () => { U.owned = false; U.claim = ''; U.restored = ''; for (const k of ['ych_claim', 'ych_pending', 'bl_full']) { try { localStorage.removeItem(k); } catch (e) { } } };
+  // q326: did Meta's store answer when asked what this player owns? 'ok', the error, or '' (no store service here)
+  U.storeSays = () => U.platform === 'steam' || !U.store ? '' : U.listOk ? 'ok' : 'failed ' + (/clientAppUnavailable/i.test(U.err) ? 'clientAppUnavailable' : U.err.replace(/[^\w .:-]/g, '').slice(0, 40) || 'no reason given');
   U.full = () => !U.gate || U.owned || U.dev || U.free();
   // owning a mission: the full game (or the free weekend), or a demo map. Enough to join someone else's room on it.
   U.ownsMap = id => U.full() || STORE.demoMaps.includes(id);

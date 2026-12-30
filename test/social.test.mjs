@@ -185,6 +185,14 @@ plain.ws.close(); tst.ws.close(); await sleep(80);
   Date.now = () => day(10);
   const st = await soc.fetch(new Request('https://social/internal/stats', { method: 'POST', body: JSON.stringify({ days: 14 }) })).then(r => r.json());
   Date.now = realNow;
+  // q326: steps are kept once per player, checked, and counted for new players only
+  const stp = (acct, s) => soc.fetch(new Request('https://social/step', { method: 'POST', headers: { 'x-acct': acct }, body: JSON.stringify({ s }) }));
+  assert.equal((await stp(A, 'nonsense here')).status, 400);
+  { const f = 'f'.repeat(24); await seen(f, false, 'quest', Date.now()); Date.now = realNow; await stp(f, 'vr'); await stp(f, 'vr'); await stp(f, 'go:villa'); await stp(f, 'buy');
+    await soc.fetch(new Request('https://social/internal/seen', { method: 'POST', body: JSON.stringify({ acct: f, plat: 'quest', sv: 'failed clientAppUnavailable' }) }));
+    const q = await soc.fetch(new Request('https://social/internal/stats', { method: 'POST', body: '{}' })).then(r => r.json());
+    assert.equal(q.steps.n.vr, 1); assert.equal(q.steps.n['go:villa'], 1); assert.equal(q.steps.buy.buy, 1); assert.equal(q.store['failed clientAppUnavailable'], 1);
+    await soc.fetch(new Request('https://social/forget', { method: 'POST', headers: { 'x-acct': f }, body: '{}' })); }
   const mine = st;
   assert.ok(mine.players >= 3 && mine.owners >= 2, 'players and owners counted');
   // q309: every owner has one reason; developer and tester headsets are counted apart

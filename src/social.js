@@ -125,6 +125,10 @@ export class Social {
     // said this player owns it, so the stats show buyers Meta's check missed
     try { q.exec('ALTER TABLE pstat ADD COLUMN chk TEXT'); } catch (e) { }
     try { q.exec('ALTER TABLE pstat ADD COLUMN claim INTEGER'); } catch (e) { }
+    // q326: whether Meta's store on the headset answered what the player owns ('ok', or 'failed <why>'), from the last launch
+    try { q.exec('ALTER TABLE pstat ADD COLUMN sv TEXT'); } catch (e) { }
+    // q326: how far each account has got (STEP_RE below), the first time only
+    q.exec('CREATE TABLE IF NOT EXISTS pstep (acct TEXT, s TEXT, d INTEGER, PRIMARY KEY (acct, s))');
     // the mission chain (q232): the missions each account has cleared with a B or better as SWAT, written by the room that saw it
     q.exec('CREATE TABLE IF NOT EXISTS prog (acct TEXT, map TEXT, at INTEGER, PRIMARY KEY (acct, map))');
     q.exec('CREATE TABLE IF NOT EXISTS kh (map TEXT, who TEXT, names TEXT, n INTEGER, ms INTEGER, at INTEGER, PRIMARY KEY (map, who))');
@@ -196,6 +200,7 @@ export class Social {
         if (!o) this.sql.exec('INSERT INTO pstat (acct, first, full, bought, plat) VALUES (?, ?, ?, NULL, ?)', a, d, full, plat);
         else this.sql.exec('UPDATE pstat SET full = ?, bought = ?, plat = ? WHERE acct = ?', full || o.full, full && !o.full && o.bought == null ? d : o.bought, plat, a);
         this.sql.exec('UPDATE pstat SET chk = ?, claim = ? WHERE acct = ?', String(b.chk || '').slice(0, 60), b.claim ? 1 : (o && o.claim) || 0, a);
+        if (typeof b.sv === 'string' && b.sv) this.sql.exec('UPDATE pstat SET sv = ? WHERE acct = ?', b.sv.slice(0, 60), a);
         // (and the missions this account has opened the next one with)
         return json({ ok: true, refused, prog: this.all('SELECT map FROM prog WHERE acct = ?', a).map(r => r.map) });
       }
@@ -223,6 +228,11 @@ export class Social {
           why: (() => { const w = { meta: 0, store: 0, restore: 0, pending: 0, free: 0 }, wl = { ...w };
             for (const r of ps) { if (!r.full) continue; const c = String(r.chk || ''), k = /^yes/.test(c) ? 'meta' : r.claim ? (/restore/.test(c) ? 'restore' : /pending/.test(c) ? 'pending' : 'store') : 'free'; w[k]++; if (r.bought != null) wl[k]++; }
             return { owners: w, later: wl }; })(),
+          // q326: how many players reached each step, of those first seen since the steps began to be recorded
+          steps: (() => { const f = this.one("SELECT MIN(d) AS d FROM pstep"), from = f && f.d; if (from == null) return null; const newP = new Set(ps.filter(r => r.first >= from).map(r => r.acct)), n = {};
+            for (const r of this.all('SELECT acct, s FROM pstep')) if (newP.has(r.acct)) n[r.s] = (n[r.s] || 0) + 1; const buy = {}; for (const r of this.all("SELECT acct, s FROM pstep WHERE s LIKE 'buy%'")) if (real.has(r.acct)) buy[r.s] = (buy[r.s] || 0) + 1;
+            return { since: dayName(from), players: newP.size, n, buy }; })(),
+          store: ps.reduce((m, r) => { if (r.sv) { const k = r.sv + (r.claim ? ' [owns]' : ''); m[k] = (m[k] || 0) + 1; } return m; }, {}),
           devHeadsets: (this.one("SELECT COUNT(*) AS n FROM pstat WHERE plat = 'dev'") || { n: 0 }).n,
           claims: ps.filter(r => r.claim).length, checks: ps.reduce((m, r) => { const k = (r.chk || 'not recorded yet') + (r.chk ? ' [' + r.plat + (r.claim ? ', owns on headset' : '') + ']' : ''); m[k] = (m[k] || 0) + 1; return m; }, {}) });
       }
@@ -254,6 +264,10 @@ export class Social {
 
       // ---- from players (the Worker has checked the ticket and set x-acct) ----
       const me = req.headers.get('x-acct') || ''; if (!/^[0-9a-f]{24}$/.test(me)) return json({ error: 'Not signed in' }, 401);
+      if (p === '/step') {
+        const s = String(b.s || ''); if (!STEP_RE.test(s)) return json({ error: 'bad step' }, 400);
+        this.sql.exec('INSERT OR IGNORE INTO pstep (acct, s, d) VALUES (?, ?, ?)', me, s, statDay(now)); return json({ ok: true });
+      }
       if (p === '/hello') {   // presence, and my friends and requests
         const room = ROOM_RE.test(b.room || '') ? b.room : '';
         this.sql.exec('INSERT OR REPLACE INTO acct (id, call, seen, room) VALUES (?, ?, ?, ?)', me, cleanCallsign(b.call), now, room);
@@ -270,7 +284,7 @@ export class Social {
       if (p === '/remove') { this.unfriend(me, other); return json({ ok: true }); }
       if (p === '/block') { this.block(me, other); return json({ ok: true }); }
       if (p === '/forget') {   // privacy: delete everything about this account (presence, friends both ways, requests, blocks)
-        this.sql.exec('DELETE FROM pstat WHERE acct = ?', me); this.sql.exec('DELETE FROM pday WHERE acct = ?', me);
+        this.sql.exec('DELETE FROM pstat WHERE acct = ?', me); this.sql.exec('DELETE FROM pday WHERE acct = ?', me); this.sql.exec('DELETE FROM pstep WHERE acct = ?', me);
         this.sql.exec('DELETE FROM acct WHERE id = ?', me); this.sql.exec('DELETE FROM friend WHERE a = ? OR b = ?', me, me); this.sql.exec('DELETE FROM req WHERE src = ? OR dst = ?', me, me); this.sql.exec('DELETE FROM block WHERE a = ? OR b = ?', me, me);
         return json({ ok: true });
       }
@@ -354,6 +368,7 @@ export async function readTesterToken(env, t) {
   const want = await sign(secret, 'tester.' + m[1]); let d = 0; for (let i = 0; i < 32; i++) d |= want.charCodeAt(i) ^ m[2].charCodeAt(i); return !d;
 }
 // play stats count whole days in Toronto standard time (UTC-5 all year: a day never splits in two)
+const STEP_RE = /^(vr|min(2|5|10|20)|tutdone|tut:[a-z0-9]{2,12}|(go|end):[a-z0-9]{2,16}|buy|buyok|buyno)$/;
 export const statDay = t => Math.floor((t - 5 * 3600e3) / 86400e3);
 const dayName = d => new Date(d * 86400e3).toISOString().slice(0, 10);
 export function sameCode(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || !b) return false; let d = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) | 0) ^ (b.charCodeAt(i) | 0); return !d; }

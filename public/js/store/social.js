@@ -13,7 +13,7 @@ export function makeSocial(unlock) {
     const sm = unlock.steamMe; if (sm) { if (Array.isArray(sm.prog)) unlock.setProg(sm.prog); So.pass = sm.pass || ''; So.full = !!sm.full; So.check = sm.check || ''; So.ticket = sm.ticket; So.acct = sm.acct || ''; So.err = ''; return true; }
     const token = get('ych_devid') || unlock.token || devId();
     if (!token) { So.err = unlock.full() ? 'No purchase found on this account' : 'Friends come with the full game'; return false; }
-    try { const r = await fetch('api/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, uid: unlock.uid, dev: unlock.dev ? unlock.devTok : '', plat: unlock.store ? 'quest' : 'web', owned: !!unlock.owned, claim: unlock.claim ? unlock.claim.split(':')[0] : '' }) }), j = await r.json(); if (!j.ticket) { So.err = j.error || 'Friends are not available'; return false; } So.pass = j.pass || ''; So.full = !!j.full; if (j.refused && unlock.dropClaim) unlock.dropClaim(); So.check = j.check || ''; So.ticket = j.ticket; So.acct = j.acct || ''; So.err = ''; if (Array.isArray(j.prog)) unlock.setProg(j.prog); return true; }
+    try { const r = await fetch('api/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, uid: unlock.uid, dev: unlock.dev ? unlock.devTok : '', plat: unlock.store ? 'quest' : 'web', owned: !!unlock.owned, claim: unlock.claim ? unlock.claim.split(':')[0] : '', sv: unlock.storeSays ? unlock.storeSays() : '' }) }), j = await r.json(); if (!j.ticket) { So.err = j.error || 'Friends are not available'; return false; } So.pass = j.pass || ''; So.full = !!j.full; if (j.refused && unlock.dropClaim) unlock.dropClaim(); So.check = j.check || ''; So.ticket = j.ticket; So.acct = j.acct || ''; So.err = ''; if (Array.isArray(j.prog)) unlock.setProg(j.prog); return true; }
     catch (e) { So.err = 'Offline'; return false; }
   };
   So.ready = So.signIn();
@@ -22,6 +22,10 @@ export function makeSocial(unlock) {
     try { const r = await fetch('api/social/' + path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + So.ticket }, body: JSON.stringify(body || {}) }); return await r.json(); }
     catch (e) { return { error: 'Offline' }; }
   };
+  // q326: how far a new player gets (tutorial steps, missions started and finished, the buy button), each sent once per launch.
+  // The server keeps the first time only, and the studio sees totals (public/stats.html)
+  const told = new Set();
+  So.step = s => { if (told.has(s) || unlock.dev) return; told.add(s); So.api('step', { s }).catch(() => { }); };
   // presence: who I am and which room I'm in; answers with my friends and friend requests
   So.hello = async (call, room) => { const j = await So.api('hello', { call, room }); if (j.friends) { const before = So.requests.length; So.friends = j.friends; So.requests = j.requests || []; So.seen = Date.now(); if (So.onChange) So.onChange(So.requests.length > before); } return j; };
   So.online = () => So.friends.filter(f => f.online).length;

@@ -154,6 +154,7 @@ export function createTutorial(ctx) {
   function snapshot() { return { hits: ctx.hits(), light: ctx.S.light, tool: ctx.S.tool, defused, houseRuns, ...sent }; }
   function begin(k) {
     i = k; const st = steps[i]; if (!st) return finish();
+    if (!lesson && st.id && ctx.step) ctx.step(st.end ? 'tutdone' : 'tut:' + st.id);
     if (st.vrOnly && plat() !== 'vr') return begin(i + 1);
     if (st.mission && ctx.M().training && !st.end) { /* waits for the mission to load */ }
     cx.base = snapshot(); turnAcc = 0; lastYaw = null; reloads = 0; if (st.enter) st.enter(cx); ctx.sfx && ctx.sfx.beep(null, 1100); draw();

@@ -1060,7 +1060,7 @@ const panel = new Panel();
 const storeUI = makeStoreUI({ panel, S, voice, net, sfx, status, notify: t => hint(head.pos.x + head.fwd.x * 1.2, head.pos.y - 0.1, head.pos.z + head.fwd.z * 1.2, t), back: Object.assign(() => toggleMenu(true), { lobby: () => showLobbyPanel(), settings: () => showSettings() }), placeBoard: () => { const P = M.lobby; panel.place(P.x, P.y, P.z, P.tx, P.tz, BOARD_K); },
   play: (solo, name, room, tut) => { nameIn.value = name; roomIn.value = room; if (tut) TUT = true; initAudio(); if (connecting && S.room !== room) leaveRoom(); return connect(solo); } });
 const coach = new Panel(); coach.mesh.scale.setScalar(0.7); coach.mesh.visible = false;   // the tutorial's own panel (VR)
-const tut = window.__tut = createTutorial({ THREE, scene, S, M: () => M, head, coach, sfx,
+const tut = window.__tut = createTutorial({ step: s => storeUI.social.step(s), THREE, scene, S, M: () => M, head, coach, sfx,
   hits: () => trainLine().hits, mag: k => guns[k].st.mag, yaw: () => S.mode === 'vr' ? head.yaw : S.yaw, holding: k => hands.some(h => h.item === k), botsUp: () => botsUp(),
   groundY: (x, z) => level.groundY(x, z, S.feetY + 0.5), say: t => sayAt(head.pos.x + head.fwd.x * 1.2, head.pos.y + 0.2, head.pos.z + head.fwd.z * 1.2, t, '#7dffa0'),
   toTraining: () => net.send({ t: 'restart', wx: S.wxPick, map: 'training' }),
@@ -1395,7 +1395,9 @@ function chainReport(R) {
 function applySnap(m) {
   loading.wait = m.W || null;
   if (loading.wait && loading.gen === mapGen && !introOn() && performance.now() - loading.sent > 1000) { loading.sent = performance.now(); net.send({ t: 'loaded' }); }
-  const prev = S.phase; S.phase = m.ph; S.timer = m.tm; S.extract = m.X || 0; if (S.mode && performance.now() - (S.startAt || 0) > 2000 && level.objective(head.pos.x, head.pos.z)) S.everInside = true; if (m.ph !== 'active') S.everInside = false; let sec = 0;
+  const prev = S.phase; S.phase = m.ph; S.timer = m.tm;
+  if (S.mode && S.stepKey !== M.id + m.ph && !M.training && !S.watch && MAPS[M.id]) { S.stepKey = M.id + m.ph; if (m.ph === 'active') storeUI.social.step('go:' + M.id); if (m.ph === 'ended') storeUI.social.step('end:' + M.id); }
+  S.extract = m.X || 0; if (S.mode && performance.now() - (S.startAt || 0) > 2000 && level.objective(head.pos.x, head.pos.z)) S.everInside = true; if (m.ph !== 'active') S.everInside = false; let sec = 0;
   S.hvt = ''; for (const [id, x, y, z, yaw, st, armed] of m.N) { const a = S.actors.get(id); if (a) a.target(x, y, z, yaw, st, armed); if (id > 100 && st === 'u') sec++; if (S.hvtIds.length === 1 && id === S.hvtId) S.hvt = st === 'u' || st === 'j' ? 'ARRESTED' : st === 'd' ? 'DOWN' : 'AT LARGE'; }
   if (S.hvtIds.length > 1) { const done = m.N.filter(r => S.hvtIds.includes(r[0]) && (r[5] === 'u' || r[5] === 'j' || r[5] === 'd')).length; S.hvt = done + '/' + S.hvtIds.length; }
   for (const a of S.actors.values()) a.g.visible = a.blob.visible = m.ph !== 'lobby'; for (const b of S.bombs) b.g.visible = m.ph !== 'lobby';
@@ -2307,7 +2309,7 @@ $('vr').onclick = async () => {
   if (!solo && voice.on) voice.startMic().then(() => voice.unlock());
   try {
     vrlog('ENTER VR pressed'); const sp = navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'high-fixed-foveation-level'] }); connect(solo);
-    const session = await sp; vrlog('session granted'); perf.beforeSession(); await renderer.xr.setSession(session); vrlog('three.js has the session'); perf.onSession(session); begin('vr'); vrlog('game in VR mode');
+    const session = await sp; vrlog('session granted'); perf.beforeSession(); await renderer.xr.setSession(session); vrlog('three.js has the session'); perf.onSession(session); begin('vr'); vrlog('game in VR mode'); storeUI.social.step('vr'); for (const n of [2, 5, 10, 20]) setTimeout(() => { if (renderer.xr.isPresenting) storeUI.social.step('min' + n); }, n * 6e4);
     session.addEventListener('end', () => { S.mode = null; $('ui').style.display = 'flex'; });
   } catch (e) { status('Could not start VR: ' + (e && e.message || e)); }
 };
@@ -2347,7 +2349,7 @@ let installEvt = null; addEventListener('beforeinstallprompt', e => { e.preventD
 $('install').onclick = async () => { if (installEvt) { installEvt.prompt(); installEvt = null; $('install').style.display = 'none'; } };
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 // Self-update: a home-screen app can sit in memory for days; when it comes back to the front, check for a newer build and reload (never mid-mission)
-const BUILD = 'q325';   // quest-store builds: q1, q2... (main uses vNN)
+const BUILD = 'q326';   // quest-store builds: q1, q2... (main uses vNN)
 DBG.build = BUILD;
 function checkBuild() { fetch('version.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : BUILD).then(v => { v = v.trim(); if (v && v !== BUILD && S.phase !== 'active' && !renderer.xr.isPresenting) location.reload(); }).catch(() => { }); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

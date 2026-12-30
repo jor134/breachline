@@ -17,16 +17,16 @@ const ASSET_LINKS = [{ relation: ['delegate_permission/common.handle_all_urls'],
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const library = env => env.LIBRARY.get(env.LIBRARY.idFromName('library'));
 const social = env => env.SOCIAL && env.SOCIAL.get(env.SOCIAL.idFromName('social'));
-const SOCIAL_API = ['hello', 'accept', 'decline', 'remove', 'block', 'join', 'match', 'qp', 'forget', 'rooms', 'rjoin'];
+const SOCIAL_API = ['hello', 'accept', 'decline', 'remove', 'block', 'join', 'match', 'qp', 'forget', 'rooms', 'rjoin', 'step'];
 
 // play stats: tell the friends server a signed-in player opened the game today (never holds up sign-in if it fails)
 // (answers with the missions the account has cleared for the chain, q232)
 // q308: `ask` is a headset claim that only stands on the player's word (a restore, or a purchase the game closed during): the
 // friends server keeps it only for an account that already had a claim recorded (before q308), and then `full` holds; otherwise
 // the account is recorded with `base` (what it has without the claim) and refused comes back true
-async function seen(env, acct, full, plat, chk, claim, ask = '', base = full) {
+async function seen(env, acct, full, plat, chk, claim, ask = '', base = full, sv = '') {
   if (!social(env)) return { prog: [], refused: !!ask };
-  try { const j = await social(env).fetch(new Request('https://social/internal/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ acct, full, plat, chk, claim, ask, base }) })).then(r => r.json()); return { prog: Array.isArray(j.prog) ? j.prog : [], refused: !!j.refused }; } catch (e) { return { prog: [], refused: !!ask }; }
+  try { const j = await social(env).fetch(new Request('https://social/internal/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ acct, full, plat, chk, claim, ask, base, sv }) })).then(r => r.json()); return { prog: Array.isArray(j.prog) ? j.prog : [], refused: !!j.refused }; } catch (e) { return { prog: [], refused: !!ask }; }
 }
 export default {
   async fetch(req, env) {
@@ -121,7 +121,7 @@ export default {
       // q308: those two rest on the player's word alone: no new ones are believed (an account that claimed before keeps it)
       const ask = trustHeadset && !base && ck ? ck : '';
       // owns: what Meta's check said; b.owned: what the headset's own store says
-      const { prog, refused } = await seen(env, t.acct, full, owns === 'dev' ? 'dev' : b.plat === 'quest' ? 'quest' : 'web', trustHeadset ? 'headset' + (ck ? ' ' + ck : '') + ' (' + owns + ')' : owns, !!b.owned, ask, base);
+      const { prog, refused } = await seen(env, t.acct, full, owns === 'dev' ? 'dev' : b.plat === 'quest' ? 'quest' : 'web', trustHeadset ? 'headset' + (ck ? ' ' + ck : '') + ' (' + owns + ')' : owns, !!b.owned, ask, base, typeof b.sv === 'string' ? b.sv.slice(0, 60) : '');
       if (refused) full = base;
       return json({ ticket: t.ticket, acct: t.acct.slice(0, 6), full, check: owns, refused: refused ? ck : '', pass: full ? await makePass(env, t.acct) : '', prog });
     }
